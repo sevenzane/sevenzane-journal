@@ -1651,3 +1651,53 @@ test("continue reading ranks shared tags before newer unrelated articles", async
     await switchLanguage(page);
   }
 });
+
+test("print keeps the article and removes screen controls in either theme", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await page.locator(".simulator").scrollIntoViewIfNeeded();
+  await expect(page.locator("#back-to-top")).toBeVisible();
+  await expect(page.locator(".codebar")).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  for (const selector of [
+    ".mast",
+    "#knowledge-sidebar",
+    "#tree-drawer",
+    "#site-search",
+    "#reading-panel",
+    "footer",
+    ".skip-link",
+    ".breadcrumb",
+    "aside.toc",
+    "details.toc",
+    "#reading-progress",
+    "#back-to-top",
+    ".codebar",
+    ".heading-anchor",
+    ".chapters",
+    ".related",
+    ".simulator .controls",
+    ".simulator .actions",
+    ".simulator select",
+  ]) {
+    await expect(page.locator(selector).first()).toHaveCSS("display", "none");
+  }
+  for (const theme of ["dark", "light"]) {
+    await page.selectOption("#theme", theme, { force: true });
+    await expect(page.locator("body")).toHaveCSS(
+      "background-color",
+      "rgb(255, 255, 255)",
+    );
+    await expect(page.locator(".workspace")).toHaveCSS("display", "block");
+    await expect(page.locator(".reader")).toHaveCSS("display", "block");
+    await expect(page.locator(".reader h1")).toBeVisible();
+    await expect(page.locator(".prose")).toBeVisible();
+    await expect(page.locator(".astro-code span").first()).toHaveCSS(
+      "color",
+      "rgb(0, 0, 0)",
+    );
+    await expect(page.locator(".simulator svg").first()).toBeVisible();
+    await fits(page);
+  }
+});

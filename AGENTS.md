@@ -21,7 +21,7 @@ The schema lives in `src/content.config.ts`. Use nonempty `title`, `description`
 
 - `tags` defaults to an empty array. Use string labels.
 - `series` is a lowercase kebab-case ID. Pair it with a unique positive integer `seriesOrder`. Set both or neither. Optional series title and summary belong in the series metadata in `src/lib/content.ts`.
-- `draft`, `featured` and `sample` default to false. Featured articles have a dedicated Home section. Reserve `sample: true` for demonstration content. Keep the speculative decoding fixture in draft status.
+- `draft`, `featured` and `sample` default to false. Home gives the newest featured article the only illustrated card. Use compact secondary cards for all other featured posts. Reserve `sample: true` for demonstration content. Keep the speculative decoding fixture in draft status.
 - An optional `cover` needs a `src` URL and descriptive `alt`. Add a `caption` when context or attribution helps. Use root-relative paths for files under `public/`. Public assets ship even when a referring article is a draft. Keep confidential assets outside the project.
 
 All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive slugs, reading time, archive groups, chapter counts and neighbors there. Never hardcode chapter links into the series model. Development may show drafts with a **Draft** badge in metadata, archives and chapter lists. Production must exclude draft content and draft-only taxonomy from navigation, filters and all publication outputs.
@@ -32,6 +32,13 @@ All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive 
 - Keep `src/lib/catalog.ts` independent of Astro. Reuse its filtering, sorting and URL helpers and the shared `CatalogSort.astro` selector. Match all selected tags, keep tree filters independent of the directory URL and preserve series chapter order.
 - Use `src/lib/prefs.ts` for reading defaults, limits, validation and pre-paint application of `reading-prefs`. Define width modes through `--wrap-max`, `--narrow-max` and `--reader-measure` in `src/styles/tokens.css`. Apply `--font-scale` and `--reading-leading` to reading content while keeping navigation and controls stable.
 
+## Reading and navigation
+
+- Keep interactive boundaries on `--border-control` and decorative dividers on `--line`. Use semantic surface and shadow tokens in both themes. Use `--dur-fast`, `--dur-base` and `--ease-out` for targeted transitions. Preserve the reduced-motion overrides and automatic scrolling.
+- Keep the skip link first in the tab order. Breadcrumbs end with the non-link current page. Preserve stable H2/H3 IDs for the TOC and heading copy buttons. Exclude these controls, article progress, back-to-top, footer and related reading from Pagefind.
+- Use `relatedPosts()` with the journal collection. Rank by shared tags and category, then publication date. Keep the existing chapter links.
+- Check `@media print` in both themes. Keep the article single-column, hide controls, expose external prose URLs and avoid splitting figures, code or tables. Let visible islands render before checking PDF output.
+
 ## Write and illustrate
 
 The layout supplies the H1. Use H2 for sections and H3 for subsections. Keep heading text descriptive and unique. Use language-tagged fenced code, readable tables, meaningful image alternatives, inline dollar math and double-dollar display equations. Define symbols and units. Check numerical results independently, state assumptions and label illustrative data. Cite primary sources for empirical or version-sensitive claims.
@@ -40,7 +47,7 @@ Prefer Markdown for prose. MDX is executable project code, so review imports and
 
 | Component | Usage |
 | --- | --- |
-| Callout | Wrap a short aside. Choose type note, tip, warning or concept and supply an optional title. |
+| Callout | Wrap a short aside. Choose note (slate), tip (sage), warning (terracotta) or concept (violet). Preserve the distinct icons and optional authored title. |
 | ConceptCard | Supply term, intuition and takeaway strings. Put the formal definition or equation inside the slot. |
 | ComparisonTable | Provide caption, headers and rows. Each string array in rows should match the header length. |
 | ArchitectureDiagram | Pass an ordered modules array of short labels and a caption for a linear pipeline. |
@@ -60,6 +67,8 @@ Each doubling of the token count doubles dense cache memory.
 
 <Chart client:visible labels={["0", "1024", "2048"]} values={[0, 128, 256]} caption="Cache memory in MiB by token count at 128 KiB per token." />
 ```
+
+Keep diagram and chart loading labels localized and outside Pagefind. Reserve space, expose `aria-busy` and connect each graphic to its authored caption with `aria-describedby`. Preserve the simulator’s polite live status.
 
 Reuse these components whenever their data model fits. Add a component only for a distinct recurring need. Keep static markup in Astro. Use React with `client:visible` for the three interactive components. Keep critical explanations readable before hydration. Use `src/styles/tokens.css` for theme values and `prose.css` for article styling. Avoid external runtime assets.
 

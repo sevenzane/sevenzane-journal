@@ -9,7 +9,7 @@ import Surface from "../components/Surface.astro";
 import { site } from "../config/site";
 import { journal, url } from "../lib/content";
 const { posts, series, categories } = await journal();
-const featured = posts.filter((p) => p.data.featured);
+const [primary, ...secondary] = posts.filter((p) => p.data.featured);
 const latest = posts.filter((p) => !p.data.featured);
 ---
 
@@ -23,7 +23,7 @@ const latest = posts.filter((p) => !p.data.featured);
       <Ui text={site.description} />
     </p>
   </div>
-  {featured.map((post, index) => (
+  {primary && (
     <section class="feature">
       <div>
         <div class="eyebrow">
@@ -31,14 +31,27 @@ const latest = posts.filter((p) => !p.data.featured);
           <Ui text="featured" />
         </div>
         <h2 lang="en">
-          <a href={url(post)}>{post.data.title}</a>
+          <a href={url(primary)}>{primary.data.title}</a>
         </h2>
-        <p lang="en">{post.data.description}</p>
-        <Meta post={post} />
+        <p lang="en">{primary.data.description}</p>
+        <Meta post={primary} />
       </div>
-      <Surface patternId={`dots-${index}`} />
+      <Surface patternId="featured-dots" />
     </section>
-  ))}
+  )}
+  {secondary.length > 0 && (
+    <div class="feature-secondary">
+      {secondary.map((post) => (
+        <article>
+          <h2 lang="en">
+            <Icon name="star" />
+            <a href={url(post)}>{post.data.title}</a>
+          </h2>
+          <Meta post={post} />
+        </article>
+      ))}
+    </div>
+  )}
   <div class="columns">
     <section>
       <div class="sectionHead">

@@ -439,3 +439,79 @@ html[data-lang="zh"] .simulator:lang(en) {
 .related > a > span {
   color: var(--muted);
 }
+
+@media print {
+  aside.toc,
+  details.toc,
+  .codebar,
+  .heading-anchor,
+  .chapters,
+  .related,
+  .simulator > label,
+  .simulator .controls,
+  .simulator .actions,
+  .simulator select,
+  .chart-tooltip {
+    display: none !important;
+  }
+  .reader {
+    display: block;
+    width: 100%;
+    max-width: none;
+    font-size: 11pt;
+  }
+  .reader h1 {
+    font-size: 24pt;
+  }
+  .prose h2 {
+    font-size: 16pt;
+  }
+  .prose h3 {
+    font-size: 13pt;
+  }
+  .prose :is(h2, h3):has(.heading-anchor) {
+    padding-inline-end: 0;
+  }
+  .prose a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+  }
+  .prose pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 9pt;
+    border-radius: var(--small);
+  }
+  .reader .prose .astro-code,
+  .reader .prose .astro-code span {
+    background: transparent !important;
+    color: var(--ink) !important;
+  }
+  .prose :is(th, td) {
+    min-width: 0;
+  }
+  .table-wrap,
+  .katex-display,
+  .prose pre {
+    overflow: visible !important;
+  }
+  .prose .callout {
+    --callout-bg: var(--soft);
+    --callout-border: var(--border-control);
+  }
+  .mermaid-view {
+    --mermaid-primaryColor: var(--soft);
+    --mermaid-primaryBorderColor: var(--border-control);
+    --mermaid-lineColor: var(--ink);
+    --mermaid-edgeLabelBackground: var(--paper);
+  }
+  .chart-canvas > div,
+  .chart-canvas canvas {
+    width: 100% !important;
+  }
+  /* ECharts paints the screen palette directly into its bitmap. */
+  [data-theme="dark"] .chart-canvas canvas {
+    filter: grayscale(1) invert(1);
+  }
+}

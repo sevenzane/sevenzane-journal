@@ -262,6 +262,34 @@ footer {
     border-color var(--dur-base) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out);
 }
+.feature:has(+ .feature-secondary) {
+  margin-bottom: 1rem;
+}
+.feature-secondary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+}
+.feature-secondary article {
+  padding: 1rem 1.25rem;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius);
+}
+.feature-secondary h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+  font-size: 1.35rem;
+}
+.feature-secondary svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--accent);
+}
 .feature:hover {
   border-color: color-mix(in srgb, var(--accent) 38%, transparent);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 8%, transparent);
@@ -665,4 +693,65 @@ html:has(#tree-drawer[open]) {
 #back-to-top:hover {
   color: var(--accent-hover);
   background: var(--soft);
+}
+
+@media print {
+  @page {
+    margin: 18mm;
+  }
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+    --paper: #fff;
+    --ink: #000;
+    --muted: #444;
+    --line: #ccc;
+    --border-control: #666;
+    --soft: #f5f5f5;
+    --surface-elevated: var(--paper);
+    --accent: var(--ink);
+    --cue: var(--muted);
+    --font-scale: 1 !important;
+    --reading-leading: 1.5 !important;
+  }
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    transition: none !important;
+  }
+  .mast,
+  footer,
+  #knowledge-sidebar,
+  #tree-drawer,
+  #site-search,
+  #reading-panel,
+  #reading-progress,
+  #back-to-top,
+  .skip-link,
+  .breadcrumb,
+  #article-filters,
+  dialog::backdrop {
+    display: none !important;
+  }
+  .workspace,
+  main.wrap {
+    display: block !important;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+  }
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  .panel,
+  figure,
+  pre,
+  blockquote,
+  table {
+    break-inside: avoid;
+  }
 }
