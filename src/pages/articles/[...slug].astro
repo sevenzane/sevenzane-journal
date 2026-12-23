@@ -18,14 +18,19 @@ import "katex/dist/katex.min.css";
 import "../../styles/prose.css";
 export async function getStaticPaths() {
   const { posts, series } = await journal();
-  return posts.map((post) => ({
-    params: { slug: post.id },
-    props: {
-      post,
-      related: relatedPosts(post, posts),
-      group: series.find((s) => s.id === post.data.series),
-    },
-  }));
+  return posts.map((post) => {
+    const group = series.find((s) => s.id === post.data.series);
+    const index = group?.chapters.findIndex((p) => p.id === post.id) ?? 0;
+    // The chapter navigation already offers the neighbours, so keep them out of
+    // the recommendations below the article.
+    const neighbours = [group?.chapters[index - 1], group?.chapters[index + 1]]
+      .filter((chapter): chapter is NonNullable<typeof chapter> => !!chapter)
+      .map((chapter) => chapter.id);
+    return {
+      params: { slug: post.id },
+      props: { post, group, related: relatedPosts(post, posts, 2, neighbours) },
+    };
+  });
 }
 const { post, group, related } = Astro.props;
 const { title, description, cover, tags } = post.data;
@@ -61,13 +66,10 @@ const previous = group?.chapters[i - 1],
                 href: categoryUrl(post.data.category, post.data.subcategory),
               }]
             : []),
-          ...(group
-            ? [{ name: group.title, href: "/series/" + group.id + "/" }]
-            : []),
           { name: title },
         ]}
       />
-      <Meta post={post} detail />
+      <Meta post={post} detail showTaxonomy={false} />
       <h1 lang="en" data-pagefind-meta="title">
         {title}
       </h1>

@@ -38,15 +38,23 @@ const facets = (["category", "subcategory"] as const).flatMap((field) => {
   if (field === "category" ? !showCategoryFacet : !showSubcategoryFacet)
     return [];
   const counts = new Map<string, number>();
+  let covered = 0;
   for (const { data } of posts) {
     const name = data[field];
-    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+    if (name) {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+      covered++;
+    }
   }
+  // A single option that already covers every scoped post offers no decision,
+  // and the overview already links that destination.
+  if (counts.size <= 1 && covered === posts.length) return [];
   return counts.size
     ? [{ field, names: [...counts.keys()].sort(), counts }]
     : [];
 });
 const tags = [...new Set(posts.flatMap((p) => p.data.tags))].sort();
+const showTags = showTagFacet && tags.length > 0;
 const sortId = idPrefix + "-sort";
 ---
 
@@ -76,39 +84,63 @@ const sortId = idPrefix + "-sort";
       </label>
       <CatalogSort id={sortId} />
     </div>
-    {facets.map(({ field, names, counts }) => (
-      <div class="facet" role="group" aria-labelledby={idPrefix + "-" + field}>
-        <strong id={idPrefix + "-" + field}>
-          <Ui text={field === "category" ? "categories" : "subcategories"} />
-        </strong>
-        <div class="pills">
-          {["", ...names].map((name) => (
-            <button
-              {...{ ["data-" + field]: slug(name) }}
-              aria-pressed={name ? "false" : "true"}
-              lang={name ? "en" : undefined}
+    {(facets.length > 0 || showTags) && (
+      <details class="facet-disclosure">
+        <summary>
+          <Icon name="chevron" />
+          <Ui text="filters" />
+          <span class="badge" hidden></span>
+        </summary>
+        <div class="facets">
+          {facets.map(({ field, names, counts }) => (
+            <div
+              class="facet"
+              role="group"
+              aria-labelledby={idPrefix + "-" + field}
             >
-              {name || <Ui text="allCategories" />}
-              <span class="total">{name ? counts.get(name) : posts.length}</span>
-            </button>
+              <strong id={idPrefix + "-" + field}>
+                <Ui text={field === "category" ? "categories" : "subcategories"} />
+              </strong>
+              <div class="pills">
+                {["", ...names].map((name) => (
+                  <button
+                    {...{ ["data-" + field]: slug(name) }}
+                    data-label={name}
+                    aria-pressed={name ? "false" : "true"}
+                    lang={name ? "en" : undefined}
+                  >
+                    {name || <Ui text="allCategories" />}
+                    <span class="total">
+                      {name ? counts.get(name) : posts.length}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
           ))}
+          {showTags && (
+            <div class="facet" role="group" aria-labelledby={idPrefix + "-tags"}>
+              <strong id={idPrefix + "-tags"}>
+                <Ui text="tags" />
+              </strong>
+              <div class="pills">
+                {tags.map((name) => (
+                  <button
+                    data-tag={slug(name)}
+                    data-label={name}
+                    lang="en"
+                    aria-pressed="false"
+                  >
+                    #{name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
-      </div>
-    ))}
-    {showTagFacet && tags.length > 0 && (
-      <div class="facet" role="group" aria-labelledby={idPrefix + "-tags"}>
-        <strong id={idPrefix + "-tags"}>
-          <Ui text="tags" />
-        </strong>
-        <div class="pills">
-          {tags.map((name) => (
-            <button data-tag={slug(name)} lang="en" aria-pressed="false">
-              #{name}
-            </button>
-          ))}
-        </div>
-      </div>
+      </details>
     )}
+    <div class="active-chips" hidden></div>
     <div class="summary-line">
       <span role="status"></span>
       <button class="clear-filters" disabled>
@@ -167,6 +199,12 @@ const sortId = idPrefix + "-sort";
     const subcategories = buttons("subcategory");
     const tags = buttons("tag");
     const list = explorer.querySelector<HTMLElement>(".article-list")!;
+    const disclosure =
+      filters.querySelector<HTMLDetailsElement>(".facet-disclosure");
+    const badge = filters.querySelector<HTMLElement>(".badge");
+    const chipRow = filters.querySelector<HTMLElement>(".active-chips")!;
+    const compact = matchMedia("(max-width: 700px)");
+    let touched = false;
     const rows = new Map(
       Array.from(
         list.querySelectorAll<HTMLElement>("[data-article-id]"),
@@ -189,6 +227,68 @@ const sortId = idPrefix + "-sort";
         "{total}",
         String(items.length),
       );
+    }
+    // Compact layouts collapse the facets, so the active ones stay readable
+    // and removable from the chips beside the disclosure.
+    function activeFilters() {
+      const active: { kind: string; value: string; label: string }[] = [];
+      const push = (kind: string, value: string) => {
+        const pill = filters.querySelector<HTMLElement>(
+          "[data-" + kind + '="' + value + '"]',
+        );
+        active.push({ kind, value, label: pill?.dataset.label || value });
+      };
+      if (state.category && !scope.category) push("category", state.category);
+      if (state.subcategory && !scope.subcategory)
+        push("subcategory", state.subcategory);
+      for (const value of state.tags)
+        if (value !== scope.tag) push("tag", value);
+      return active;
+    }
+    function renderChips() {
+      const active = activeFilters();
+      chipRow.replaceChildren(
+        ...active.map(({ kind, value, label }) => {
+          const name = kind === "tag" ? "#" + label : label;
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "chip";
+          chip.setAttribute(
+            "aria-label",
+            translate(currentLocale(), "removeFilter", name),
+          );
+          const text = document.createElement("span");
+          text.lang = "en";
+          text.textContent = name;
+          const mark = document.createElement("span");
+          mark.setAttribute("aria-hidden", "true");
+          mark.textContent = "×";
+          chip.append(text, mark);
+          chip.onclick = () =>
+            update(
+              kind === "category"
+                ? { ...state, category: "" }
+                : kind === "subcategory"
+                  ? { ...state, subcategory: "" }
+                  : { ...state, tags: state.tags.filter((t) => t !== value) },
+            );
+          return chip;
+        }),
+      );
+      chipRow.hidden = active.length === 0;
+      if (badge) {
+        badge.textContent = String(active.length);
+        badge.hidden = active.length === 0;
+      }
+      return active.length;
+    }
+    function syncDisclosure(active: number) {
+      if (!disclosure) return;
+      // Wide layouts always show the facets; compact ones follow the active
+      // filters until the reader takes over the disclosure.
+      const open =
+        !compact.matches || (touched ? disclosure.open : active > 0);
+      if (disclosure.open !== open) disclosure.open = open;
     }
     function render(next: FilterState) {
       state = next;
@@ -221,6 +321,7 @@ const sortId = idPrefix + "-sort";
       );
       const search = toFilterSearch(state, scope);
       clear.disabled = !search;
+      syncDisclosure(renderChips());
       return search;
     }
     // Single explorers keep the public query format. Multiple instances own separate keys.
@@ -289,7 +390,17 @@ const sortId = idPrefix + "-sort";
     });
     clear.onclick = reset;
     empty.querySelector("button")!.onclick = reset;
-    document.addEventListener("localechange", renderCount);
+    disclosure
+      ?.querySelector("summary")
+      ?.addEventListener("click", () => (touched = true));
+    compact.addEventListener("change", () => {
+      touched = false;
+      syncDisclosure(activeFilters().length);
+    });
+    document.addEventListener("localechange", () => {
+      renderCount();
+      renderChips();
+    });
     window.addEventListener("popstate", restore);
     restore();
     filters.hidden = false;
@@ -407,6 +518,60 @@ const sortId = idPrefix + "-sort";
   }
   .no-matches p {
     font: 1.4rem/1.4 var(--serif);
+  }
+  .facet-disclosure > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .facet-disclosure > summary :global(svg) {
+    width: 16px;
+    height: 16px;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .facet-disclosure[open] > summary :global(svg) {
+    transform: rotate(90deg);
+  }
+  .badge {
+    min-width: 1.5rem;
+    padding: 0 0.4rem;
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--paper);
+    font-size: 0.78rem;
+    line-height: 1.5rem;
+    text-align: center;
+  }
+  .active-chips:not([hidden]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+    margin: 0.5rem 0;
+  }
+  /* The chips are created at runtime, so they sit outside the scope hash. */
+  :global(.chip) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0.35rem 0.7rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--soft);
+    color: var(--accent);
+    font-size: 0.84rem;
+    max-width: 100%;
+  }
+  @media (min-width: 701px) {
+    /* Wide layouts keep the facets open, so the trigger and chips stay hidden. */
+    .facet-disclosure > summary,
+    .active-chips:not([hidden]) {
+      display: none;
+    }
   }
   @media (min-width: 931px) {
     strong {

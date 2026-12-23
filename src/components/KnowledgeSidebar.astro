@@ -76,6 +76,12 @@ const directMatches = [
             #{name}
           </button>
         ))}
+        <button
+          type="button"
+          class="tree-tags-more"
+          aria-expanded="false"
+          hidden
+        ></button>
       </div>
       <p id="tree-summary" aria-live="polite" aria-atomic="true"></p>
       <div class="tree-matches" hidden>
@@ -236,6 +242,7 @@ const directMatches = [
     drawer.showModal();
     closeButton.focus();
     syncLayout();
+    layoutTags();
     revealCurrent();
   };
   const closeButton = document.getElementById("tree-close")!;
@@ -254,6 +261,7 @@ const directMatches = [
   desktop.addEventListener("change", () => {
     endMotion();
     syncLayout();
+    layoutTags();
     if (desktop.matches) revealCurrent();
   });
   // Hiding the dock can clear document.activeElement before the media query fires.
@@ -294,6 +302,55 @@ const directMatches = [
       : "";
   }
   document.addEventListener("localechange", renderSummary);
+
+  // The drawer wraps the tag row instead of scrolling it sideways: the first
+  // row stays visible with a toggle for the rest, and a selected tag never
+  // hides behind the fold.
+  const tagBox = controls.querySelector<HTMLElement>(".tree-tags")!;
+  const tagPills = Array.from(pills);
+  const moreTags = tagBox.querySelector<HTMLButtonElement>(".tree-tags-more")!;
+  let tagsExpanded = false;
+  function renderTagToggle(hidden: number) {
+    moreTags.hidden = desktop.matches || (hidden === 0 && !tagsExpanded);
+    moreTags.setAttribute("aria-expanded", String(tagsExpanded));
+    moreTags.textContent = tagsExpanded
+      ? translate(currentLocale(), "fewerTags")
+      : translate(currentLocale(), "moreTags", hidden);
+  }
+  function layoutTags() {
+    if (desktop.matches) {
+      for (const pill of tagPills) pill.hidden = false;
+      renderTagToggle(0);
+      return;
+    }
+    for (const pill of tagPills) pill.hidden = false;
+    moreTags.hidden = true;
+    if (!tagsExpanded) {
+      const first = tagPills[0]?.getBoundingClientRect().top ?? 0;
+      for (const pill of tagPills) {
+        const pressed = pill.getAttribute("aria-pressed") === "true";
+        pill.hidden =
+          !pressed &&
+          pill.getBoundingClientRect().top > first + pill.offsetHeight / 2;
+      }
+    }
+    renderTagToggle(tagPills.filter((pill) => pill.hidden).length);
+  }
+  moreTags.onclick = () => {
+    tagsExpanded = !tagsExpanded;
+    layoutTags();
+  };
+  document.addEventListener("localechange", () =>
+    renderTagToggle(tagPills.filter((pill) => pill.hidden).length),
+  );
+  let tagFrame = 0;
+  window.addEventListener("resize", () => {
+    if (!tagFrame)
+      tagFrame = requestAnimationFrame(() => {
+        tagFrame = 0;
+        layoutTags();
+      });
+  });
   const postLinks = rail.querySelectorAll<HTMLAnchorElement>("[data-post]");
   const categoryLinks = new Map<string, HTMLAnchorElement>();
   for (const link of postLinks)
@@ -357,6 +414,8 @@ const directMatches = [
     }
     for (const group of rail.querySelectorAll<HTMLElement>("[data-group]"))
       group.hidden = !group.querySelector(":scope > .tree-branch:not([hidden])");
+    // A tag selected while the row is collapsed stays in view.
+    layoutTags();
   }
   function reset() {
     input.value = "";
@@ -382,6 +441,7 @@ const directMatches = [
   clear.onclick = reset;
   empty.querySelector("button")!.onclick = reset;
   controls.hidden = false;
+  layoutTags();
   if (desktop.matches) document.fonts.ready.then(revealCurrent);
 </script>
 
@@ -671,9 +731,8 @@ const directMatches = [
       min-height: 44px;
     }
     .tree-tags {
-      flex-wrap: nowrap;
-      overflow-x: auto;
-      scrollbar-width: thin;
+      flex-wrap: wrap;
+      gap: 0.35rem;
       padding: 5px;
       margin: -5px;
     }
@@ -681,6 +740,10 @@ const directMatches = [
       flex: none;
       padding-inline: 0.65rem;
       font-size: 0.82rem;
+    }
+    .tree-tags-more {
+      color: var(--accent);
+      border-style: dashed;
     }
     .tree-group {
       margin-top: 0.8rem;

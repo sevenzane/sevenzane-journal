@@ -6,20 +6,23 @@ import { type Post, minutes, categoryUrl } from "../lib/content";
 interface Props {
   post: Post;
   detail?: boolean;
+  showTaxonomy?: boolean;
 }
-const { post, detail } = Astro.props;
+const { post, detail, showTaxonomy = true } = Astro.props;
 const d = post.data;
 ---
 
 <div class="meta" data-pagefind-ignore>
-  <div class="category-path" lang="en">
-    <a href={categoryUrl(d.category)}>{d.category}</a>
-    {d.subcategory && (
-      <a href={categoryUrl(d.category, d.subcategory)}>
-        <span aria-hidden="true">/</span> {d.subcategory}
-      </a>
-    )}
-  </div>
+  {showTaxonomy && (
+    <div class="category-path" lang="en">
+      <a href={categoryUrl(d.category)}>{d.category}</a>
+      {d.subcategory && (
+        <a href={categoryUrl(d.category, d.subcategory)}>
+          <span aria-hidden="true">/</span> {d.subcategory}
+        </a>
+      )}
+    </div>
+  )}
   <time datetime={d.publishedAt.toISOString()}>
     <Ui text={dateCopy(d.publishedAt)} />
   </time>

@@ -56,10 +56,19 @@ export function catalogOf(posts: Post[]): CatalogItem[] {
   });
 }
 
-export function relatedPosts(post: Post, posts: Post[], limit = 2): Post[] {
+export function relatedPosts(
+  post: Post,
+  posts: Post[],
+  limit = 2,
+  exclude: Iterable<string> = [],
+): Post[] {
   const tags = new Set(post.data.tags);
+  const skip = new Set(exclude);
   return posts
-    .filter((other) => other.id !== post.id && !other.data.draft)
+    .filter(
+      (other) =>
+        other.id !== post.id && !other.data.draft && !skip.has(other.id),
+    )
     .map((other) => ({
       other,
       score:

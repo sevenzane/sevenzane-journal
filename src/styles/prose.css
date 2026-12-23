@@ -341,6 +341,22 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
     padding-bottom: 1rem;
   }
 }
+/* Tighten the header stack on small screens so the body starts higher. */
+@media (max-width: 620px) {
+  .reader h1 {
+    margin: 0.75rem 0;
+  }
+  .reader .links {
+    margin: 0.75rem 0 1rem;
+    padding-bottom: 1rem;
+  }
+  details.toc {
+    padding-bottom: 0.5rem;
+  }
+  .prose > :first-child {
+    margin-top: 0;
+  }
+}
 @media (max-width: 560px) {
   .chapters a {
     width: 100%;

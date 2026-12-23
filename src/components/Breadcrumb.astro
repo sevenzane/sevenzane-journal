@@ -52,4 +52,24 @@ interface Props {
   ol {
     flex-wrap: wrap;
   }
+  @media (max-width: 620px) {
+    .breadcrumb {
+      margin-bottom: 0.6rem;
+      font-size: 0.78rem;
+      line-height: 1.45;
+    }
+    ol {
+      gap: 0.1rem 0.35rem;
+    }
+    li:last-child {
+      max-width: 100%;
+    }
+    /* Every ancestor stays reachable while the current page keeps one line. */
+    [aria-current="page"] {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
 </style>

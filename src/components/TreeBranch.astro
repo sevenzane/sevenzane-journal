@@ -20,10 +20,18 @@ interface Props {
 const { id, folder, series, nested } = Astro.props;
 const current = (path: string) =>
   Astro.url.pathname === path ? "page" : undefined;
+// A branch is an ancestor when the current page lives below it, which tells the
+// reader where they are without adding another marker to the row itself.
+const holds = (node: Folder): boolean =>
+  (node.directPosts ?? node.posts).some(
+    (post) => url(post) === Astro.url.pathname,
+  ) || (node.subcategories ?? []).some(holds);
+const ancestor =
+  folder.path !== Astro.url.pathname && holds(folder) ? "true" : undefined;
 ---
 
 <div class:list={["tree-branch", { nested }]}>
-  <div class="branch-row">
+  <div class="branch-row" data-ancestor={ancestor}>
     <button
       type="button"
       class="twisty"
@@ -125,6 +133,13 @@ const current = (path: string) =>
   [data-post][aria-current]:not([hidden]) {
     border-inline-start-color: var(--accent);
     font-weight: 600;
+  }
+  /* Mark the path to the current page with a tint and an accented guide line. */
+  .branch-row[data-ancestor="true"] {
+    background: color-mix(in srgb, var(--soft) 55%, transparent);
+  }
+  .branch-row[data-ancestor="true"] + .branches {
+    border-inline-start-color: color-mix(in srgb, var(--accent) 45%, var(--line));
   }
   @media (width < 1280px) {
     .branch-row {
