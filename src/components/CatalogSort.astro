@@ -1,6 +1,10 @@
 ---
 import { sortKeys, type SortKey } from "../lib/catalog";
-import { aria, ui, type Key } from "../lib/i18n";
+import SelectMenu from "./SelectMenu.astro";
+import type { Key } from "../lib/i18n";
+interface Props {
+  id: string;
+}
 const labels: Record<SortKey, Key> = {
   newest: "newest",
   oldest: "oldest",
@@ -9,10 +13,8 @@ const labels: Record<SortKey, Key> = {
 };
 ---
 
-<select {...aria("sortBy")}>
-  {sortKeys.map((key) => (
-    <option value={key} data-zh={ui[labels[key]].zh}>
-      {ui[labels[key]].en}
-    </option>
-  ))}
-</select>
+<SelectMenu
+  id={Astro.props.id}
+  label="sortBy"
+  options={sortKeys.map((value) => ({ value, text: labels[value] }))}
+/>

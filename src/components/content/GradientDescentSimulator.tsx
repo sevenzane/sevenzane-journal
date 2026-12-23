@@ -1,6 +1,7 @@
 import { translate, type Key } from "../../lib/i18n";
 import { useLocale } from "./useLocale";
-import { useId, useState, useEffect } from "react";
+import { bindDropdown } from "../../lib/dropdown";
+import { useId, useState, useEffect, useRef, useEffectEvent } from "react";
 const objectives = [
   {
     id: "quadratic" as const,
@@ -24,6 +25,8 @@ export default function GradientDescentSimulator() {
   const locale = useLocale();
   const tLabel = (key: Key) => translate(locale, key);
   const clipId = useId();
+  const objectiveId = "objective-" + useId();
+  const trigger = useRef<HTMLButtonElement>(null);
   const [index, setIndex] = useState(0);
   const [rate, setRate] = useState(0.2);
   const [beta, setBeta] = useState(0);
@@ -55,6 +58,11 @@ export default function GradientDescentSimulator() {
     setPlaying(false);
     setPath([value]);
   }
+  const chooseObjective = useEffectEvent((value: string) => {
+    setIndex(Number(value));
+    reset();
+  });
+  useEffect(() => bindDropdown(trigger.current!, chooseObjective), []);
   useEffect(() => {
     if (!playing) return;
     if (done) {
@@ -83,22 +91,55 @@ export default function GradientDescentSimulator() {
       aria-label={tLabel("simulator")}
       data-pagefind-ignore=""
     >
-      <label>
-        {tLabel("objective")}
-        <select
+      <div className="objective">
+        <label htmlFor={objectiveId}>{tLabel("objective")}</label>
+        <button
+          type="button"
+          className="select-trigger"
+          ref={trigger}
+          id={objectiveId}
           value={index}
-          onChange={(e) => {
-            setIndex(+e.target.value);
-            reset();
-          }}
+          popoverTarget={objectiveId + "-options"}
+          aria-label={tLabel("objective")}
+          aria-describedby={objectiveId + "-value"}
+          aria-haspopup="listbox"
+          aria-controls={objectiveId + "-options"}
+          aria-expanded="false"
+        >
+          <span className="select-value" id={objectiveId + "-value"}>
+            {tLabel(objectives[index].id)}
+          </span>
+          <span className="select-chevron">
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="m9 6 6 6-6 6" />
+            </svg>
+          </span>
+        </button>
+        <div
+          id={objectiveId + "-options"}
+          role="listbox"
+          popover="auto"
+          className="select-panel"
+          aria-label={tLabel("objective")}
         >
           {objectives.map((o, i) => (
-            <option key={o.id} value={i}>
-              {tLabel(o.id)}
-            </option>
+            <div
+              key={o.id}
+              role="option"
+              tabIndex={-1}
+              data-value={i}
+              aria-selected={index === i}
+            >
+              <span>{tLabel(o.id)}</span>
+              <span className="select-check">
+                <svg aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="m5 12 4 4L19 6" />
+                </svg>
+              </span>
+            </div>
           ))}
-        </select>
-      </label>
+        </div>
+      </div>
       <div className="controls">
         {[
           {

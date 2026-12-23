@@ -25,7 +25,7 @@ const { posts, categories, tags } = await journal();
         data-zh-placeholder={ui.filterPlaceholder.zh}
       />
     </label>
-    <CatalogSort />
+    <CatalogSort id="catalog-sort" />
   </div>
   <div class="facet" role="group" aria-labelledby="category-label">
     <strong id="category-label">
@@ -74,6 +74,7 @@ const { posts, categories, tags } = await journal();
 </div>
 
 <script>
+  import { setSelection } from "../lib/dropdown";
   import {
     DEFAULT_FILTER,
     parseFilterParams,
@@ -92,7 +93,7 @@ const { posts, categories, tags } = await journal();
   const validTags = new Set(items.flatMap((item) => item.tagSlugs));
   const filters = document.getElementById("article-filters")!;
   const input = filters.querySelector("input")!;
-  const sort = filters.querySelector("select")!;
+  const sort = filters.querySelector<HTMLButtonElement>(".select-trigger")!;
   const count = filters.querySelector('[role="status"]')!;
   const clear = filters.querySelector<HTMLButtonElement>("#clear-filters")!;
   const empty = document.getElementById("no-matches")!;
@@ -125,7 +126,7 @@ const { posts, categories, tags } = await journal();
     renderCount();
     empty.hidden = shown !== 0;
     if (input.value !== state.query) input.value = state.query;
-    sort.value = state.sort;
+    setSelection(sort, state.sort);
     categories.forEach((button) =>
       button.setAttribute(
         "aria-pressed",
@@ -206,12 +207,10 @@ const { posts, categories, tags } = await journal();
     margin-bottom: 1.25rem;
   }
   input,
-  .toolbar :global(select),
   button {
     min-height: 44px;
   }
-  input,
-  .toolbar :global(select) {
+  input {
     border: 1px solid var(--border-control);
     border-radius: var(--small);
     background: var(--paper);
@@ -239,7 +238,7 @@ const { posts, categories, tags } = await journal();
   input::placeholder {
     color: var(--muted);
   }
-  .toolbar :global(select) {
+  .toolbar :global(.select-trigger) {
     width: 13rem;
   }
   .facet {
@@ -320,7 +319,7 @@ const { posts, categories, tags } = await journal();
       grid-template-columns: minmax(0, 1fr);
       gap: 0.55rem;
     }
-    .toolbar :global(select) {
+    .toolbar :global(.select-trigger) {
       width: 100%;
     }
     strong {

@@ -1,4 +1,9 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 
 const test = base.extend<{ audit: void }>({
@@ -26,6 +31,20 @@ const test = base.extend<{ audit: void }>({
 const gradient = "/articles/gradient-descent/";
 const training = "/articles/training-dynamics/";
 const mobile = (page: Page) => page.viewportSize()!.width < 930;
+async function selectPanel(trigger: Locator) {
+  const id = await trigger.getAttribute("aria-controls");
+  expect(id).toBeTruthy();
+  return trigger.page().locator(`.select-panel[role="listbox"][id="${id}"]`);
+}
+
+async function choose(trigger: Locator, value: string) {
+  await trigger.click();
+  const panel = await selectPanel(trigger);
+  await panel.locator(`[role="option"][data-value="${value}"]`).click();
+  await expect(panel).toBeHidden();
+  await expect(trigger).toHaveAttribute("value", value);
+}
+
 async function fits(page: Page) {
   await page.evaluate(() => document.fonts.ready);
   expect(
@@ -133,7 +152,8 @@ for (const path of [gradient, training]) {
       expect(edges.end).toBeGreaterThanOrEqual(-1);
     }
     for (const theme of ["dark", "light"]) {
-      await page.selectOption("#theme", theme, { force: true });
+      await page.emulateMedia({ media: "screen" });
+      await choose(page.locator("#theme"), theme);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       for (const media of ["screen", "print"] as const) {
         await page.emulateMedia({ media });
@@ -301,7 +321,7 @@ test("math, code, copy, contents and optimization dynamics", async ({
   await action("Pause");
   await action("Reset");
   await expect(sim.locator("dd").first()).toHaveText("0");
-  await sim.locator("select").selectOption("1");
+  await choose(sim.locator(".select-trigger"), "1");
   await sim.getByLabel(/Momentum/).fill("0");
   await sim.getByLabel(/Learning rate/).fill("0.5");
   await action("Step");
@@ -310,8 +330,8 @@ test("math, code, copy, contents and optimization dynamics", async ({
   await action("Step");
   await action("Step");
   await expect(status).toHaveText("Diverging");
-  await sim.locator("select").selectOption("2");
-  const plot = sim.locator("svg").first();
+  await choose(sim.locator(".select-trigger"), "2");
+  const plot = sim.locator('svg[role="img"]').first();
   const curve = plot.locator("polyline").first();
   expect(
     await curve.evaluate((el) => {
@@ -337,7 +357,7 @@ test("warning callout uses a distinct icon, edge and surface in each theme", asy
     "Check the neighborhood",
   );
   for (const theme of ["light", "dark"]) {
-    await page.selectOption("#theme", theme);
+    await choose(page.locator("#theme"), theme);
     const colors = await warning.evaluate((el) => {
       const probe = document.createElement("span");
       el.append(probe);
@@ -418,7 +438,7 @@ for (const path of [training, "/articles/llm-inference/"]) {
       }
       await expect(page.locator(".figure-message")).toHaveCount(0);
       const theme = page.locator("#theme");
-      await theme.selectOption("dark");
+      await choose(theme, "dark");
       await expect(mermaid).not.toHaveAttribute("id", id!);
       await expect(mermaid).toBeVisible();
       await expect(chart).toBeVisible();
@@ -463,13 +483,13 @@ for (const path of [training, "/articles/llm-inference/"]) {
       await fits(page);
       await page.reload();
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-      await theme.selectOption("light");
+      await choose(theme, "light");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-      await theme.selectOption("system");
+      await choose(theme, "system");
       await page.emulateMedia({ colorScheme: "dark" });
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       await page.reload();
-      await expect(theme).toHaveValue("system");
+      await expect(theme).toHaveAttribute("value", "system");
     },
   );
 }
@@ -526,6 +546,266 @@ test("both table formats fill the column and scroll locally", async ({
 
 const switchLanguage = (page: Page) => page.locator(".mast .language").click();
 
+const sortMenu = {
+  path: "/articles/",
+  label: ["Sort by", "排序方式"],
+  values: ["newest", "oldest", "updated", "reading"],
+  en: [
+    "Newest first",
+    "Oldest first",
+    "Recently updated",
+    "Shortest reading time",
+  ],
+  zh: ["最新发布", "最早发布", "最近更新", "阅读时长（短→长）"],
+};
+
+for (const menu of [
+  { ...sortMenu, selector: "#catalog-sort" },
+  { ...sortMenu, selector: "#tree-sort" },
+  {
+    path: "/",
+    selector: "#theme",
+    label: ["Theme", "主题"],
+    values: ["system", "light", "dark"],
+    en: ["System", "Light", "Dark"],
+    zh: ["跟随系统", "浅色", "深色"],
+  },
+  {
+    path: gradient,
+    selector: ".simulator .select-trigger",
+    label: ["Objective", "目标函数"],
+    values: ["0", "1", "2"],
+    en: ["Quadratic · x²/2", "Steep bowl · 2x²", "Double well · (x² − 1)²/4"],
+    zh: ["二次函数 · x²/2", "陡峭抛物线 · 2x²", "双势阱 · (x² − 1)²/4"],
+  },
+]) {
+  test(`${menu.selector} supports pointer, keyboard and live translation`, async ({
+    page,
+  }) => {
+    await page.goto(menu.path);
+    if (menu.path === gradient) {
+      await page.locator(".simulator").scrollIntoViewIfNeeded();
+      await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+    }
+    const drawer = mobile(page) && menu.selector === "#tree-sort";
+    if (drawer) await page.click("#sidebar-toggle");
+    await expect(page.locator("select")).toHaveCount(0);
+    const trigger = page.locator(menu.selector);
+    await expect(trigger).toHaveRole("button");
+    await expect(trigger).toHaveClass(/\bselect-trigger\b/);
+    await expect(trigger).toHaveAttribute("aria-haspopup", "listbox");
+    await expect(trigger).toHaveAttribute("aria-describedby", /.+/);
+    await expect(trigger).toHaveAccessibleName(menu.label[0]);
+    await expect(trigger).toHaveAccessibleDescription(menu.en[0]);
+    await expect(trigger.locator(".select-value")).toHaveText(menu.en[0]);
+    const panel = await selectPanel(trigger);
+    await expect(panel).toHaveAttribute("popover", "auto");
+    const options = panel.getByRole("option");
+    const key = (name: string) => page.keyboard.press(name);
+    const closed = async (index: number) => {
+      await expect(panel).toBeHidden();
+      await expect(trigger).toHaveAttribute("aria-expanded", "false");
+      await expect(trigger).toHaveAttribute("value", menu.values[index]);
+    };
+    const selected = async (index: number) => {
+      await expect(panel).toBeVisible();
+      await expect(trigger).toHaveAttribute("aria-expanded", "true");
+      await expect(options.nth(index)).toBeFocused();
+      expect(
+        await options.evaluateAll((rows) =>
+          rows.map((row) => [
+            row.getAttribute("data-value"),
+            row.getAttribute("aria-selected"),
+          ]),
+        ),
+      ).toEqual(menu.values.map((value, i) => [value, String(i === index)]));
+    };
+    const checkBounds = async () => {
+      await expect(panel).toHaveCSS("position", "fixed");
+      await panel.evaluate((el) =>
+        Promise.all(
+          el.getAnimations().map((animation) => animation.finished),
+        ).then(() => undefined),
+      );
+      await expect(panel).toBeInViewport({ ratio: 1 });
+      const box = (await panel.boundingBox())!;
+      const { width, height } = page.viewportSize()!;
+      expect(box.x).toBeGreaterThanOrEqual(7.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(width - 7.5);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      if (mobile(page)) {
+        expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(
+          44,
+        );
+        expect(
+          await options.evaluateAll((rows) =>
+            rows.every((row) => row.getBoundingClientRect().height >= 44),
+          ),
+        ).toBe(true);
+      }
+      await fits(page);
+    };
+
+    await closed(0);
+    await trigger.click();
+    await selected(0);
+    await expect(panel).toHaveAccessibleName(menu.label[0]);
+    await expect(options).toHaveText(menu.en);
+    await checkBounds();
+    await options.nth(1).click();
+    await closed(1);
+    await expect(trigger).toHaveAccessibleDescription(menu.en[1]);
+    await expect(trigger.locator(".select-value")).toHaveText(menu.en[1]);
+
+    await trigger.press("ArrowDown");
+    await selected(1);
+    await key("End");
+    await expect(options.last()).toBeFocused();
+    await key("Home");
+    await expect(options.first()).toBeFocused();
+    await key("ArrowDown");
+    await expect(options.nth(1)).toBeFocused();
+    await key("ArrowUp");
+    await expect(options.first()).toBeFocused();
+    await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+    await key("Escape");
+    await closed(1);
+    await expect(trigger).toBeFocused();
+
+    await key("ArrowUp");
+    await selected(1);
+    await key("End");
+    await key("Enter");
+    await closed(menu.values.length - 1);
+    await expect(trigger).toBeFocused();
+    await key("Enter");
+    await selected(menu.values.length - 1);
+    await key("Home");
+    await key("ArrowDown");
+    await key("Space");
+    await closed(1);
+    await expect(trigger).toBeFocused();
+    await key("Space");
+    await selected(1);
+    await key("Tab");
+    await closed(1);
+    await expect(trigger).not.toBeFocused();
+
+    if (drawer) await page.click("#tree-close");
+    await switchLanguage(page);
+    if (drawer) await page.click("#sidebar-toggle");
+    await expect(trigger).toHaveAccessibleName(menu.label[1]);
+    await expect(trigger).toHaveAccessibleDescription(menu.zh[1]);
+    await expect(trigger.locator(".select-value")).toHaveText(menu.zh[1]);
+    await trigger.click();
+    await selected(1);
+    await expect(panel).toHaveAccessibleName(menu.label[1]);
+    await expect(options).toHaveText(menu.zh);
+    await checkBounds();
+    await trigger.click();
+    await closed(1);
+  });
+}
+
+test("sidebar sort keeps keyboard focus visible across scroll and resize", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  const toggle = page.locator("#sidebar-toggle");
+  const sort = page.locator("#tree-sort");
+  const panel = await selectPanel(sort);
+  if (!mobile(page)) {
+    await sort.click();
+    await page.keyboard.press("End");
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect(panel).toBeHidden();
+    await expect(toggle).toBeFocused();
+  }
+  await toggle.click();
+  await sort.click();
+  await page.keyboard.press("End");
+  const last = panel.getByRole("option").last();
+  await page.setViewportSize({ width: 700, height: 320 });
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport({ ratio: 1 });
+  await page.locator("#knowledge-sidebar").evaluate((rail) => {
+    rail.scrollTop = 145;
+  });
+  await page.keyboard.press("Escape");
+  await expect(sort).toBeFocused();
+  await expect(sort).toBeInViewport({ ratio: 1 });
+  const head = (await page.locator(".tree-head").boundingBox())!;
+  expect((await sort.boundingBox())!.y).toBeGreaterThanOrEqual(head.y + head.height);
+});
+
+test("sort flips above a low trigger and dismisses outside", async ({ page }) => {
+  await page.goto("/articles/");
+  const sort = page.locator("#catalog-sort");
+  const panel = await selectPanel(sort);
+  const box = (await sort.boundingBox())!;
+  await page.setViewportSize({
+    width: page.viewportSize()!.width,
+    height: Math.ceil(box.y + box.height + 12),
+  });
+  await sort.click();
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => {
+    const popup = (await panel.boundingBox())!;
+    return popup.y + popup.height;
+  }).toBeLessThanOrEqual((await sort.boundingBox())!.y);
+  await page.mouse.click(2, 2);
+  await expect(panel).toBeHidden();
+  await expect(sort).toHaveAttribute("aria-expanded", "false");
+});
+
+test("theme and reading settings dismiss each other and use the active palette", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const trigger = page.locator("#theme");
+  const panel = await selectPanel(trigger);
+  const reading = page.locator("#reading-panel");
+  for (const theme of ["light", "dark"]) {
+    await choose(trigger, theme);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await page.click("#reading-toggle");
+    await expect(reading).toBeVisible();
+    await trigger.click();
+    await expect(reading).toBeHidden();
+    await expect(panel).toBeVisible();
+    const colors = await panel.evaluate((el) => {
+      const probe = document.createElement("span");
+      el.append(probe);
+      const color = (token: string) => {
+        probe.style.color = `var(--${token})`;
+        return getComputedStyle(probe).color;
+      };
+      const result = [
+        color("surface-elevated"),
+        color("border-control"),
+        color("accent"),
+      ];
+      probe.remove();
+      return result;
+    });
+    await expect(panel).toHaveCSS("background-color", colors[0]);
+    await expect(panel).toHaveCSS("border-top-color", colors[1]);
+    const selected = panel.getByRole("option", { selected: true });
+    await expect(selected).toHaveAttribute("data-value", theme);
+    await expect(selected).toHaveCSS("color", colors[2]);
+    await expect(selected).toHaveCSS("font-weight", "600");
+    await expect(selected.locator("svg:visible")).toHaveCount(2);
+    await fits(page);
+    await page.click("#reading-toggle");
+    await expect(panel).toBeHidden();
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(reading).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(reading).toBeHidden();
+  }
+});
+
 test("locale changes chrome in place and persists across routes", async ({
   page,
 }) => {
@@ -550,11 +830,9 @@ test("locale changes chrome in place and persists across routes", async ({
   await expect(page.locator(".mast .language")).toHaveAccessibleName(
     "切换界面语言：EN",
   );
-  await expect(page.locator("#theme option")).toHaveText([
-    "跟随系统",
-    "浅色",
-    "深色",
-  ]);
+  await expect(
+    (await selectPanel(page.locator("#theme"))).locator('[role="option"]'),
+  ).toHaveText(["跟随系统", "浅色", "深色"]);
   await expect(page.locator(".intro p")).toHaveText(
     "一本关于技术、研究、思想与交互式学习的个人期刊。",
   );
@@ -619,8 +897,9 @@ test.describe("Chinese browser first visit", () => {
             return;
           }
           resolve(
-            Array.from(element.querySelectorAll("button"), (button) =>
-              button.innerText.trim(),
+            Array.from(
+              element.querySelectorAll<HTMLButtonElement>(".actions button"),
+              (button) => button.innerText.trim(),
             ),
           );
         };
@@ -691,7 +970,7 @@ test("copy feedback and live simulator survive locale changes", async ({
   const sim = page.locator(".simulator");
   await sim.scrollIntoViewIfNeeded();
   await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
-  const step = sim.locator("button").first();
+  const step = sim.locator(".actions button").first();
   await step.click();
   await step.click();
   const stats = sim.locator("dd");
@@ -699,11 +978,15 @@ test("copy feedback and live simulator survive locale changes", async ({
   const rate = await sim.locator("input").first().elementHandle();
   await switchLanguage(page);
   await expect(sim).toHaveAccessibleName("梯度下降模拟器");
-  await expect(sim.locator("button")).toHaveText(["单步", "播放", "重置"]);
+  await expect(sim.locator(".actions button")).toHaveText([
+    "单步",
+    "播放",
+    "重置",
+  ]);
   await expect(sim.locator("strong")).toHaveText("运行中");
   await expect(stats).toHaveText(["2", "1.28", "0.8192", "1.28"]);
   expect(await rate.evaluate((el) => el.isConnected)).toBe(true);
-  await sim.locator("select").selectOption("1");
+  await choose(sim.locator(".select-trigger"), "1");
   await sim.getByLabel(/学习率/).fill("0.05");
   await sim.getByLabel(/动量/).fill("0.8");
   await sim.getByLabel(/初始值/).fill("1.5");
@@ -712,7 +995,7 @@ test("copy feedback and live simulator survive locale changes", async ({
   await expect(sim.getByText("Pause")).toBeVisible();
   await expect(stats.first()).not.toHaveText("0");
   await sim.getByText("Pause").click();
-  await expect(sim.locator("select")).toHaveValue("1");
+  await expect(sim.locator(".select-trigger")).toHaveAttribute("value", "1");
   await expect(sim.getByLabel(/Learning rate/)).toHaveValue("0.05");
   await expect(sim.getByLabel(/Momentum/)).toHaveValue("0.8");
   await expect(sim.getByLabel(/Initial/)).toHaveValue("1.5");
@@ -743,6 +1026,7 @@ test("open search preserves query, hits and IME composition", async ({
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 test("both languages fit light and dark layouts", async ({ page }) => {
+  test.slow();
   const sizes = mobile(page)
     ? [
         [390, 844],
@@ -768,7 +1052,7 @@ test("both languages fit light and dark layouts", async ({ page }) => {
         await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
       }
       for (const mode of ["light", "dark"]) {
-        await page.selectOption("#theme", mode);
+        await choose(page.locator("#theme"), mode);
         for (const locale of ["en", "zh-CN"]) {
           await expect(page.locator("html")).toHaveAttribute("lang", locale);
           await fits(page);
@@ -988,6 +1272,7 @@ test("reading controls step, persist before paint and reset", async ({
 test("wide layout and open reading panel fit at maximum scale", async ({
   page,
 }) => {
+  test.slow();
   await page.addInitScript(() =>
     localStorage.setItem(
       "reading-prefs",
@@ -1007,7 +1292,7 @@ test("wide layout and open reading panel fit at maximum scale", async ({
     for (const path of ["/", "/articles/", gradient]) {
       await page.goto(path);
       for (const mode of ["light", "dark"]) {
-        await page.selectOption("#theme", mode);
+        await choose(page.locator("#theme"), mode);
         await page.click("#reading-toggle");
         for (const lang of ["en", "zh-CN"]) {
           await expect(page.locator("html")).toHaveAttribute("lang", lang);
@@ -1076,24 +1361,22 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
 }) => {
   await page.goto("/articles/");
   const bar = page.locator("#article-filters");
-  const sort = bar.getByRole("combobox");
+  const sort = bar.locator("#catalog-sort");
   await expect(sort).toHaveAccessibleName("Sort by");
   const query = bar.getByRole("searchbox");
   const clear = bar.getByRole("button", { name: "Clear filters" });
   await expect(clear).toBeDisabled();
   await expect(bar.getByRole("status")).toHaveText("Showing 4 of 4");
   expect(await articleIds(page)).toEqual(newestIds);
-  await sort.selectOption("oldest");
+  await choose(sort, "oldest");
   expect(await articleIds(page)).toEqual([...newestIds].reverse());
-  await sort.selectOption("updated");
+  await choose(sort, "updated");
   expect(await articleIds(page)).toEqual(newestIds);
   const pill = bar.locator('[data-tag="python"]');
   await pill.hover();
   await expect(pill).toHaveCSS("text-decoration-line", "none");
-  await sort.selectOption("reading");
-  await expect(sort.locator("option:checked")).toHaveText(
-    "Shortest reading time",
-  );
+  await choose(sort, "reading");
+  await expect(sort).toHaveText("Shortest reading time");
   expect(await articleIds(page)).toEqual([...newestIds.slice(1), newestIds[0]]);
   const minutes = await page
     .locator("#article-list .meta > span")
@@ -1102,7 +1385,7 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
       nodes.map((n) => Number(n.textContent.match(/(\d+) min read/)![1])),
     );
   expect(minutes).toEqual([...minutes].sort((a, b) => a - b));
-  await sort.selectOption("newest");
+  await choose(sort, "newest");
   await query.fill("  NEURAL optimization ");
   expect(await articleIds(page)).toEqual(newestIds.slice(1, 3));
   await query.fill("tool contracts");
@@ -1119,12 +1402,12 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
   expect(await articleIds(page)).toEqual(newestIds.slice(1, 3));
   await bar.locator('[data-tag="python"]').click();
   expect(await articleIds(page)).toEqual(["gradient-descent"]);
-  await sort.selectOption("oldest");
+  await choose(sort, "oldest");
   await expect(page).toHaveURL(
     /\/articles\/\?category=machine-learning&tags=optimization,python&sort=oldest$/,
   );
   await page.reload();
-  await expect(sort).toHaveValue("oldest");
+  await expect(sort).toHaveAttribute("value", "oldest");
   await expect(bar.locator('[aria-pressed="true"]')).toHaveText([
     /Machine Learning/,
     "#Optimization",
@@ -1142,12 +1425,9 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
   await switchLanguage(page);
   await expect(query).toHaveAttribute("placeholder", "筛选文章…");
   await expect(sort).toHaveAccessibleName("排序方式");
-  await expect(sort.locator("option")).toHaveText([
-    "最新发布",
-    "最早发布",
-    "最近更新",
-    "阅读时长（短→长）",
-  ]);
+  await expect((await selectPanel(sort)).locator('[role="option"]')).toHaveText(
+    ["最新发布", "最早发布", "最近更新", "阅读时长（短→长）"],
+  );
   await expect(bar.getByRole("status")).toHaveText("显示 0 / 4 篇");
   await expect(bar).toContainText("没有符合条件的文章。");
   await expect(bar.locator('[aria-pressed="true"]')).toHaveText([
@@ -1155,12 +1435,12 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
     "#Optimization",
     "#Python",
   ]);
-  await expect(sort).toHaveValue("oldest");
+  await expect(sort).toHaveAttribute("value", "oldest");
   await expect(query).toHaveValue("training");
   await bar.getByRole("button", { name: "重置筛选" }).click();
   await expect(page).toHaveURL(/\/articles\/$/);
   await expect(bar.getByRole("status")).toHaveText("显示 4 / 4 篇");
-  await expect(sort).toHaveValue("newest");
+  await expect(sort).toHaveAttribute("value", "newest");
   await expect(query).toHaveValue("");
   expect(await articleIds(page)).toEqual(newestIds);
 });
@@ -1173,7 +1453,7 @@ test("catalog ignores invalid parameters, waits for IME and restores history", a
   );
   const bar = page.locator("#article-filters");
   const input = bar.getByRole("searchbox");
-  await expect(bar.getByRole("combobox")).toHaveValue("newest");
+  await expect(bar.locator("#catalog-sort")).toHaveAttribute("value", "newest");
   await expect(bar.locator('[data-category=""]')).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -1205,6 +1485,7 @@ test("catalog ignores invalid parameters, waits for IME and restores history", a
 test("article controls fit every reading width, theme and locale", async ({
   page,
 }) => {
+  test.slow();
   await page.goto("/articles/");
   const bar = page.locator("#article-filters");
   await bar.locator('[data-tag="optimization"]').click();
@@ -1223,25 +1504,25 @@ test("article controls fit every reading width, theme and locale", async ({
       await page.click(`[data-mode-width="${mode}"]`);
       await page.keyboard.press("Escape");
       for (const theme of ["dark", "light"]) {
-        await page.selectOption("#theme", theme);
+        await choose(page.locator("#theme"), theme);
         for (const status of ["Showing 2 of 4", "显示 2 / 4 篇"]) {
           await expect(bar.getByRole("status")).toHaveText(status);
           await fits(page);
           expect(
             await bar.evaluate((el) => {
               const box = el.getBoundingClientRect();
-              return Array.from(
-                el.querySelectorAll("input,button,select"),
-              ).every((control) => {
-                if (!control.getClientRects().length) return true;
-                const bounds = control.getBoundingClientRect();
-                return (
-                  bounds.left >= box.left - 1 &&
-                  bounds.right <= box.right + 1 &&
-                  (innerWidth > 930 ||
-                    Math.min(bounds.height, bounds.width) >= 44)
-                );
-              });
+              return Array.from(el.querySelectorAll("input,button")).every(
+                (control) => {
+                  if (!control.getClientRects().length) return true;
+                  const bounds = control.getBoundingClientRect();
+                  return (
+                    bounds.left >= box.left - 1 &&
+                    bounds.right <= box.right + 1 &&
+                    (innerWidth > 930 ||
+                      Math.min(bounds.height, bounds.width) >= 44)
+                  );
+                },
+              );
             }),
           ).toBe(true);
           await switchLanguage(page);
@@ -1329,17 +1610,17 @@ test("tree filters and sorts independently of the article list and chapter order
     .filter({ hasText: "Machine Learning" });
   const chapters = tree.locator('[data-group="series"] [data-post]');
   const input = tree.getByRole("searchbox");
-  const sort = tree.getByRole("combobox");
+  const sort = tree.locator("#tree-sort");
   await expect(ml.locator("[data-post]")).toHaveText([
     /Training Dynamics/,
     /Gradient Descent/,
   ]);
-  await sort.selectOption("oldest");
+  await choose(sort, "oldest");
   await expect(ml.locator("[data-post]")).toHaveText([
     /Gradient Descent/,
     /Training Dynamics/,
   ]);
-  await sort.selectOption("updated");
+  await choose(sort, "updated");
   await expect(ml.locator("[data-post]")).toHaveText([
     /Training Dynamics/,
     /Gradient Descent/,
@@ -1378,15 +1659,15 @@ test("tree filters and sorts independently of the article list and chapter order
   if (mobile(page)) await page.locator("#sidebar-toggle").click();
   await expect(tree).toHaveAccessibleName("知识目录");
   await expect(input).toHaveAttribute("placeholder", "筛选目录…");
-  await expect(sort).toHaveValue("updated");
-  await expect(sort.locator("option:checked")).toHaveText("最近更新");
+  await expect(sort).toHaveAttribute("value", "updated");
+  await expect(sort).toHaveText("最近更新");
   await expect(optimization).toHaveAttribute("aria-pressed", "true");
   await expect(tree.locator("#tree-empty")).toContainText(
     "没有符合条件的文章。",
   );
   await tree.getByRole("button", { name: "重置", exact: true }).click();
   await expect(input).toHaveValue("");
-  await expect(sort).toHaveValue("newest");
+  await expect(sort).toHaveAttribute("value", "newest");
   await expect(category.locator("details:visible")).toHaveCount(3);
   await input.fill("tool contracts");
   await expect(category.locator("[data-post]:visible")).toHaveText([
@@ -1447,6 +1728,7 @@ async function checkTreeDrawer(page: Page) {
 test("knowledge shell fits all reading widths and maintains header targets", async ({
   page,
 }) => {
+  test.slow();
   const sizes = mobile(page)
     ? [
         [390, 844],
@@ -1466,7 +1748,7 @@ test("knowledge shell fits all reading widths and maintains header targets", asy
       await page.click(`[data-mode-width="${mode}"]`);
       await page.keyboard.press("Escape");
       for (const theme of ["dark", "light"]) {
-        await page.selectOption("#theme", theme);
+        await choose(page.locator("#theme"), theme);
         for (const locale of ["en", "zh-CN"]) {
           await expect(page.locator("html")).toHaveAttribute("lang", locale);
           await fits(page);
@@ -1476,14 +1758,12 @@ test("knowledge shell fits all reading widths and maintains header targets", asy
             [width, mode, theme, locale].join(" "),
           ).toBe(true);
           expect(
-            await header
-              .locator(":scope > button:visible, .theme")
-              .evaluateAll((elements) =>
-                elements.every((el) => {
-                  const box = el.getBoundingClientRect();
-                  return box.width >= 44 && box.height >= 44;
-                }),
-              ),
+            await header.locator(":scope > :visible").evaluateAll((elements) =>
+              elements.every((el) => {
+                const box = el.getBoundingClientRect();
+                return box.width >= 44 && box.height >= 44;
+              }),
+            ),
           ).toBe(true);
           if (width < 1280) await page.click("#sidebar-toggle");
           const rail = page.locator("#knowledge-sidebar");
@@ -1505,7 +1785,7 @@ test("control boundaries and badge text meet contrast thresholds", async ({
 }) => {
   await page.goto("/articles/");
   for (const theme of ["light", "dark"]) {
-    await page.selectOption("#theme", theme);
+    await choose(page.locator("#theme"), theme);
     const ratios = await page.evaluate(() => {
       const probe = document.createElement("span");
       document.body.append(probe);
@@ -1566,6 +1846,7 @@ test("motion preferences govern controls, anchor scrolling and overlays", async 
   await page.goto("/articles/");
   const overlays = [
     ["#reading-toggle", "#reading-panel", 140],
+    ["#theme", ".select-panel:popover-open", 140],
     ["#open", "#site-search", 200],
     ...(mobile(page)
       ? [["#sidebar-toggle", "#tree-drawer", 200] as const]
@@ -1767,32 +2048,39 @@ test("print keeps the article and removes screen controls in either theme", asyn
   await page.locator(".simulator").scrollIntoViewIfNeeded();
   await expect(page.locator("#back-to-top")).toBeVisible();
   await expect(page.locator(".codebar")).toBeVisible();
-  await page.emulateMedia({ media: "print" });
-  for (const selector of [
-    ".mast",
-    "#knowledge-sidebar",
-    "#tree-drawer",
-    "#site-search",
-    "#reading-panel",
-    "footer",
-    ".skip-link",
-    ".breadcrumb",
-    "aside.toc",
-    "details.toc",
-    "#reading-progress",
-    "#back-to-top",
-    ".codebar",
-    ".heading-anchor",
-    ".chapters",
-    ".related",
-    ".simulator .controls",
-    ".simulator .actions",
-    ".simulator select",
-  ]) {
-    await expect(page.locator(selector).first()).toHaveCSS("display", "none");
-  }
+  const objective = page.locator(".simulator .select-trigger");
+  await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+  const panel = await selectPanel(objective);
   for (const theme of ["dark", "light"]) {
-    await page.selectOption("#theme", theme, { force: true });
+    await page.emulateMedia({ media: "screen" });
+    await choose(page.locator("#theme"), theme);
+    await objective.click();
+    await expect(panel).toBeVisible();
+    await page.emulateMedia({ media: "print" });
+    await expect(panel).toBeHidden();
+    await expect(objective).toBeHidden();
+    for (const selector of [
+      ".mast",
+      "#knowledge-sidebar",
+      "#tree-drawer",
+      "#site-search",
+      "#reading-panel",
+      "footer",
+      ".skip-link",
+      ".breadcrumb",
+      "aside.toc",
+      "details.toc",
+      "#reading-progress",
+      "#back-to-top",
+      ".codebar",
+      ".heading-anchor",
+      ".chapters",
+      ".related",
+      ".simulator .controls",
+      ".simulator .actions",
+    ]) {
+      await expect(page.locator(selector).first()).toHaveCSS("display", "none");
+    }
     await expect(page.locator("body")).toHaveCSS(
       "background-color",
       "rgb(255, 255, 255)",
@@ -1805,7 +2093,9 @@ test("print keeps the article and removes screen controls in either theme", asyn
       "color",
       "rgb(0, 0, 0)",
     );
-    await expect(page.locator(".simulator svg").first()).toBeVisible();
+    await expect(
+      page.locator('.simulator svg[role="img"]').first(),
+    ).toBeVisible();
     await fits(page);
   }
 });

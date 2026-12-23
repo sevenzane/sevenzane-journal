@@ -170,7 +170,14 @@ const adjustments = [
       close.focus({ preventScroll: true });
     } else if (restore) toggle.focus({ preventScroll: true });
   }
-  toggle.onclick = () => setOpen(!!panel.hidden);
+  const themes = document.getElementById("theme-options")!;
+  themes.addEventListener("beforetoggle", (event) => {
+    if ((event as ToggleEvent).newState === "open") setOpen(false);
+  });
+  toggle.onclick = () => {
+    if (themes.matches(":popover-open")) themes.hidePopover();
+    setOpen(!!panel.hidden);
+  };
   close.onclick = () => setOpen(false, true);
   document.addEventListener("keydown", (event) => {
     if (!panel.hidden && event.key === "Escape" && !event.isComposing)

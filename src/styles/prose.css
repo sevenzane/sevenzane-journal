@@ -259,15 +259,13 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
 .reader .simulator {
   font-size: calc(0.88rem * var(--font-scale));
 }
-.simulator select,
 .actions button {
   padding: 0.55rem 0.8rem;
   border: 1px solid var(--border-control);
   border-radius: var(--small);
   background: var(--soft);
 }
-.simulator select {
-  display: block;
+.objective .select-trigger {
   width: 100%;
   margin: 0.4rem 0 1rem;
 }
@@ -369,7 +367,7 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
 .codebar button {
   white-space: nowrap;
 }
-.simulator :is(select, button) {
+.simulator button {
   font-family: inherit;
 }
 html[data-lang="zh"] .simulator:lang(en) {
@@ -459,10 +457,10 @@ html[data-lang="zh"] .simulator:lang(en) {
   .heading-anchor,
   .chapters,
   .related,
-  .simulator > label,
+  .simulator .objective,
   .simulator .controls,
   .simulator .actions,
-  .simulator select,
+  .simulator .select-trigger,
   .chart-tooltip {
     display: none !important;
   }

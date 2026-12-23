@@ -1,0 +1,71 @@
+---
+import Icon from "./Icon.astro";
+import Ui from "./Ui.astro";
+import { aria, ui, type Key } from "../lib/i18n";
+interface Props {
+  id: string;
+  label: Key;
+  options: { value: string; text: Key; icon?: "system" | "light" | "dark" }[];
+  iconOnly?: boolean;
+}
+const { id, label, options, iconOnly } = Astro.props;
+const panel = id + "-options";
+---
+<button
+  type="button"
+  id={id}
+  class:list={["select-trigger", { theme: iconOnly }]}
+  data-select
+  data-pagefind-ignore
+  value={options[0].value}
+  popovertarget={panel}
+  aria-haspopup="listbox"
+  aria-controls={panel}
+  aria-expanded="false"
+  aria-describedby={id + "-value"}
+  {...aria(label)}
+  title={iconOnly ? ui[label].en : undefined}
+  data-zh-title={iconOnly ? ui[label].zh : undefined}
+>
+  {iconOnly && options.map(({ icon }) => icon && (
+    <span class={icon}><Icon name={icon} /></span>
+  ))}
+  <span
+    id={id + "-value"}
+    class:list={["select-value", { "sr-only": iconOnly }]}
+  >{ui[options[0].text].en}</span>
+  {!iconOnly && <span class="select-chevron"><Icon name="chevron" /></span>}
+</button>
+<div
+  id={panel}
+  popover="auto"
+  role="listbox"
+  class="select-panel"
+  {...aria(label)}
+  data-pagefind-ignore
+>
+  {options.map(({ value, text, icon }, index) => (
+    <div
+      role="option"
+      tabindex="-1"
+      data-value={value}
+      aria-selected={index === 0 ? "true" : "false"}
+    >
+      {icon && <Icon name={icon} />}
+      <Ui text={text} />
+      <span class="select-check"><Icon name="check" /></span>
+    </div>
+  ))}
+</div>
+<script>
+  import { bindDropdown, setSelection } from "../lib/dropdown";
+  for (const trigger of document.querySelectorAll<HTMLButtonElement>("[data-select]")) {
+    const refresh = () => setSelection(trigger, trigger.value);
+    refresh();
+    document.addEventListener("localechange", refresh);
+    bindDropdown(trigger, (value) => {
+      setSelection(trigger, value);
+      trigger.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  }
+</script>

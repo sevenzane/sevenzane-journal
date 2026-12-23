@@ -57,7 +57,7 @@ const current = (path: string) =>
       />
     </label>
     <div class="sort-line">
-      <CatalogSort />
+      <CatalogSort id="tree-sort" />
       <button id="tree-clear" hidden>
         <Ui text="clear" />
       </button>
@@ -121,6 +121,7 @@ const current = (path: string) =>
 </aside>
 
 <script>
+  import { setSelection } from "../lib/dropdown";
   import {
     filterCatalog,
     sortCatalog,
@@ -179,6 +180,12 @@ const current = (path: string) =>
     }
   };
   desktop.addEventListener("change", syncLayout);
+  // Hiding the dock can clear document.activeElement before the media query fires.
+  rail.addEventListener("focusout", (event) => {
+    if (!event.relatedTarget && !desktop.matches && !drawer.open) {
+      toggle.focus({ preventScroll: true });
+    }
+  });
   syncLayout();
 
   const catalog: CatalogItem[] = JSON.parse(
@@ -186,7 +193,7 @@ const current = (path: string) =>
   );
   const controls = rail.querySelector<HTMLElement>(".tree-controls")!;
   const input = controls.querySelector("input")!;
-  const sort = controls.querySelector("select")!;
+  const sort = controls.querySelector<HTMLButtonElement>(".select-trigger")!;
   const clear = document.getElementById("tree-clear")!;
   const empty = document.getElementById("tree-empty")!;
   const pills = controls.querySelectorAll<HTMLButtonElement>("[data-tree-tag]");
@@ -242,7 +249,7 @@ const current = (path: string) =>
   }
   function reset() {
     input.value = "";
-    sort.value = DEFAULT_FILTER.sort;
+    setSelection(sort, DEFAULT_FILTER.sort);
     selected.clear();
     render();
     input.focus();
@@ -352,8 +359,11 @@ const current = (path: string) =>
     transform: translateY(-50%);
     color: var(--muted);
   }
-  input,
-  .sort-line :global(select) {
+  .sort-line :global(.select-trigger) {
+    flex: 1;
+    padding-inline: 0.6rem;
+  }
+  input {
     min-width: 0;
     width: 100%;
     height: 36px;
@@ -496,7 +506,6 @@ const current = (path: string) =>
       display: none;
     }
     input,
-    .sort-line :global(select),
     #tree-clear,
     #tree-empty button,
     .branches a,
