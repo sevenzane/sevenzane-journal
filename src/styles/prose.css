@@ -269,3 +269,29 @@ caption {
     display: block;
   }
 }
+.prose blockquote:lang(zh) {
+  font-style: normal;
+}
+.codebar {
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.codebar button {
+  white-space: nowrap;
+}
+.simulator :is(select, button) {
+  font-family: inherit;
+}
+html[data-lang="zh"] .simulator:lang(en) {
+  visibility: hidden;
+}
+@media (max-width: 360px) {
+  .actions strong {
+    flex-basis: 100%;
+    text-align: left;
+  }
+  .actions button {
+    padding-inline: 0.6rem;
+  }
+}

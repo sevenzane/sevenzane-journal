@@ -1,13 +1,6 @@
 import { getCollection, type CollectionEntry } from "astro:content";
 export type Post = CollectionEntry<"articles">;
 export const url = (post: Post) => `/articles/${post.id}/`;
-export const date = (value: Date) =>
-  value.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  });
 export function minutes(post: Post) {
   const text = (post.body ?? "")
     .replace(/^import .*$/gm, "")
@@ -75,12 +68,12 @@ export async function journal() {
       chapters,
     };
   });
-  const archive = new Map<number, Map<string, Post[]>>();
+  const archive = new Map<number, Map<number, Post[]>>();
   for (const post of posts) {
     const d = post.data.publishedAt,
       year = d.getUTCFullYear(),
-      month = d.toLocaleString("en", { month: "long", timeZone: "UTC" });
-    const months = archive.get(year) ?? new Map<string, Post[]>();
+      month = d.getUTCMonth();
+    const months = archive.get(year) ?? new Map<number, Post[]>();
     months.set(month, [...(months.get(month) ?? []), post]);
     archive.set(year, months);
   }

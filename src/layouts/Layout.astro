@@ -5,22 +5,30 @@ import "../styles/global.css";
 import Icon from "../components/Icon.astro";
 import { site } from "../config/site";
 import type { Post } from "../lib/content";
+import Ui from "../components/Ui.astro";
+import Language from "../components/Language.astro";
+import { ui, aria, type Copy } from "../lib/i18n";
 interface Props {
-  title?: string;
+  title?: string | Copy;
   description?: string;
   post?: Post;
 }
-const { title, description = site.description, post } = Astro.props;
+const { title: heading, description = site.description.en, post } = Astro.props;
+const title = typeof heading === "string" ? heading : heading?.en;
+const zhTitle =
+  typeof heading === "object" ? heading.zh + " · " + site.name : undefined;
 const full = title ? title + " · " + site.name : site.name;
 const path = Astro.url.pathname;
 const canonical = new URL(path, Astro.site);
 const image = post?.data.cover && new URL(post.data.cover.src, canonical);
-const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
-  (label) => ({
-    label,
-    href: label === "Home" ? "/" : "/" + label.toLowerCase() + "/",
-  }),
-);
+const nav = [
+  ["home", "/"],
+  ["articles", "/articles/"],
+  ["topics", "/topics/"],
+  ["series", "/series/"],
+  ["archive", "/archive/"],
+  ["about", "/about/"],
+] as const;
 ---
 
 <!doctype html>
@@ -30,6 +38,22 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script is:inline>
       const root = document.documentElement;
+      function setLocale(locale) {
+        root.lang = locale;
+        root.dataset.lang = locale === "zh-CN" ? "zh" : "en";
+      }
+      let preferred;
+      try {
+        preferred = localStorage.getItem("locale");
+      } catch {}
+      setLocale(
+        preferred === "en" || preferred === "zh-CN"
+          ? preferred
+          : navigator.language.toLowerCase().startsWith("zh")
+            ? "zh-CN"
+            : "en",
+      );
+      if (root.dataset.lang === "zh") root.dataset.localePending = "";
       const scheme = matchMedia("(prefers-color-scheme: dark)");
       function setTheme(mode) {
         root.dataset.mode = mode;
@@ -43,7 +67,7 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
       setTheme(initial);
       scheme.addEventListener("change", () => setTheme(root.dataset.mode));
     </script>
-    <title>{full}</title>
+    <title data-zh={zhTitle}>{full}</title>
     <meta name="description" content={description} />
     <link rel="icon" href="/mark.svg" />
     <link rel="canonical" href={canonical} />
@@ -85,12 +109,12 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
   <body>
     <header class="mast" data-pagefind-ignore>
       <div class="wrap flex items-center">
-        <a class="brand" href="/">
+        <a class="brand" lang="en" href="/">
           <img src="/mark.svg" alt="" width="32" height="32" />
           Sevenzane
         </a>
-        <nav id="nav" aria-label="Main">
-          {nav.map(({ label, href }) => (
+        <nav id="nav" {...aria("main")}>
+          {nav.map(([label, href]) => (
             <a
               href={href}
               aria-current={
@@ -99,30 +123,37 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
                   : undefined
               }
             >
-              {label}
+              <Ui text={label} />
             </a>
           ))}
         </nav>
-        <button id="open" aria-label="Search" aria-haspopup="dialog">
+        <button id="open" {...aria("search")} aria-haspopup="dialog">
           <Icon name="search" />
-          <span>Search</span>
+          <Ui text="search" />
           <kbd>⌘ K</kbd>
         </button>
-        <label class="theme" title="Theme">
+        <Language />
+        <label class="theme" title={ui.theme.en} data-zh-title={ui.theme.zh}>
           {(["system", "light", "dark"] as const).map((mode) => (
             <span class={mode}>
               <Icon name={mode} />
             </span>
           ))}
-          <select aria-label="Theme" id="theme">
-            <option value="system">System</option>
-            <option value="light">Light</option>
-            <option value="dark">Dark</option>
+          <select {...aria("theme")} id="theme">
+            <option value="system" data-zh={ui.system.zh}>
+              {ui.system.en}
+            </option>
+            <option value="light" data-zh={ui.light.zh}>
+              {ui.light.en}
+            </option>
+            <option value="dark" data-zh={ui.dark.zh}>
+              {ui.dark.en}
+            </option>
           </select>
         </label>
         <button
           id="menu"
-          aria-label="Menu"
+          {...aria("menu")}
           aria-expanded="false"
           aria-controls="nav"
         >
@@ -134,7 +165,7 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
       <slot />
     </main>
     <footer class="wrap flex justify-between items-center" data-pagefind-ignore>
-      <span>
+      <span lang="en">
         © {new Date().getFullYear()} {site.name}
       </span>
       <a class="inline-flex gap-2" href="/rss.xml">
@@ -142,20 +173,61 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
         RSS
       </a>
     </footer>
-    <dialog aria-label="Search articles" data-pagefind-ignore>
+    <dialog {...aria("searchArticles")} data-pagefind-ignore>
       <form method="dialog" class="flex gap-2">
         <input
           type="search"
-          aria-label="Search articles"
-          placeholder="Search articles…"
+          {...aria("searchArticles")}
+          placeholder={ui.placeholder.en}
+          data-zh-placeholder={ui.placeholder.zh}
           autofocus
         />
-        <button>Close</button>
+        <Language />
+        <button class="close">
+          <Ui text="close" />
+        </button>
       </form>
       <p role="status"></p>
-      <div id="results"></div>
+      <div lang="en" id="results"></div>
     </dialog>
     <script is:inline>
+      // Snapshot the static English values before applying the initial preference.
+      const bindings = [];
+      for (const [suffix, attribute] of [
+        ["", null],
+        ["-aria", "aria-label"],
+        ["-title", "title"],
+        ["-placeholder", "placeholder"],
+      ]) {
+        const name = "data-zh" + suffix;
+        for (const el of document.querySelectorAll("[" + name + "]")) {
+          const en = attribute ? el.getAttribute(attribute) : el.textContent;
+          const zh = el.getAttribute(name);
+          bindings.push((chinese) => {
+            const value = chinese ? zh : en;
+            if (attribute) el.setAttribute(attribute, value);
+            else el.textContent = value;
+          });
+        }
+      }
+      function syncLocale() {
+        const chinese = root.dataset.lang === "zh";
+        for (const apply of bindings) apply(chinese);
+        for (const label of document.querySelectorAll(".language span"))
+          label.lang = chinese ? "en" : "zh-CN";
+        document.dispatchEvent(new Event("localechange"));
+      }
+      for (const button of document.querySelectorAll(".language")) {
+        button.onclick = () => {
+          setLocale(root.lang === "en" ? "zh-CN" : "en");
+          try {
+            localStorage.setItem("locale", root.lang);
+          } catch {}
+          syncLocale();
+        };
+      }
+      if (root.dataset.lang === "zh") syncLocale();
+      delete root.dataset.localePending;
       const theme = document.getElementById("theme");
       theme.value = root.dataset.mode;
       theme.onchange = () => {
@@ -166,6 +238,7 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
       };
     </script>
     <script>
+      import { currentLocale, translate } from "../lib/i18n";
       const menu = document.querySelector("#menu")!;
       menu.addEventListener("click", () =>
         menu.setAttribute(
@@ -210,16 +283,27 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
           show();
         }
       });
-      status.textContent = import.meta.env.DEV
-        ? "Search is available in the built site preview."
-        : "Enter a word or phrase.";
+      type SearchKey =
+        "preview" | "prompt" | "searching" | "found" | "empty" | "unavailable";
+      let statusKey: SearchKey = import.meta.env.DEV ? "preview" : "prompt";
+      let count = 0;
+      function renderStatus() {
+        status.textContent = translate(currentLocale(), statusKey, count);
+      }
+      function setStatus(key: SearchKey, total = 0) {
+        statusKey = key;
+        count = total;
+        renderStatus();
+      }
+      renderStatus();
+      document.addEventListener("localechange", renderStatus);
       let version = 0;
       input.oninput = async () => {
         if (import.meta.env.DEV) return;
         const request = ++version,
           q = input.value.trim();
         results.replaceChildren();
-        status.textContent = q ? "Searching…" : "Enter a word or phrase.";
+        setStatus(q ? "searching" : "prompt");
         if (!q) return;
         try {
           const path = "/pagefind/pagefind.js";
@@ -237,9 +321,7 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
             ),
           );
           if (request !== version) return;
-          status.textContent = hits.length
-            ? hits.length + " found"
-            : "No results";
+          setStatus(hits.length ? "found" : "empty", hits.length);
           for (const hit of hits) {
             const link = document.createElement("a");
             link.href = hit.url;
@@ -252,9 +334,7 @@ const nav = ["Home", "Articles", "Topics", "Series", "Archive", "About"].map(
             results.append(link);
           }
         } catch {
-          if (request === version)
-            status.textContent =
-              "Search is unavailable. Please try again later.";
+          if (request === version) setStatus("unavailable");
         }
       };
     </script>

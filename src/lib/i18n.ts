@@ -1,0 +1,121 @@
+export type Locale = "en" | "zh-CN";
+export type Copy = { en: string; zh: string };
+export const normalizeLocale = (language: string): Locale =>
+  language.toLowerCase().startsWith("zh") ? "zh-CN" : "en";
+export const currentLocale = () =>
+  normalizeLocale(document.documentElement.dataset.lang ?? "en");
+export const pair = (en: string, zh: string): Copy => ({ en, zh });
+
+export const ui = {
+  home: pair("Home", "首页"),
+  articles: pair("Articles", "文章"),
+  topics: pair("Topics", "主题"),
+  series: pair("Series", "系列"),
+  archive: pair("Archive", "归档"),
+  about: pair("About", "关于"),
+  main: pair("Main", "主导航"),
+  menu: pair("Menu", "菜单"),
+  search: pair("Search", "搜索"),
+  theme: pair("Theme", "主题"),
+  system: pair("System", "跟随系统"),
+  light: pair("Light", "浅色"),
+  dark: pair("Dark", "深色"),
+  language: pair("Switch language: 中文", "切换界面语言：EN"),
+  switchTo: pair("中文", "EN"),
+  searchArticles: pair("Search articles", "搜索文章"),
+  placeholder: pair("Search articles…", "搜索文章…"),
+  close: pair("Close", "关闭"),
+  preview: pair(
+    "Search is available in the built site preview.",
+    "搜索仅在构建后的站点预览中可用。",
+  ),
+  prompt: pair("Enter a word or phrase.", "输入关键词或短语。"),
+  searching: pair("Searching…", "搜索中…"),
+  found: pair("{n} found", "找到 {n} 条结果"),
+  empty: pair("No results", "未找到结果"),
+  unavailable: pair(
+    "Search is unavailable. Please try again later.",
+    "搜索暂不可用，请稍后再试。",
+  ),
+  featured: pair("Featured article", "精选文章"),
+  latest: pair("Latest Articles", "最新文章"),
+  all: pair("View all", "查看全部"),
+  categories: pair("Categories", "分类"),
+  tags: pair("Tags", "标签"),
+  part: pair("Part {n}", "第 {n} 部分"),
+  chapter: pair("{n} chapter", "共 {n} 章"),
+  chapters: pair("{n} chapters", "共 {n} 章"),
+  sample: pair("Sample", "示例"),
+  focus: pair("Journal Focus", "期刊定位"),
+  areas: pair("Research Areas", "研究领域"),
+  projects: pair("Projects", "项目"),
+  links: pair("Links", "链接"),
+  missing: pair("Page not found", "页面未找到"),
+  browse: pair("Browse articles →", "浏览文章 →"),
+  updated: pair("Updated {n}", "更新于 {n}"),
+  reading: pair("{n} min read", "{n} 分钟阅读"),
+  toc: pair("On this page", "本页目录"),
+  chapterNav: pair("Chapters", "章节导航"),
+  previous: pair("← Previous", "← 上一章"),
+  next: pair("Next →", "下一章 →"),
+  code: pair("Code", "代码"),
+  copy: pair("Copy", "复制"),
+  copied: pair("Copied", "已复制"),
+  manual: pair("Select code to copy", "手动复制"),
+  simulator: pair("Gradient descent simulator", "梯度下降模拟器"),
+  trajectory: pair(
+    "Objective, trajectory and local tangent",
+    "目标函数、迭代轨迹与局部切线",
+  ),
+  history: pair("Loss history", "损失历史"),
+  objective: pair("Objective", "目标函数"),
+  quadratic: pair("Quadratic · x²/2", "二次函数 · x²/2"),
+  steep: pair("Steep bowl · 2x²", "陡峭抛物线 · 2x²"),
+  doubleWell: pair("Double well · (x² − 1)²/4", "双势阱 · (x² − 1)²/4"),
+  rate: pair("Learning rate η", "学习率 η"),
+  beta: pair("Momentum β", "动量 β"),
+  start: pair("Initial x₀", "初始值 x₀"),
+  loss: pair("Loss by step · peak {n}", "逐步损失 · 峰值 {n}"),
+  steps: pair("Step", "步数"),
+  gradient: pair("Gradient", "梯度"),
+  step: pair("Step", "单步"),
+  play: pair("Play", "播放"),
+  pause: pair("Pause", "暂停"),
+  reset: pair("Reset", "重置"),
+  diverging: pair("Diverging", "发散"),
+  converged: pair("Converged", "已收敛"),
+  limit: pair("Step limit", "达到步数上限"),
+  oscillating: pair("Oscillating", "振荡"),
+  running: pair("Running", "运行中"),
+  ready: pair("Ready", "就绪"),
+} satisfies Record<string, Copy>;
+export type Key = keyof typeof ui;
+export function translate(locale: Locale, key: Key, value?: number | string) {
+  return ui[key][locale === "en" ? "en" : "zh"].replace(
+    "{n}",
+    String(value ?? ""),
+  );
+}
+export function dateCopy(date: Date, updated = false): Copy {
+  const format = (locale: Locale) => {
+    const value = new Intl.DateTimeFormat(locale, {
+      year: "numeric",
+      month: locale === "en" ? "short" : "long",
+      day: "numeric",
+      timeZone: "UTC",
+    }).format(date);
+    return updated ? translate(locale, "updated", value) : value;
+  };
+  return pair(format("en"), format("zh-CN"));
+}
+export function monthCopy(month: number): Copy {
+  const format = (locale: Locale) =>
+    new Intl.DateTimeFormat(locale, {
+      month: locale === "en" ? "long" : "numeric",
+      timeZone: "UTC",
+    }).format(Date.UTC(2000, month, 1));
+  return pair(format("en"), format("zh-CN"));
+}
+export function aria(key: Key) {
+  return { "aria-label": ui[key].en, "data-zh-aria": ui[key].zh };
+}

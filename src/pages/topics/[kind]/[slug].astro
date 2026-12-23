@@ -1,4 +1,5 @@
 ---
+import Ui from "../../../components/Ui.astro";
 import Layout from "../../../layouts/Layout.astro";
 import List from "../../../components/List.astro";
 import { journal, slug } from "../../../lib/content";
@@ -14,9 +15,9 @@ const { name, posts } = Astro.props;
 <Layout title={name}>
   <div class="narrow">
     <a class="accent" href="/topics/">
-      ← Topics
+      ← <Ui text="topics" />
     </a>
-    <h1>{name}</h1>
+    <h1 lang="en">{name}</h1>
     <List posts={posts} />
   </div>
 </Layout>

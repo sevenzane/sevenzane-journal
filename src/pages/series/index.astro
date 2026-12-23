@@ -1,12 +1,16 @@
 ---
+import { ui } from "../../lib/i18n";
+import Ui from "../../components/Ui.astro";
 import Layout from "../../layouts/Layout.astro";
 import SeriesList from "../../components/SeriesList.astro";
 import { journal } from "../../lib/content";
 ---
 
-<Layout title="Series">
+<Layout title={ui.series}>
   <div class="narrow">
-    <h1>Series</h1>
+    <h1>
+      <Ui text="series" />
+    </h1>
     <SeriesList series={(await journal()).series} />
   </div>
 </Layout>

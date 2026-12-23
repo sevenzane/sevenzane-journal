@@ -1,4 +1,5 @@
 ---
+import Ui from "../../components/Ui.astro";
 import Layout from "../../layouts/Layout.astro";
 import { journal, url } from "../../lib/content";
 export async function getStaticPaths() {
@@ -13,21 +14,26 @@ const { title, description, chapters } = Astro.props;
 <Layout title={title} description={description}>
   <div class="narrow">
     <a class="accent" href="/series/">
-      ← Series
+      ← <Ui text="series" />
     </a>
-    <h1>{title}</h1>
-    <p>{description}</p>
+    <h1 lang="en">{title}</h1>
+    <p lang="en">{description}</p>
     <ol>
       {chapters.map((p) => (
         <li class="row">
           <span class="accent">
-            Part {p.data.seriesOrder}
-            {p.data.sample ? " · Sample" : ""}
+            <Ui text="part" count={p.data.seriesOrder} />
+            {p.data.sample && (
+              <>
+                {" "}
+                · <Ui text="sample" />
+              </>
+            )}
           </span>
-          <h3>
+          <h3 lang="en">
             <a href={url(p)}>{p.data.title}</a>
           </h3>
-          <p>{p.data.description}</p>
+          <p lang="en">{p.data.description}</p>
         </li>
       ))}
     </ol>

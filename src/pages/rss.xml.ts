@@ -5,7 +5,7 @@ import { journal, url } from "../lib/content";
 export const GET: APIRoute = async (context) =>
   rss({
     title: site.name,
-    description: site.description,
+    description: site.description.en,
     site: context.site!,
     items: (await journal()).posts.map((p) => ({
       title: p.data.title,

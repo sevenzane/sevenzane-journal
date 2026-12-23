@@ -1,18 +1,24 @@
 ---
+import { ui } from "../../lib/i18n";
+import Ui from "../../components/Ui.astro";
 import Layout from "../../layouts/Layout.astro";
 import { journal } from "../../lib/content";
 const { categories, tags } = await journal();
 ---
 
-<Layout title="Topics">
+<Layout title={ui.topics}>
   <div class="narrow">
-    <h1>Topics</h1>
+    <h1>
+      <Ui text="topics" />
+    </h1>
     {[categories, tags].map((items, i) => (
       <section>
-        <h2>{i ? "Tags" : "Categories"}</h2>
+        <h2>
+          <Ui text={i ? "tags" : "categories"} />
+        </h2>
         <div class="chips">
           {items.map((t) => (
-            <a href={t.path}>
+            <a lang="en" href={t.path}>
               {t.name} <span>{t.posts.length}</span>
             </a>
           ))}

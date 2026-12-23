@@ -1,17 +1,19 @@
+import { translate, type Key } from "../../lib/i18n";
+import { useLocale } from "./useLocale";
 import { useId, useState, useEffect } from "react";
 const objectives = [
   {
-    name: "Quadratic · x²/2",
+    id: "quadratic" as const,
     f: (x: number) => (x * x) / 2,
     g: (x: number) => x,
   },
   {
-    name: "Steep bowl · 2x²",
+    id: "steep" as const,
     f: (x: number) => 2 * x * x,
     g: (x: number) => 4 * x,
   },
   {
-    name: "Double well · (x² − 1)²/4",
+    id: "doubleWell" as const,
     f: (x: number) => (x * x - 1) ** 2 / 4,
     g: (x: number) => x * (x * x - 1),
   },
@@ -19,6 +21,8 @@ const objectives = [
 const limit = 200;
 const format = (n: number) => Number(n.toPrecision(4)).toString();
 export default function GradientDescentSimulator() {
+  const locale = useLocale();
+  const tLabel = (key: Key) => translate(locale, key);
   const clipId = useId();
   const [index, setIndex] = useState(0);
   const [rate, setRate] = useState(0.2);
@@ -33,16 +37,16 @@ export default function GradientDescentSimulator() {
   const diverged = Math.abs(x) > 12;
   const stationary = Math.abs(g(x)) < 0.0001 && Math.abs(beta * dx) < 0.0001;
   const status = diverged
-    ? "Diverging"
+    ? "diverging"
     : stationary
-      ? "Converged"
+      ? "converged"
       : t >= limit
-        ? "Step limit"
+        ? "limit"
         : t && g(x) * g(path[t - 1]) < 0
-          ? "Oscillating"
+          ? "oscillating"
           : t
-            ? "Running"
-            : "Ready";
+            ? "running"
+            : "ready";
   const done = diverged || stationary || t >= limit;
   function step() {
     setPath([...path, x - rate * g(x) + beta * dx]);
@@ -75,11 +79,12 @@ export default function GradientDescentSimulator() {
   return (
     <section
       className="panel simulator"
-      aria-label="Gradient descent simulator"
+      lang={locale}
+      aria-label={tLabel("simulator")}
       data-pagefind-ignore=""
     >
       <label>
-        Objective
+        {tLabel("objective")}
         <select
           value={index}
           onChange={(e) => {
@@ -88,8 +93,8 @@ export default function GradientDescentSimulator() {
           }}
         >
           {objectives.map((o, i) => (
-            <option key={o.name} value={i}>
-              {o.name}
+            <option key={o.id} value={i}>
+              {tLabel(o.id)}
             </option>
           ))}
         </select>
@@ -97,7 +102,7 @@ export default function GradientDescentSimulator() {
       <div className="controls">
         {[
           {
-            name: "Learning rate η",
+            id: "rate" as const,
             value: rate,
             min: 0.01,
             max: 1,
@@ -105,7 +110,7 @@ export default function GradientDescentSimulator() {
             set: setRate,
           },
           {
-            name: "Momentum β",
+            id: "beta" as const,
             value: beta,
             min: 0,
             max: 0.95,
@@ -113,7 +118,7 @@ export default function GradientDescentSimulator() {
             set: setBeta,
           },
           {
-            name: "Initial x₀",
+            id: "start" as const,
             value: start,
             min: -2.5,
             max: 2.5,
@@ -121,8 +126,8 @@ export default function GradientDescentSimulator() {
             set: setStart,
           },
         ].map((c) => (
-          <label key={c.name}>
-            {c.name} <b>{c.value}</b>
+          <label key={c.id}>
+            {tLabel(c.id)} <b>{c.value}</b>
             <input
               type="range"
               min={c.min}
@@ -141,7 +146,7 @@ export default function GradientDescentSimulator() {
       <svg
         viewBox="0 0 520 245"
         role="img"
-        aria-label="Objective, trajectory and local tangent"
+        aria-label={tLabel("trajectory")}
         fill="none"
         strokeWidth="2"
       >
@@ -183,8 +188,8 @@ export default function GradientDescentSimulator() {
           </text>
         </g>
       </svg>
-      <span>Loss by step · peak {format(peak)}</span>
-      <svg viewBox="0 0 520 96" role="img" aria-label="Loss history">
+      <span>{translate(locale, "loss", format(peak))}</span>
+      <svg viewBox="0 0 520 96" role="img" aria-label={tLabel("history")}>
         <path d="M10 5V86H510" fill="none" stroke="var(--line)" />
         <circle
           cx="10"
@@ -206,22 +211,24 @@ export default function GradientDescentSimulator() {
         />
       </svg>
       <dl>
-        {["Step", "xₜ", "f(xₜ)", "Gradient"].map((label, i) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{format([t, x, f(x), g(x)][i])}</dd>
-          </div>
-        ))}
+        {[tLabel("steps"), "xₜ", "f(xₜ)", tLabel("gradient")].map(
+          (label, i) => (
+            <div key={i}>
+              <dt>{label}</dt>
+              <dd>{format([t, x, f(x), g(x)][i])}</dd>
+            </div>
+          ),
+        )}
       </dl>
       <div className="actions">
         <button disabled={done || playing} onClick={step}>
-          Step
+          {tLabel("step")}
         </button>
         <button disabled={done} onClick={() => setPlaying(!playing)}>
-          {playing ? "Pause" : "Play"}
+          {tLabel(playing ? "pause" : "play")}
         </button>
-        <button onClick={() => reset()}>Reset</button>
-        <strong>{status}</strong>
+        <button onClick={() => reset()}>{tLabel("reset")}</button>
+        <strong>{tLabel(status)}</strong>
       </div>
     </section>
   );

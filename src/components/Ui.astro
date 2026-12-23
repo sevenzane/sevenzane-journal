@@ -1,0 +1,14 @@
+---
+import { type Copy, type Key, translate } from "../lib/i18n";
+interface Props {
+  text: Key | Copy;
+  count?: number;
+}
+const { text, count } = Astro.props;
+const { en, zh } =
+  typeof text === "string"
+    ? { en: translate("en", text, count), zh: translate("zh-CN", text, count) }
+    : text;
+---
+
+<span data-zh={zh}>{en}</span>

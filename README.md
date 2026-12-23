@@ -36,6 +36,12 @@ Astro generates static pages from one validated Markdown and MDX collection. The
 
 The search button and Cmd/Ctrl + K open a native dialog. Pagefind indexes article titles, summaries and bodies after the build. A single index uses Chinese segmentation for unspaced text alongside English terms. This trades English-specific stemming for shared bilingual results. System mode follows OS changes. Explicit light and dark choices persist across visits.
 
+## Interface language
+
+Use **中文** or **EN** in the header or search dialog. The first visit follows the browser language. A saved choice in `localStorage.locale` takes precedence. Switching preserves the URL, search results and simulator state. Articles, topic names and series names stay in their authored language. Static HTML, SEO metadata and RSS default to English. Both interfaces share one sitemap and Pagefind index.
+
+Add paired UI labels to `src/lib/i18n.ts` and bilingual journal copy to `src/config/site.ts`. Dates and archive months use UTC. CJK glyphs come from installed system fonts.
+
 ## Write an article
 
 Add a kebab-case file under `src/content/articles/`. Choose Markdown for prose and MDX for embedded components. A file named `cache-locality.md` maps to `/articles/cache-locality/`.

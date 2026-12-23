@@ -1,4 +1,5 @@
 ---
+import Ui from "../components/Ui.astro";
 import { type journal } from "../lib/content";
 interface Props {
   series: Awaited<ReturnType<typeof journal>>["series"];
@@ -7,12 +8,15 @@ interface Props {
 
 {Astro.props.series.map((s) => (
   <div class="row">
-    <h3>
+    <h3 lang="en">
       <a href={"/series/" + s.id + "/"}>{s.title}</a>
     </h3>
-    <p>{s.description}</p>
+    <p lang="en">{s.description}</p>
     <span class="muted">
-      {s.chapters.length} {s.chapters.length === 1 ? "chapter" : "chapters"}
+      <Ui
+        text={s.chapters.length === 1 ? "chapter" : "chapters"}
+        count={s.chapters.length}
+      />
     </span>
   </div>
 ))}

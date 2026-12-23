@@ -1,5 +1,7 @@
 ---
-import { type Post, date, minutes, topicUrl } from "../lib/content";
+import { dateCopy } from "../lib/i18n";
+import Ui from "../components/Ui.astro";
+import { type Post, minutes, topicUrl } from "../lib/content";
 interface Props {
   post: Post;
   detail?: boolean;
@@ -9,9 +11,17 @@ const d = post.data;
 ---
 
 <div class="meta" data-pagefind-ignore>
-  <a href={topicUrl("categories", d.category)}>{d.category}</a>
-  <time datetime={d.publishedAt.toISOString()}>{date(d.publishedAt)}</time>
-  {detail && d.updatedAt && <span>Updated {date(d.updatedAt)}</span>}
-  <span>{minutes(post)} min read</span>
-  {d.sample && <small>Sample</small>}
+  <a lang="en" href={topicUrl("categories", d.category)}>
+    {d.category}
+  </a>
+  <time datetime={d.publishedAt.toISOString()}>
+    <Ui text={dateCopy(d.publishedAt)} />
+  </time>
+  {detail && d.updatedAt && <Ui text={dateCopy(d.updatedAt, true)} />}
+  <Ui text="reading" count={minutes(post)} />
+  {d.sample && (
+    <small>
+      <Ui text="sample" />
+    </small>
+  )}
 </div>

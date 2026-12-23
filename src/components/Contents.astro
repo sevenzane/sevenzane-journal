@@ -7,7 +7,7 @@ const { toc } = Astro.props;
 ---
 
 {toc.map((h) => (
-  <a class:list={{ sub: h.depth === 3 }} href={"#" + h.slug}>
+  <a lang="en" class:list={{ sub: h.depth === 3 }} href={"#" + h.slug}>
     {h.text}
   </a>
 ))}

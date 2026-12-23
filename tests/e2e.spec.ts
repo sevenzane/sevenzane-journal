@@ -50,6 +50,15 @@ test("static routes, metadata, feed, sitemap and draft isolation", async ({
     encoding: "utf8",
   }).filter((f) => /\.(html|xml)$/.test(f));
   expect(files).toContain("sitemap-0.xml");
+  expect(
+    files.some((file) => file.startsWith("zh/") || file.startsWith("zh-CN/")),
+  ).toBe(false);
+  const index = JSON.parse(
+    readFileSync("dist/pagefind/pagefind-entry.json", "utf8"),
+  );
+  expect(Object.keys(index.languages)).toHaveLength(1);
+  expect(index.languages.zh.page_count).toBe(4);
+  expect(readdirSync("dist/pagefind/fragment")).toHaveLength(4);
   expect(existsSync("dist/articles/speculative-decoding")).toBe(false);
   for (const file of files) {
     const body = readFileSync("dist/" + file, "utf8");
@@ -312,5 +321,268 @@ test("both table formats fill the column and scroll locally", async ({
       expect(widths.table).toBeGreaterThan(widths.wrap);
     else expect(widths.table).toBe(widths.wrap);
     await fits(page);
+  }
+});
+
+const switchLanguage = (page: Page) => page.locator(".mast .language").click();
+
+test("locale changes chrome in place and persists across routes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.locator(".mast .language")).toHaveAccessibleName(
+    "Switch language: 中文",
+  );
+  await switchLanguage(page);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  expect(await page.evaluate(() => localStorage.getItem("locale"))).toBe(
+    "zh-CN",
+  );
+  await page.reload();
+  await expect(page.locator("#nav a")).toHaveText([
+    "首页",
+    "文章",
+    "主题",
+    "系列",
+    "归档",
+    "关于",
+  ]);
+  await expect(page.locator(".mast .language")).toHaveAccessibleName(
+    "切换界面语言：EN",
+  );
+  await expect(page.locator("#theme option")).toHaveText([
+    "跟随系统",
+    "浅色",
+    "深色",
+  ]);
+  await expect(page.locator(".intro p")).toHaveText(
+    "一本关于技术、研究、思想与交互式学习的个人期刊。",
+  );
+  await expect(page.locator(".feature time").first()).toHaveText(
+    "2026年12月16日",
+  );
+  await expect(page.locator(".feature small").first()).toHaveText("示例");
+  await expect(page.locator(".feature h2").first()).toHaveText(
+    "Building Reliable AI Agents",
+  );
+  for (const [path, en, zh, detail] of [
+    ["/articles/", "Articles", "文章", "分钟阅读"],
+    ["/topics/", "Topics", "主题", "分类"],
+    ["/series/", "Series", "系列", "共 2 章"],
+    ["/archive/", "Archive", "归档", "12月"],
+    ["/about/", "About", "关于", "我写作，是为了理解 AI 系统如何运作"],
+    ["/missing-page/", "Page not found", "页面未找到", "浏览文章 →"],
+  ]) {
+    await page.goto(path);
+    const canonical = await page
+      .locator("link[rel=canonical]")
+      .getAttribute("href");
+    await expect(page.locator("h1")).toHaveText(zh);
+    await expect(page.locator("main")).toContainText(detail);
+    await expect(page).toHaveTitle(zh + " · Sevenzane Journal");
+    await switchLanguage(page);
+    await expect(page.locator("h1")).toHaveText(en);
+    await expect(page).toHaveTitle(en + " · Sevenzane Journal");
+    await expect(page).toHaveURL(path);
+    await switchLanguage(page);
+    await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
+      "href",
+      canonical!,
+    );
+  }
+  await page.goto("/topics/tags/python/");
+  await expect(page.locator("main a").first()).toHaveText("← 主题");
+  await expect(page.locator("h1")).toHaveText("Python");
+  await page.goto("/series/neural-optimization/");
+  await expect(page.locator("ol")).toContainText("第 1 部分");
+  await page.goto("/articles/reliable-agents/");
+  await expect(page.locator(".meta")).toContainText("更新于 2026年12月19日");
+  await expect(page.locator(".prose")).toContainText(
+    "An agent opens an issue.",
+  );
+  await expect(page.locator(".prose")).toHaveAttribute("lang", "en");
+  await page.goto(training);
+  await expect(page.locator("[rel=prev]")).toContainText("上一章");
+});
+
+test.describe("Chinese browser first visit", () => {
+  test.use({ locale: "zh-CN", timezoneId: "America/Los_Angeles" });
+  test("first visible simulator controls are Chinese", async ({ page }) => {
+    await page.goto(gradient);
+    const simulator = page.locator(".simulator");
+    const labels = await simulator.evaluate((element) => {
+      element.scrollIntoView({ block: "center" });
+      return new Promise<string[]>((resolve) => {
+        const inspect = () => {
+          if (getComputedStyle(element).visibility !== "visible") {
+            requestAnimationFrame(inspect);
+            return;
+          }
+          resolve(
+            Array.from(element.querySelectorAll("button"), (button) =>
+              button.innerText.trim(),
+            ),
+          );
+        };
+        requestAnimationFrame(inspect);
+      });
+    });
+    expect(labels).toEqual(["单步", "播放", "重置"]);
+    await expect(simulator).toHaveAccessibleName("梯度下降模拟器");
+  });
+  test("initial locale, UTC dates and saved English override", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const inspect = () => {
+        const heading = document.querySelector("h1");
+        if (
+          !heading ||
+          !heading.getClientRects().length ||
+          getComputedStyle(heading).visibility !== "visible"
+        )
+          return requestAnimationFrame(inspect);
+        document.documentElement.dataset.firstHeading =
+          heading.textContent?.trim();
+      };
+      requestAnimationFrame(inspect);
+    });
+    await page.goto("/articles/");
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-first-heading",
+      "文章",
+    );
+    await expect(page.locator("time").first()).toHaveText("2026年12月16日");
+    await switchLanguage(page);
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-first-heading",
+      "Articles",
+    );
+    await expect(page.locator("time").first()).toHaveText("Dec 16, 2026");
+    await page.evaluate(() => localStorage.setItem("locale", "invalid"));
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  });
+});
+test("copy feedback and live simulator survive locale changes", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  const prose = page.locator(".prose > p").first();
+  const english = await prose.innerText();
+  const title = await page.title();
+  await switchLanguage(page);
+  await expect(page).toHaveTitle(title);
+  await expect(prose).toHaveText(english, { useInnerText: true });
+  await expect(page.locator("h1")).toHaveText(
+    "Gradient Descent, Learning Rates, and Momentum",
+  );
+  await expect(page.locator(".toc:visible")).toContainText("本页目录");
+  await expect(page.locator("[rel=next]")).toContainText("下一章");
+  const copy = page.locator(".codebar button");
+  await expect(page.locator(".codebar")).toHaveAttribute("lang", "zh-CN");
+  await expect(copy).toHaveText("复制");
+  await copy.click();
+  await expect(copy).toHaveText("已复制");
+  await switchLanguage(page);
+  await expect(copy).toHaveText("Copied");
+  await expect(copy).toHaveText("Copy");
+  const sim = page.locator(".simulator");
+  await sim.scrollIntoViewIfNeeded();
+  await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+  const step = sim.locator("button").first();
+  await step.click();
+  await step.click();
+  const stats = sim.locator("dd");
+  await expect(stats).toHaveText(["2", "1.28", "0.8192", "1.28"]);
+  const rate = await sim.locator("input").first().elementHandle();
+  await switchLanguage(page);
+  await expect(sim).toHaveAccessibleName("梯度下降模拟器");
+  await expect(sim.locator("button")).toHaveText(["单步", "播放", "重置"]);
+  await expect(sim.locator("strong")).toHaveText("运行中");
+  await expect(stats).toHaveText(["2", "1.28", "0.8192", "1.28"]);
+  expect(await rate.evaluate((el) => el.isConnected)).toBe(true);
+  await sim.locator("select").selectOption("1");
+  await sim.getByLabel(/学习率/).fill("0.05");
+  await sim.getByLabel(/动量/).fill("0.8");
+  await sim.getByLabel(/初始值/).fill("1.5");
+  await sim.getByText("播放").click();
+  await switchLanguage(page);
+  await expect(sim.getByText("Pause")).toBeVisible();
+  await expect(stats.first()).not.toHaveText("0");
+  await sim.getByText("Pause").click();
+  await expect(sim.locator("select")).toHaveValue("1");
+  await expect(sim.getByLabel(/Learning rate/)).toHaveValue("0.05");
+  await expect(sim.getByLabel(/Momentum/)).toHaveValue("0.8");
+  await expect(sim.getByLabel(/Initial/)).toHaveValue("1.5");
+});
+test("open search preserves query, hits and IME composition", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("#open").click();
+  const query = page.getByRole("searchbox");
+  await query.fill("momentum");
+  await expect(page.getByRole("status")).toHaveText("2 found");
+  const results = await page.locator("#results").innerText();
+  const toggle = page.locator("dialog .language");
+  await expect(toggle).toHaveAttribute("title", "Switch language: 中文");
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("title", "切换界面语言：EN");
+  await expect(toggle).toHaveAccessibleName("切换界面语言：EN");
+  await expect(page.getByRole("status")).toHaveText("找到 2 条结果");
+  await expect(query).toHaveAttribute("placeholder", "搜索文章…");
+  await expect(query).toHaveValue("momentum");
+  expect(await page.locator("#results").innerText()).toBe(results);
+  await query.dispatchEvent("keydown", { key: "Enter", isComposing: true });
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await query.fill("Proposalverification");
+  await expect(page.getByRole("status")).toHaveText("未找到结果");
+  await page.getByText("关闭").click();
+  await expect(page.getByRole("dialog")).toBeHidden();
+});
+test("both languages fit light and dark layouts", async ({ page }) => {
+  const sizes = mobile(page)
+    ? [
+        [390, 844],
+        [320, 568],
+      ]
+    : [
+        [1440, 900],
+        [931, 900],
+      ];
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    for (const path of [
+      "/",
+      gradient,
+      "/articles/reliable-agents/",
+      "/series/neural-optimization/",
+      "/about/",
+    ]) {
+      await page.goto(path);
+      if (path === gradient) {
+        await page.locator(".simulator").scrollIntoViewIfNeeded();
+        await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+      }
+      for (const mode of ["light", "dark"]) {
+        await page.selectOption("#theme", mode);
+        for (const locale of ["en", "zh-CN"]) {
+          await expect(page.locator("html")).toHaveAttribute("lang", locale);
+          await fits(page);
+          expect(
+            await page
+              .locator(".mast .wrap")
+              .evaluate((el) => el.scrollWidth <= el.clientWidth),
+          ).toBe(true);
+          const size = await page.locator(".mast .language").boundingBox();
+          expect(Math.min(size!.width, size!.height)).toBeGreaterThanOrEqual(
+            44,
+          );
+          await switchLanguage(page);
+        }
+      }
+    }
   }
 });

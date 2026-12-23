@@ -1,0 +1,16 @@
+---
+import { aria, ui } from "../lib/i18n";
+---
+
+<button
+  type="button"
+  class="language"
+  {...aria("language")}
+  title={ui.language.en}
+  data-zh-title={ui.language.zh}
+  data-pagefind-ignore
+>
+  <span lang="zh-CN" data-zh={ui.switchTo.zh}>
+    {ui.switchTo.en}
+  </span>
+</button>

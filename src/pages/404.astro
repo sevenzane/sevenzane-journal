@@ -1,13 +1,17 @@
 ---
+import { ui } from "../lib/i18n";
+import Ui from "../components/Ui.astro";
 import Layout from "../layouts/Layout.astro";
 ---
 
-<Layout title="Page not found">
+<Layout title={ui.missing}>
   <div class="narrow">
     <span>404</span>
-    <h1>Page not found</h1>
+    <h1>
+      <Ui text="missing" />
+    </h1>
     <a class="accent" href="/articles/">
-      Browse articles →
+      <Ui text="browse" />
     </a>
   </div>
 </Layout>

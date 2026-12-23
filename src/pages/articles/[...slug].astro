@@ -1,4 +1,6 @@
 ---
+import { aria } from "../../lib/i18n";
+import Ui from "../../components/Ui.astro";
 import { render } from "astro:content";
 import Layout from "../../layouts/Layout.astro";
 import Contents from "../../components/Contents.astro";
@@ -26,59 +28,72 @@ const previous = group?.chapters[i - 1],
   <div class="reader">
     <article data-pagefind-body>
       <Meta post={post} detail />
-      <h1 data-pagefind-meta="title">{title}</h1>
-      <p class="summary">{description}</p>
+      <h1 lang="en" data-pagefind-meta="title">
+        {title}
+      </h1>
+      <p lang="en" class="summary">
+        {description}
+      </p>
       <div class="links" data-pagefind-ignore>
         {group && (
           <a href={"/series/" + group.id + "/"}>
-            {group.title} · Part {post.data.seriesOrder}
+            <span lang="en">{group.title}</span> ·{" "}
+            <Ui text="part" count={post.data.seriesOrder} />
           </a>
         )}
         {tags.map((tag) => (
-          <a href={topicUrl("tags", tag)}>#{tag}</a>
+          <a lang="en" href={topicUrl("tags", tag)}>
+            #{tag}
+          </a>
         ))}
       </div>
       {toc.length > 0 && (
         <details class="toc" data-pagefind-ignore>
-          <summary>On this page</summary>
+          <summary>
+            <Ui text="toc" />
+          </summary>
           <Contents toc={toc} />
         </details>
       )}
       {cover && (
-        <figure>
+        <figure lang="en">
           <img src={cover.src} alt={cover.alt} />
           {cover.caption && <figcaption>{cover.caption}</figcaption>}
         </figure>
       )}
-      <div class="prose">
+      <div class="prose" lang="en">
         <Content />
       </div>
       {group && (
-        <nav aria-label="Chapters" class="chapters" data-pagefind-ignore>
+        <nav {...aria("chapterNav")} class="chapters" data-pagefind-ignore>
           {previous && (
             <a rel="prev" href={url(previous)}>
-              ← Previous
+              <Ui text="previous" />
               <br />
-              {previous.data.title}
+              <span lang="en">{previous.data.title}</span>
             </a>
           )}
           {next && (
             <a rel="next" href={url(next)}>
-              Next →<br />
-              {next.data.title}
+              <Ui text="next" />
+              <br />
+              <span lang="en">{next.data.title}</span>
             </a>
           )}
         </nav>
       )}
     </article>
     {toc.length > 0 && (
-      <aside class="toc">
-        <strong>On this page</strong>
+      <aside class="toc" data-pagefind-ignore>
+        <strong>
+          <Ui text="toc" />
+        </strong>
         <Contents toc={toc} />
       </aside>
     )}
   </div>
   <script>
+    import { currentLocale, translate } from "../../lib/i18n";
     const anchors = document.querySelectorAll<HTMLAnchorElement>("aside.toc a");
     const update = () => {
       let current = anchors[0];
@@ -100,18 +115,34 @@ const previous = group?.chapters[i - 1],
       const bar = document.createElement("div"),
         button = document.createElement("button");
       bar.className = "codebar";
-      bar.textContent = pre.dataset.language || "Code";
-      button.textContent = "Copy";
+      bar.dataset.pagefindIgnore = "";
+      const language = document.createElement("span");
+      let state: "copy" | "copied" | "manual" = "copy";
+      let timer: number;
+      const renderLabel = () => {
+        const locale = currentLocale();
+        bar.lang = locale;
+        language.textContent =
+          pre.dataset.language || translate(locale, "code");
+        button.textContent = translate(locale, state);
+      };
+      renderLabel();
+      document.addEventListener("localechange", renderLabel);
       button.onclick = async () => {
         try {
           await navigator.clipboard.writeText(pre.innerText);
-          button.textContent = "Copied";
+          state = "copied";
         } catch {
-          button.textContent = "Select code to copy";
+          state = "manual";
         }
-        setTimeout(() => (button.textContent = "Copy"), 1800);
+        renderLabel();
+        clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          state = "copy";
+          renderLabel();
+        }, 1800);
       };
-      bar.append(button);
+      bar.append(language, button);
       pre.before(bar);
     }
   </script>

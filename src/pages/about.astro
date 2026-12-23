@@ -1,25 +1,39 @@
 ---
+import { ui } from "../lib/i18n";
+import Ui from "../components/Ui.astro";
 import Layout from "../layouts/Layout.astro";
 import { site } from "../config/site";
 ---
 
-<Layout title="About">
+<Layout title={ui.about}>
   <div class="narrow">
-    <h1>About</h1>
-    <h2>Journal Focus</h2>
-    <p>{site.focus}</p>
-    <h2>Research Areas</h2>
+    <h1>
+      <Ui text="about" />
+    </h1>
+    <h2>
+      <Ui text="focus" />
+    </h2>
+    <p>
+      <Ui text={site.focus} />
+    </p>
+    <h2>
+      <Ui text="areas" />
+    </h2>
     <ul class="list-disc pl-5">
       {site.areas.map((a) => (
-        <li>{a}</li>
+        <li>
+          <Ui text={a} />
+        </li>
       ))}
     </ul>
     {[site.projects, site.links].map((items, i) => (
       <section>
-        <h2>{i ? "Links" : "Projects"}</h2>
+        <h2>
+          <Ui text={i ? "links" : "projects"} />
+        </h2>
         {items.map((link) => (
           <a class="block accent" href={link.url}>
-            {link.title} →
+            <Ui text={link.title} /> →
           </a>
         ))}
       </section>

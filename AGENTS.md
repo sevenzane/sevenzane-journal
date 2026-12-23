@@ -2,12 +2,18 @@
 
 ## Scope and workflow
 
-Read the article and related chapters before editing. Check Git status, preserve unrelated work and keep changes scoped to the request. Use English for navigation and interface copy. Preserve the intended article language. Avoid invented personal details, placeholder claims and editorial process notes in public pages.
+Read the article and related chapters before editing. Check Git status, preserve unrelated work and keep changes scoped to the request. Provide English and Simplified Chinese for navigation and interface copy. Preserve the intended article language. Avoid invented personal details, placeholder claims and editorial process notes in public pages.
 
 1. Create a stable kebab-case Markdown or MDX filename in `src/content/articles/`. Nested directories become part of the URL. Keep published paths stable.
 2. Start with the frontmatter example in [README.md](README.md) and keep drafts private. Development serves drafts, so keep the development server local.
 3. Preview using `pnpm dev`. Check statements, examples, citations, figures and headings in reading order. Confirm permission to publish before clearing a draft flag.
 4. Run the production checks below. Leave version control and deployment to the task's explicit authorization.
+
+## Interface localization
+
+- Add each UI key with `pair(en, zh)` in `src/lib/i18n.ts`. Render static labels with `<Ui text="latest" />`, use `aria("menu")` for control labels and pass a dictionary pair to Layout for translated page titles. Store journal descriptions and About copy as pairs in `src/config/site.ts`. Keep feed and SEO values plain English strings.
+- Keep routes independent of labels. Mark authored English headings and prose with `lang="en"` and keep article content, taxonomy names and authored component copy unchanged. Exclude interface controls from Pagefind.
+- Use `translate` with the current locale and stable state keys. Listen for `localechange` in dynamic Astro scripts and use `useLocale()` in React islands. Test both languages and themes at 320, 390, 931 and 1440 pixels. Keep Pagefind counts aligned with published articles when adding content.
 
 ## Metadata and publication
 
