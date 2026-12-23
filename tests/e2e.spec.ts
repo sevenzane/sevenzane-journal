@@ -41,6 +41,114 @@ async function navigate(page: Page, label: string) {
   if (mobile(page)) await page.getByRole("button", { name: "Menu" }).click();
   await page.locator("#nav").getByText(label, { exact: true }).click();
 }
+for (const path of [gradient, training]) {
+  test(`KaTeX fonts, scripts and equation layout on ${path}`, async ({
+    page,
+  }) => {
+    await page.goto(path);
+    await fits(page);
+    const fonts = await page.evaluate(() =>
+      Array.from(document.fonts)
+        .filter((face) => face.status === "loaded")
+        .map((face) => face.family),
+    );
+    expect(fonts).toEqual(expect.arrayContaining(["KaTeX_Main", "KaTeX_Math"]));
+
+    const formulas = page.locator(".prose .katex");
+    await expect(formulas.first()).toHaveCSS("overflow-wrap", "normal");
+    const clipped = await formulas.evaluateAll((items) =>
+      items.every((item) => {
+        const mathml = item.querySelector(".katex-mathml");
+        if (!mathml) return false;
+        const { width, height } = mathml.getBoundingClientRect();
+        return (
+          width <= 2 &&
+          height <= 2 &&
+          getComputedStyle(mathml).clipPath === "inset(50%)"
+        );
+      }),
+    );
+    expect(clipped).toBe(true);
+
+    const examples =
+      path === gradient
+        ? [
+            ["inline", "x", "0", "sub"],
+            ["inline", "x", "2", "sup"],
+            ["display", "x", "t+1", "sub"],
+          ]
+        : [
+            ["inline", "g", "t", "sub"],
+            ["display", "η", "t", "sub"],
+          ];
+    for (const [kind, letter, value, position] of examples) {
+      const glyphs = await page.locator(".prose .msupsub").evaluateAll(
+        (scripts, [kind, letter, value]) => {
+          for (const script of scripts) {
+            if (!!script.closest(".katex-display") !== (kind === "display"))
+              continue;
+            const base = script.previousElementSibling;
+            const glyph = script.querySelector(".mord");
+            if (base?.textContent !== letter || glyph?.textContent !== value)
+              continue;
+            const size = (el: Element) =>
+              parseFloat(getComputedStyle(el).fontSize);
+            const center = (el: Element) => {
+              const rect = el.getBoundingClientRect();
+              return rect.top + rect.height / 2;
+            };
+            return {
+              ratio: size(glyph) / size(base),
+              offset: center(glyph) - center(base),
+            };
+          }
+        },
+        [kind, letter, value],
+      );
+      expect(glyphs, `${kind} ${letter} script ${value}`).toBeDefined();
+      expect(glyphs!.ratio).toBeGreaterThan(0.62);
+      expect(glyphs!.ratio).toBeLessThan(0.78);
+      if (position === "sup") expect(glyphs!.offset).toBeLessThan(0);
+      else expect(glyphs!.offset).toBeGreaterThan(0);
+    }
+
+    const displays = page.locator(".prose .katex-display");
+    for (const display of await displays.all()) {
+      await expect(display).toHaveCSS("overflow-x", "auto");
+      expect(
+        await display.evaluate((el) => el.scrollHeight <= el.clientHeight),
+      ).toBe(true);
+    }
+    if (mobile(page) && path === gradient) {
+      const edges = await displays.last().evaluate((el) => {
+        const equation = el.querySelector(".katex")!;
+        const box = el.getBoundingClientRect();
+        const start = equation.getBoundingClientRect().left - box.left;
+        el.scrollLeft = el.scrollWidth;
+        const end = box.right - equation.getBoundingClientRect().right;
+        return { start, end, distance: el.scrollLeft };
+      });
+      expect(edges.distance).toBeGreaterThan(0);
+      expect(edges.start).toBeGreaterThanOrEqual(-1);
+      expect(edges.end).toBeGreaterThanOrEqual(-1);
+    }
+    for (const theme of ["dark", "light"]) {
+      await page.selectOption("#theme", theme, { force: true });
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      for (const media of ["screen", "print"] as const) {
+        await page.emulateMedia({ media });
+        const ink = await page
+          .locator(".prose")
+          .evaluate((el) => getComputedStyle(el).color);
+        await expect(formulas.first()).toHaveCSS("color", ink);
+        await expect(displays.last()).toHaveCSS("color", ink);
+        if (media === "print")
+          await expect(displays.last()).toHaveCSS("overflow-x", "visible");
+      }
+    }
+  });
+}
+
 test("static routes, metadata, feed, sitemap and draft isolation", async ({
   page,
   request,

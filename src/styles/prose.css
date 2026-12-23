@@ -125,8 +125,20 @@ details.toc {
   color: var(--shiki-dark) !important;
   background-color: var(--shiki-dark-bg) !important;
 }
+.katex {
+  overflow-wrap: normal;
+}
+.prose .katex-display {
+  max-width: 100%;
+  margin: 1.25em 0;
+  padding: 0.45rem 0;
+  overflow-x: auto;
+}
+.katex-display > .katex {
+  /* Keep the start of a centered, oversized equation within scroll reach. */
+  min-width: max-content;
+}
 .table-wrap,
-.katex-display,
 .mermaid-view {
   display: block;
   max-width: 100%;
@@ -490,6 +502,9 @@ html[data-lang="zh"] .simulator:lang(en) {
   }
   .prose :is(th, td) {
     min-width: 0;
+  }
+  .katex-display {
+    break-inside: avoid;
   }
   .table-wrap,
   .katex-display,
