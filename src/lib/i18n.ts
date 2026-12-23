@@ -23,6 +23,7 @@ export const ui = {
   articles: pair("Articles", "文章"),
   knowledgeTree: pair("Knowledge Tree", "知识目录"),
   toggleTree: pair("Toggle knowledge tree", "展开或收起知识目录"),
+  resizeTree: pair("Resize knowledge tree", "调整知识目录宽度"),
   collapseTree: pair("Collapse knowledge tree", "收起知识目录"),
   filterTree: pair("Filter tree", "筛选目录"),
   treePlaceholder: pair("Filter tree…", "筛选目录…"),

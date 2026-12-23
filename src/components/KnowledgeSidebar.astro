@@ -34,93 +34,109 @@ const current = (path: string) =>
   data-pagefind-ignore
   {...aria("knowledgeTree")}
 ></dialog>
-<aside id="knowledge-sidebar" data-pagefind-ignore aria-labelledby="tree-title">
-  <div class="tree-head">
-    <strong id="tree-title">
-      <Ui text="knowledgeTree" />
-    </strong>
-    <button id="tree-close" {...aria("close")}>
-      <Icon name="close" />
-    </button>
-    <button id="tree-collapse" {...aria("collapseTree")}>
-      <Icon name="sidebar" />
-    </button>
-  </div>
-  <div class="tree-controls" hidden>
-    <label>
-      <Icon name="search" />
-      <input
-        type="search"
-        {...aria("filterTree")}
-        placeholder={ui.treePlaceholder.en}
-        data-zh-placeholder={ui.treePlaceholder.zh}
-      />
-    </label>
-    <div class="sort-line">
-      <CatalogSort id="tree-sort" />
-      <button id="tree-clear" hidden>
-        <Ui text="clear" />
+<div class="sidebar-shell" data-pagefind-ignore>
+  <aside id="knowledge-sidebar" data-pagefind-ignore aria-labelledby="tree-title">
+    <div class="tree-head">
+      <strong id="tree-title">
+        <Ui text="knowledgeTree" />
+      </strong>
+      <button id="tree-close" {...aria("close")}>
+        <Icon name="close" />
+      </button>
+      <button id="tree-collapse" {...aria("collapseTree")}>
+        <Icon name="sidebar" />
       </button>
     </div>
-    <div class="tree-tags" role="group" {...aria("tags")}>
-      {tags.map(({ name }) => (
-        <button data-tree-tag={slug(name)} lang="en" aria-pressed="false">
-          #{name}
+    <div class="tree-controls" hidden>
+      <label>
+        <Icon name="search" />
+        <input
+          type="search"
+          {...aria("filterTree")}
+          placeholder={ui.treePlaceholder.en}
+          data-zh-placeholder={ui.treePlaceholder.zh}
+        />
+      </label>
+      <div class="sort-line">
+        <CatalogSort id="tree-sort" />
+        <button id="tree-clear" hidden>
+          <Ui text="clear" />
         </button>
-      ))}
+      </div>
+      <div class="tree-tags" role="group" {...aria("tags")}>
+        {tags.map(({ name }) => (
+          <button data-tree-tag={slug(name)} lang="en" aria-pressed="false">
+            #{name}
+          </button>
+        ))}
+      </div>
     </div>
-  </div>
-  {groups.map(
-    ({ label, folders }) =>
-      folders.length > 0 && (
-        <section data-group={label} aria-labelledby={`tree-group-${label}`}>
-          <p class="tree-group" id={`tree-group-${label}`}>
-            <Ui text={label} />
-          </p>
-          {folders.map((folder) => (
-            <details open>
-              <summary>
-                <Icon name="chevron" />
-                <Icon name="folder" />
-                <span lang="en">{folder.name}</span>
-                <span class="number">{folder.posts.length}</span>
-              </summary>
-              <div class="branches">
-                <a
-                  class="overview"
-                  href={folder.path}
-                  aria-current={current(folder.path)}
-                >
-                  <Ui text="overview" /> →
-                </a>
-                {folder.posts.map((post) => (
+    {groups.map(
+      ({ label, folders }) =>
+        folders.length > 0 && (
+          <section data-group={label} aria-labelledby={`tree-group-${label}`}>
+            <p class="tree-group" id={`tree-group-${label}`}>
+              <Ui text={label} />
+            </p>
+            {folders.map((folder) => (
+              <details open>
+                <summary>
+                  <Icon name="chevron" />
+                  <Icon name="folder" />
+                  <span lang="en">{folder.name}</span>
+                  <span class="number">{folder.posts.length}</span>
+                </summary>
+                <div class="branches">
                   <a
-                    href={url(post)}
-                    lang="en"
-                    aria-current={current(url(post))}
-                    data-post={post.id}
+                    class="overview"
+                    href={folder.path}
+                    aria-current={current(folder.path)}
                   >
-                    {label === "series" && post.data.seriesOrder + ". "}
-                    {post.data.title}
+                    <Ui text="overview" /> →
                   </a>
-                ))}
-              </div>
-            </details>
-          ))}
-        </section>
-      ),
-  )}
-  <div id="tree-empty" hidden>
-    <p aria-live="polite">
-      <Ui text="noMatches" />
-    </p>
-    <button>
-      <Ui text="reset" />
-    </button>
-  </div>
-</aside>
+                  {folder.posts.map((post) => (
+                    <a
+                      href={url(post)}
+                      lang="en"
+                      aria-current={current(url(post))}
+                      data-post={post.id}
+                    >
+                      {label === "series" && post.data.seriesOrder + ". "}
+                      {post.data.title}
+                    </a>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </section>
+        ),
+    )}
+    <div id="tree-empty" hidden>
+      <p aria-live="polite">
+        <Ui text="noMatches" />
+      </p>
+      <button>
+        <Ui text="reset" />
+      </button>
+    </div>
+  </aside>
+  <div
+    id="sidebar-resize"
+    role="separator"
+    aria-orientation="vertical"
+    aria-controls="knowledge-sidebar"
+    aria-valuemin="220"
+    aria-valuemax="420"
+    aria-valuenow="268"
+    tabindex="0"
+    {...aria("resizeTree")}
+    title={ui.resizeTree.en}
+    data-zh-title={ui.resizeTree.zh}
+  ></div>
+</div>
 
 <script>
+  import { bindSidebarResize } from "../lib/sidebar";
   import { setSelection } from "../lib/dropdown";
   import {
     filterCatalog,
@@ -135,22 +151,75 @@ const current = (path: string) =>
   const toggle = document.getElementById("sidebar-toggle")!;
   const drawer = document.querySelector<HTMLDialogElement>("#tree-drawer")!;
   const desktop = matchMedia("(min-width: 1280px)");
+  const shell = rail.parentElement!;
+  const workspace = shell.parentElement!;
+  const handle = document.getElementById("sidebar-resize")!;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let motionTimer: number;
+  function endMotion() {
+    clearTimeout(motionTimer);
+    delete root.dataset.sidebarAnimating;
+  }
+  workspace.addEventListener("transitionend", (event) => {
+    if (
+      event.target === workspace &&
+      event.propertyName === "grid-template-columns"
+    )
+      endMotion();
+  });
+  reduced.addEventListener("change", endMotion);
+
+  function revealCurrent() {
+    const link = rail.querySelector<HTMLElement>('a[aria-current="page"]');
+    if (!link || !rail.clientWidth) return;
+    const bounds = link.getBoundingClientRect();
+    const view = rail.getBoundingClientRect();
+    const top = view.top + parseFloat(getComputedStyle(rail).scrollPaddingTop);
+    const bottom = Math.min(view.bottom, window.innerHeight);
+    if (bounds.top >= top && bounds.bottom <= bottom) return;
+    // Keep article anchors and restored document scroll independent of the tree.
+    const options = {
+      block: "nearest",
+      behavior: "instant",
+      container: "nearest",
+    } as const;
+    link.scrollIntoView(options);
+    // Before the header scrolls away, part of the full-height rail is offscreen.
+    const excess = link.getBoundingClientRect().bottom - bottom;
+    if (excess > 0) rail.scrollTop += Math.ceil(excess);
+  }
+
   function syncLayout() {
     if (desktop.matches && drawer.open) drawer.close();
-    if (!drawer.open && rail.parentElement === drawer) drawer.after(rail);
+    if (!drawer.open && rail.parentElement === drawer) shell.prepend(rail);
     const expanded = desktop.matches
       ? root.dataset.sidebar === "open"
       : drawer.open;
+    shell.inert = !desktop.matches || !expanded;
+    rail.inert = !expanded;
     toggle.setAttribute("aria-expanded", String(expanded));
+  }
+  function focusToggle() {
+    toggle.focus({ preventScroll: true });
+    if (toggle.matches(":focus-visible") && toggle.getBoundingClientRect().top < 0)
+      toggle.scrollIntoView({ block: "center", behavior: "instant" });
   }
   function dock() {
     const collapsed = root.dataset.sidebar === "open";
+    if (!reduced.matches && !root.hasAttribute("data-resizing")) {
+      root.dataset.sidebarAnimating = "";
+      clearTimeout(motionTimer);
+      motionTimer = window.setTimeout(endMotion, 300);
+    }
     root.dataset.sidebar = collapsed ? "collapsed" : "open";
     try {
       localStorage.setItem("sidebar-collapsed", String(collapsed));
     } catch {}
     syncLayout();
+    if (collapsed) focusToggle();
+    else revealCurrent();
   }
+  bindSidebarResize(handle, desktop, dock, endMotion);
   toggle.onclick = () => {
     if (desktop.matches) {
       dock();
@@ -159,16 +228,15 @@ const current = (path: string) =>
     document.getElementById("nav")!.classList.remove("expanded");
     document.getElementById("menu")!.setAttribute("aria-expanded", "false");
     drawer.append(rail);
+    rail.inert = false;
     drawer.showModal();
     closeButton.focus();
     syncLayout();
+    revealCurrent();
   };
   const closeButton = document.getElementById("tree-close")!;
   closeButton.onclick = () => drawer.close();
-  document.getElementById("tree-collapse")!.onclick = () => {
-    dock();
-    toggle.focus({ preventScroll: true });
-  };
+  document.getElementById("tree-collapse")!.onclick = dock;
   drawer.onclose = syncLayout;
   drawer.onclick = (event) => {
     if (event.target === drawer) drawer.close();
@@ -179,11 +247,15 @@ const current = (path: string) =>
       drawer.close();
     }
   };
-  desktop.addEventListener("change", syncLayout);
+  desktop.addEventListener("change", () => {
+    endMotion();
+    syncLayout();
+    if (desktop.matches) revealCurrent();
+  });
   // Hiding the dock can clear document.activeElement before the media query fires.
-  rail.addEventListener("focusout", (event) => {
+  shell.addEventListener("focusout", (event) => {
     if (!event.relatedTarget && !desktop.matches && !drawer.open) {
-      toggle.focus({ preventScroll: true });
+      focusToggle();
     }
   });
   syncLayout();
@@ -271,6 +343,7 @@ const current = (path: string) =>
   clear.onclick = reset;
   empty.querySelector("button")!.onclick = reset;
   controls.hidden = false;
+  if (desktop.matches) document.fonts.ready.then(revealCurrent);
 </script>
 
 <style>
@@ -485,14 +558,74 @@ const current = (path: string) =>
     padding: 1.5rem 0;
   }
   @media (min-width: 1280px) {
-    #knowledge-sidebar {
+    .sidebar-shell {
       position: sticky;
       top: 0;
       align-self: start;
-      border-right: 1px solid var(--line);
+      min-width: 0;
+      height: 100dvh;
     }
-    :global(html[data-sidebar="collapsed"]) #knowledge-sidebar,
+    /* Keep the native scrollbar inside the splitter's five-pixel inset. */
+    #knowledge-sidebar {
+      transition: none;
+      border-right: 5px solid transparent;
+      padding-right: calc(1rem - 4px);
+    }
+    #sidebar-resize::before {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      left: 4px;
+      width: 1px;
+      background: var(--line);
+    }
+    :global(html[data-sidebar-animating]) .sidebar-shell {
+      overflow: clip;
+    }
+    /* Reveal the rail without reflowing every title at each animation frame. */
+    :global(html[data-sidebar-animating]) #knowledge-sidebar {
+      width: var(--sidebar-width);
+      transition: opacity var(--dur-base) var(--ease-out);
+    }
+    :global(html[data-sidebar="collapsed"]) #knowledge-sidebar {
+      opacity: 0;
+    }
+    :global(html[data-sidebar="collapsed"]:not([data-sidebar-animating])) #knowledge-sidebar {
+      visibility: hidden;
+      width: 0;
+      padding: 0;
+      border: 0;
+    }
+    :global(html[data-sidebar="collapsed"]) #sidebar-resize,
     #tree-close {
+      display: none;
+    }
+    #sidebar-resize {
+      position: absolute;
+      inset-block: 0;
+      right: -4px;
+      width: 9px;
+      cursor: col-resize;
+      touch-action: none;
+      outline-offset: -2px;
+    }
+    #sidebar-resize::after {
+      content: "";
+      position: absolute;
+      inset-block: 0;
+      left: 3px;
+      width: 2px;
+      background: var(--accent);
+      opacity: 0;
+      transition: opacity var(--dur-fast) var(--ease-out);
+    }
+    #sidebar-resize:is(:hover, :focus-visible)::after,
+    :global(html[data-resizing]) #sidebar-resize::after {
+      opacity: 1;
+    }
+  }
+  @media print {
+    #sidebar-resize {
       display: none;
     }
   }
@@ -501,7 +634,8 @@ const current = (path: string) =>
     #tree-empty button {
       min-width: 44px;
     }
-    :global(.workspace) > #knowledge-sidebar,
+    .sidebar-shell,
+    #sidebar-resize,
     #tree-collapse {
       display: none;
     }

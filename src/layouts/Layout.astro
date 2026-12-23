@@ -47,6 +47,11 @@ const nav = [
       try {
         if (localStorage.getItem("sidebar-collapsed") === "true")
           root.dataset.sidebar = "collapsed";
+        const saved = localStorage.getItem("sidebar-width")?.trim();
+        if (saved && Number.isFinite(Number(saved))) {
+          const width = Math.max(220, Math.min(420, Math.round(Number(saved))));
+          root.style.setProperty("--sidebar-width", width + "px");
+        }
       } catch {}
       function setLocale(locale) {
         root.lang = locale;

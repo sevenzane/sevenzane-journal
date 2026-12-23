@@ -1532,27 +1532,37 @@ test("article controls fit every reading width, theme and locale", async ({
   }
 });
 
-test("knowledge tree docks with saved state or opens as a modal drawer", async ({
-  page,
-}) => {
-  if (mobile(page)) return checkTreeDrawer(page);
+async function observeFirstTree(page: Page) {
   await page.addInitScript(() => {
     function inspect() {
       const sidebar = document.getElementById("knowledge-sidebar");
       if (!sidebar) return requestAnimationFrame(inspect);
-      document.documentElement.dataset.firstTree =
-        document.documentElement.dataset.sidebar + "/" + sidebar.offsetWidth;
+      const root = document.documentElement;
+      const workspace = document.querySelector(".workspace")!;
+      root.dataset.firstTree = [
+        root.dataset.sidebar,
+        sidebar.offsetWidth,
+        root.hasAttribute("data-sidebar-animating") ||
+          workspace.getAnimations().length > 0,
+      ].join("/");
     }
     requestAnimationFrame(inspect);
   });
+}
+
+test("knowledge tree docks with saved state or opens as a modal drawer", async ({
+  page,
+}) => {
+  if (mobile(page)) return checkTreeDrawer(page);
+  await observeFirstTree(page);
   await page.goto("/");
   const tree = page.locator("#knowledge-sidebar");
   const toggle = page.locator("#sidebar-toggle");
   await expect(page.locator("html")).toHaveAttribute(
     "data-first-tree",
-    "open/268",
+    "open/268/false",
   );
-  await expect(tree).toHaveCSS("position", "sticky");
+  await expect(page.locator(".sidebar-shell")).toHaveCSS("position", "sticky");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   const folder = tree
     .locator("details")
@@ -1585,17 +1595,266 @@ test("knowledge tree docks with saved state or opens as a modal drawer", async (
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute(
     "data-first-tree",
-    "collapsed/0",
+    "collapsed/0/false",
   );
   await toggle.click();
   await expect(tree).toBeVisible();
   await page.setViewportSize({ width: 931, height: 900 });
   await expect(tree).toBeHidden();
+  await expect(page.locator("#sidebar-resize")).toBeHidden();
   await toggle.click();
   await expect(page.locator("#tree-drawer")).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.locator("#tree-drawer")).toBeHidden();
-  await expect(tree).toBeVisible();
+  await expect(page.locator(".sidebar-shell #knowledge-sidebar")).toBeVisible();
+  await expect(page.locator("#sidebar-resize")).toBeVisible();
+});
+
+test.describe("desktop knowledge sidebar", () => {
+  // Exercise both the minimum docked viewport and the standard desktop.
+  test.beforeEach(async ({ page }) => {
+    if (mobile(page)) await page.setViewportSize({ width: 1280, height: 720 });
+  });
+
+  test("only explicit toggles animate and collapsed controls are inert", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    const root = page.locator("html");
+    const rail = page.locator("#knowledge-sidebar");
+    const shell = page.locator(".sidebar-shell");
+    for (const reduced of [false, true]) {
+      await page.emulateMedia({
+        reducedMotion: reduced ? "reduce" : "no-preference",
+      });
+      for (const collapse of [true, false]) {
+        // Sample in the click task so a busy runner cannot miss the transition.
+        const motion = await page
+          .locator("#sidebar-toggle")
+          .evaluate((button) => {
+            const grid = document.querySelector(".workspace")!;
+            (button as HTMLButtonElement).click();
+            const transition = grid
+              .getAnimations()
+              .find(
+                (animation) =>
+                  animation instanceof CSSTransition &&
+                  animation.transitionProperty === "grid-template-columns",
+              );
+            return {
+              gated: document.documentElement.hasAttribute(
+                "data-sidebar-animating",
+              ),
+              duration: Number(transition?.effect?.getTiming().duration ?? 0),
+              width:
+                grid.querySelector<HTMLElement>(".sidebar-shell")!.offsetWidth,
+            };
+          });
+        const width = collapse ? 0 : 268;
+        if (reduced) {
+          expect(motion.duration).toBeLessThan(1);
+          expect(motion.width).toBe(width);
+        } else {
+          expect(motion.gated).toBe(true);
+          expect(motion.duration).toBeCloseTo(200);
+        }
+        await expect(root).not.toHaveAttribute("data-sidebar-animating");
+        for (const el of [shell, rail]) {
+          await expect
+            .poll(() =>
+              el.evaluate((node) => node.getBoundingClientRect().width),
+            )
+            .toBe(width);
+          await expect(el).toHaveJSProperty("inert", collapse);
+        }
+        await expect(rail).toHaveCSS("opacity", collapse ? "0" : "1");
+        if (collapse) {
+          await expect(page.locator("#sidebar-resize")).toBeHidden();
+          await rail.locator("input").focus();
+          await expect(rail.locator("input")).not.toBeFocused();
+        }
+      }
+    }
+  });
+
+  test("drag clamps, persists before paint and double-click resets", async ({
+    page,
+  }) => {
+    await observeFirstTree(page);
+    await page.goto("/");
+    const handle = page.locator("#sidebar-resize");
+    const root = page.locator("html");
+    await expect(handle).toHaveCSS("cursor", "col-resize");
+    await expect(handle).toHaveCSS("touch-action", "none");
+    const edge = await page
+      .locator("#knowledge-sidebar")
+      .evaluate(
+        (rail) =>
+          rail.getBoundingClientRect().left +
+          rail.clientLeft +
+          rail.clientWidth,
+      );
+    const box = (await handle.boundingBox())!;
+    expect(box.width).toBe(9);
+    expect(box.x).toBeGreaterThanOrEqual(edge);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    for (const [delta, width] of [
+      [-120, 220],
+      [260, 420],
+      [80, 348],
+    ]) {
+      await page.mouse.move(x + delta, y);
+      await expect(root).toHaveAttribute("data-resizing");
+      await expect(handle).toHaveAttribute("aria-valuenow", String(width));
+      await expect(page.locator("#knowledge-sidebar")).toHaveCSS(
+        "width",
+        width + "px",
+      );
+      expect(
+        await page
+          .locator(".workspace")
+          .evaluate((el) => el.getAnimations().length),
+      ).toBe(0);
+    }
+    await page.mouse.up();
+    await expect(root).not.toHaveAttribute("data-resizing");
+    expect(
+      await page.evaluate(() => localStorage.getItem("sidebar-width")),
+    ).toBe("348");
+    await page.reload();
+    await expect(root).toHaveAttribute("data-first-tree", "open/348/false");
+    await handle.dblclick();
+    await expect(handle).toHaveAttribute("aria-valuenow", "268");
+    await page.reload();
+    await expect(root).toHaveAttribute("data-first-tree", "open/268/false");
+    for (const [stored, width] of [
+      ["invalid", 268],
+      ["120", 220],
+      ["999", 420],
+    ]) {
+      await page.evaluate(
+        (value) => localStorage.setItem("sidebar-width", value),
+        String(stored),
+      );
+      await page.reload();
+      await expect(root).toHaveAttribute(
+        "data-first-tree",
+        `open/${width}/false`,
+      );
+    }
+  });
+
+  test("localized splitter supports keyboard sizing and focus handoff", async ({
+    page,
+  }) => {
+    await page.goto(gradient);
+    const handle = page.locator("#sidebar-resize");
+    await expect(handle).toHaveRole("separator");
+    for (const [attr, value] of Object.entries({
+      "aria-orientation": "vertical",
+      "aria-controls": "knowledge-sidebar",
+      "aria-valuemin": "220",
+      "aria-valuemax": "420",
+      "aria-valuenow": "268",
+      tabindex: "0",
+    }))
+      await expect(handle).toHaveAttribute(attr, value);
+    for (const label of ["Resize knowledge tree", "调整知识目录宽度"]) {
+      await expect(handle).toHaveAccessibleName(label);
+      await expect(handle).toHaveAttribute("title", label);
+      await switchLanguage(page);
+    }
+    await handle.focus();
+    for (const [key, width] of [
+      ["ArrowRight", 284],
+      ["Shift+ArrowLeft", 236],
+      ["ArrowLeft", 220],
+      ["End", 420],
+      ["Home", 220],
+      ["Shift+ArrowRight", 268],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expect(handle).toHaveAttribute("aria-valuenow", String(width));
+      await expect(page.locator(".sidebar-shell")).toHaveCSS(
+        "width",
+        width + "px",
+      );
+    }
+    await page.evaluate(() =>
+      window.scrollTo({ top: 1250, behavior: "instant" }),
+    );
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#sidebar-toggle")).toBeFocused();
+    await expect(page.locator("#sidebar-toggle")).toBeInViewport({ ratio: 1 });
+    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "0px");
+    await page.keyboard.press("Enter");
+    await expect(handle).toBeVisible();
+    await expect(page.locator(".sidebar-shell")).toHaveCSS("width", "268px");
+  });
+
+  test("maximum width fits every reading mode and switches tight contents", async ({
+    page,
+  }) => {
+    test.slow();
+    await page.goto("/");
+    await page.locator("#sidebar-resize").press("End");
+    const rail = page.locator("#knowledge-sidebar");
+    for (const route of ["/", "/articles/", gradient]) {
+      await page.goto(route);
+      for (const mode of ["narrow", "medium", "wide"]) {
+        await page.click("#reading-toggle");
+        await page.click(`[data-mode-width="${mode}"]`);
+        await page.keyboard.press("Escape");
+        await expect(page.locator("html")).toHaveAttribute("data-width", mode);
+        for (const width of [1280, 1440, 1728]) {
+          await page.setViewportSize({ width, height: 900 });
+          await expect(rail).toHaveCSS("width", "420px");
+          await fits(page);
+          expect(
+            await rail.evaluate((el) => el.scrollWidth <= el.clientWidth),
+            [route, mode, width].join(" "),
+          ).toBe(true);
+          if (route === gradient && width === 1280) {
+            await expect(page.locator("aside.toc")).toBeHidden();
+            await expect(page.locator("details.toc")).toBeVisible();
+          }
+        }
+      }
+    }
+  });
+
+  test("reveals the current link and keeps article contents sticky", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 360 });
+    await page.goto(gradient);
+    await expect(
+      page.locator('#knowledge-sidebar a[aria-current="page"]').first(),
+    ).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const toc = page.locator("aside.toc");
+    await expect(toc).toBeVisible();
+    await expect(toc).toHaveCSS("position", "sticky");
+    for (const top of [800, 1400]) {
+      await page.evaluate(
+        (top) => window.scrollTo({ top, behavior: "instant" }),
+        top,
+      );
+      await expect
+        .poll(() =>
+          toc.evaluate((el) =>
+            Math.abs(
+              el.getBoundingClientRect().top -
+                parseFloat(getComputedStyle(el).top),
+            ),
+          ),
+        )
+        .toBeLessThan(1);
+    }
+  });
 });
 
 test("tree filters and sorts independently of the article list and chapter order", async ({
@@ -1691,6 +1950,8 @@ async function checkTreeDrawer(page: Page) {
   await toggle.click();
   await expect(page.locator("#nav")).toBeHidden();
   await expect(close).toBeFocused();
+  await expect(page.locator("#tree-drawer #knowledge-sidebar")).toBeVisible();
+  await expect(page.locator("#sidebar-resize")).toBeHidden();
   await expect(tree.locator(".language")).toHaveCount(0);
   await expect(tree.locator('[data-group="series"] summary')).toBeInViewport({
     ratio: 1,
@@ -1710,6 +1971,7 @@ async function checkTreeDrawer(page: Page) {
   await expect(tree.getByRole("searchbox")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(tree).toBeHidden();
+  await expect(page.locator(".sidebar-shell #knowledge-sidebar")).toHaveCount(1);
   await expect(toggle).toBeFocused();
   await page.click("#reading-toggle");
   await toggle.click();
@@ -2062,6 +2324,7 @@ test("print keeps the article and removes screen controls in either theme", asyn
     for (const selector of [
       ".mast",
       "#knowledge-sidebar",
+      "#sidebar-resize",
       "#tree-drawer",
       "#site-search",
       "#reading-panel",
