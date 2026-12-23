@@ -34,7 +34,7 @@ $$
 \eta_t=\frac{\eta_0}{2}\left(1+\cos\frac{\pi t}{T}\right),\quad 0\le t\le T.
 $$
 
-<Chart client:visible labels={["0","10","20","30","40","50","60","70","80","90","100"]} values={Array.from({length:11},(_,i)=>(1+Math.cos(Math.PI*i/10))/2)} caption="Learning rate as a fraction of its peak over 100 updates. The horizontal axis counts completed updates."/>
+<Chart client:visible labels={["0","10","20","30","40","50","60","70","80","90","100"]} values={Array.from({length:11},(_,i)=>(1+Math.cos(Math.PI*i/10))/2)} seriesName="Learning rate as a fraction of its peak" xPrefix="Update " unit="of peak" format="percent" decimals={1} caption="Learning rate as a fraction of its peak over 100 updates. The horizontal axis counts completed updates."/>
 
 At step 50 the rate is half the peak. At step 90 only about 2.45% remains. Clamp the step at the horizon if training continues. Evaluating the cosine beyond $T$ would eventually increase the rate again.
 

@@ -344,9 +344,13 @@ const nav = [
       const footer = document.querySelector("footer")!;
       function floats() {
         if (window.innerWidth < 1280) return false;
-        const limit = window.innerWidth - footprint;
+        // Layout boxes exclude a classic scrollbar, so compare against the
+        // client width rather than the window width.
+        const limit = document.documentElement.clientWidth - footprint;
         for (const root of [main, footer]) {
           for (const el of root.querySelectorAll("*")) {
+            // The in-flow copy is the fallback itself, never an obstacle.
+            if (el === inFlow || inFlow.contains(el)) continue;
             const box = el.getBoundingClientRect();
             if (box.right <= limit || (!box.width && !box.height)) continue;
             if (getComputedStyle(el).position === "fixed") continue;
@@ -366,6 +370,8 @@ const nav = [
         }
         back.hidden = !floating || window.scrollY <= 320;
         inFlow.hidden = floating;
+        // The footer only reserves the corner while the float can appear.
+        document.documentElement.dataset.floatingTop = String(floating);
       }
       // Scrolling only toggles the float; layout changes remeasure it once per
       // frame.

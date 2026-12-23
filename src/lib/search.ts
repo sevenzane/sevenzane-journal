@@ -2,8 +2,146 @@ import { DEFAULT_FILTER, filterCatalog, type CatalogItem } from "./catalog";
 import { currentLocale, translate } from "./i18n";
 
 const limit = 10;
-type Hit = { url: string; excerpt: string; meta: { title: string } };
+type Hit = {
+  url: string;
+  excerpt: string;
+  content?: string;
+  meta: { title: string };
+};
 type SearchKey = "prompt" | "searching" | "found" | "empty" | "unavailable";
+type Segment = { text: string; mark: boolean };
+
+// Keep the first match inside the two-line clamp with room to read around it.
+const lead = 48;
+const trail = 112;
+const marks = /<mark>([\s\S]*?)<\/mark>/gi;
+const textOf = (segments: Segment[]) =>
+  segments.map((segment) => segment.text).join("");
+
+// Pagefind marks its matches; everything else stays literal text.
+function parseMarks(excerpt: string): Segment[] {
+  const segments: Segment[] = [];
+  let index = 0;
+  for (const match of excerpt.matchAll(marks)) {
+    const at = match.index!;
+    if (at > index) segments.push({ text: excerpt.slice(index, at), mark: false });
+    segments.push({ text: match[1], mark: true });
+    index = at + match[0].length;
+  }
+  if (index < excerpt.length)
+    segments.push({ text: excerpt.slice(index), mark: false });
+  return segments;
+}
+
+function highlight(text: string, query: string): Segment[] {
+  const tokens = [
+    ...new Set(
+      query
+        .toLowerCase()
+        .split(/\s+/)
+        .filter(Boolean),
+    ),
+  ].map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!tokens.length) return [{ text, mark: false }];
+  const pattern = new RegExp("(" + tokens.join("|") + ")", "gi");
+  const segments: Segment[] = [];
+  let index = 0;
+  for (const match of text.matchAll(pattern)) {
+    const at = match.index!;
+    if (at > index) segments.push({ text: text.slice(index, at), mark: false });
+    segments.push({ text: match[0], mark: true });
+    index = at + match[0].length;
+  }
+  if (index < text.length)
+    segments.push({ text: text.slice(index), mark: false });
+  return segments;
+}
+
+function slice(segments: Segment[], start: number, end: number): Segment[] {
+  const out: Segment[] = [];
+  let offset = 0;
+  for (const segment of segments) {
+    const from = Math.max(start - offset, 0);
+    const to = Math.min(end - offset, segment.text.length);
+    if (to > from)
+      out.push({ text: segment.text.slice(from, to), mark: segment.mark });
+    offset += segment.text.length;
+  }
+  return out;
+}
+
+// The result title already leads the row, so drop it from the excerpt.
+function titlePrefixLength(text: string, title: string) {
+  const prefix = title.trim();
+  if (
+    !prefix ||
+    text.slice(0, prefix.length).toLowerCase() !== prefix.toLowerCase()
+  )
+    return 0;
+  const separator = text.slice(prefix.length).match(/^[\s.,:;—–-]+/)?.[0] ?? "";
+  return prefix.length + separator.length;
+}
+
+function dropTitle(segments: Segment[], title: string): Segment[] {
+  const text = textOf(segments);
+  const cut = titlePrefixLength(text, title);
+  return cut ? slice(segments, cut, text.length) : segments;
+}
+
+function center(segments: Segment[]): Segment[] {
+  const text = textOf(segments);
+  const first = segments.findIndex((segment) => segment.mark);
+  if (first < 0) return segments;
+  const start = textOf(segments.slice(0, first)).length;
+  let from = Math.max(0, start - lead);
+  let to = Math.min(text.length, start + trail);
+  if (from > 0) {
+    const space = text.indexOf(" ", from);
+    if (space > from && space < start) from = space + 1;
+  }
+  if (to < text.length) {
+    const space = text.lastIndexOf(" ", to);
+    if (space > start) to = space;
+  }
+  const windowed = slice(segments, from, to).map((segment) => ({ ...segment }));
+  if (!windowed.length) return segments;
+  windowed[0].text = windowed[0].text.replace(/^\s+/, "");
+  windowed[windowed.length - 1].text = windowed[
+    windowed.length - 1
+  ].text.replace(/\s+$/, "");
+  const trimmed = windowed.filter((segment) => segment.text !== "");
+  return [
+    ...(from > 0 ? [{ text: "…", mark: false }] : []),
+    ...trimmed,
+    ...(to < text.length ? [{ text: " …", mark: false }] : []),
+  ];
+}
+
+function excerptSegments(
+  hit: Hit,
+  item: CatalogItem | undefined,
+  query: string,
+): Segment[] {
+  const title = hit.meta.title;
+  const marked = (segments: Segment[]) =>
+    segments.some((segment) => segment.mark);
+  let segments = dropTitle(parseMarks(hit.excerpt ?? ""), title);
+  // A title-only match leaves the body window without a hit: prefer the
+  // description, then the page text, and highlight the query in either.
+  if (!marked(segments)) {
+    const description = item?.description ?? "";
+    segments = highlight(
+      description.slice(titlePrefixLength(description, title)),
+      query,
+    );
+  }
+  if (!marked(segments) && hit.content)
+    segments = highlight(
+      hit.content.slice(titlePrefixLength(hit.content, title)),
+      query,
+    );
+  return center(segments);
+}
 
 async function search(query: string, catalog: CatalogItem[]) {
   if (import.meta.env.DEV) {
@@ -74,7 +212,7 @@ export function bindSearch() {
     input.setAttribute("aria-activedescendant", active.id);
     active.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
-  function result(hit: Hit, index: number) {
+  function result(hit: Hit, index: number, query: string) {
     const link = document.createElement("a");
     link.id = "search-hit-" + index;
     link.tabIndex = -1;
@@ -103,8 +241,15 @@ export function bindSearch() {
     const excerpt = document.createElement("span");
     excerpt.className = "excerpt";
     excerpt.lang = "en";
-    // Strip Pagefind highlights without interpreting article text as markup.
-    excerpt.textContent = hit.excerpt.replace(/<\/?mark>/gi, "");
+    // Text and bare <mark> nodes only: the article text is never parsed as HTML.
+    excerpt.append(
+      ...excerptSegments(hit, item, query).map(({ text, mark }) => {
+        if (!mark) return document.createTextNode(text);
+        const node = document.createElement("mark");
+        node.textContent = text;
+        return node;
+      }),
+    );
     link.append(excerpt);
     return link;
   }
@@ -121,7 +266,9 @@ export function bindSearch() {
       try {
         const { hits, total } = await search(query, catalog);
         if (request !== version) return;
-        results.replaceChildren(...hits.map(result));
+        results.replaceChildren(
+          ...hits.map((hit, index) => result(hit, index, query)),
+        );
         setStatus(total ? "found" : "empty", total);
         activate(0);
       } catch {

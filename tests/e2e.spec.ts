@@ -160,11 +160,11 @@ for (const path of [gradient, training]) {
         const equation = el.querySelector(".katex")!;
         const box = el.getBoundingClientRect();
         const start = equation.getBoundingClientRect().left - box.left;
-        el.scrollLeft = el.scrollWidth;
         const end = box.right - equation.getBoundingClientRect().right;
-        return { start, end, distance: el.scrollLeft };
+        return { start, end, distance: el.scrollWidth - el.clientWidth };
       });
-      expect(edges.distance).toBeGreaterThan(0);
+      // The stacked momentum update fits the compact column without panning.
+      expect(edges.distance).toBe(0);
       expect(edges.start).toBeGreaterThanOrEqual(-1);
       expect(edges.end).toBeGreaterThanOrEqual(-1);
     }
@@ -545,7 +545,8 @@ test("Pagefind searches the published bodies only", async ({ page }) => {
   ]);
   const snippet = page.locator("#results a span").first();
   await expect(snippet).toContainText(/deduplication/i);
-  await expect(snippet.locator("*")).toHaveCount(0);
+  // Highlights are bare <mark> nodes; nothing else may enter the excerpt.
+  await expect(snippet.locator("*:not(mark)")).toHaveCount(0);
   await fits(page);
   await page.mouse.click(4, 4);
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -578,9 +579,7 @@ test("both table formats fill the column and scroll locally", async ({
       table: el.querySelector("table")!.offsetWidth,
     }));
     expect(widths.wrap).toBe(widths.column);
-    if (mobile(page) && path === gradient)
-      expect(widths.table).toBeGreaterThan(widths.wrap);
-    else expect(widths.table).toBe(widths.wrap);
+    expect(widths.table).toBe(widths.wrap);
     await fits(page);
   }
 });
@@ -2593,10 +2592,14 @@ test("article progress and global return to top respect both motion modes", asyn
     );
     await expect(progress).toHaveAttribute("aria-valuenow", "100");
     if (!mobile(page)) {
-      const footerLinks = await page.locator("footer nav").boundingBox();
-      expect(footerLinks!.x + footerLinks!.width).toBeLessThan(
-        (await back.boundingBox())!.x,
-      );
+      // The float settles on the next frame, so compare the settled layout.
+      await expect
+        .poll(async () => {
+          const links = await page.locator("footer nav").boundingBox();
+          const button = await back.boundingBox();
+          return !!links && !!button && links.x + links.width < button.x;
+        })
+        .toBe(true);
     }
     await control.click();
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
@@ -2765,7 +2768,14 @@ test("command search shows badges, text-only excerpts and localized chrome", asy
   await expect(first.locator("[data-minutes]")).toHaveText(/^\d+ min read$/);
   const excerpt = first.locator(".excerpt");
   await expect(excerpt).not.toBeEmpty();
-  await expect(excerpt.locator("*")).toHaveCount(0);
+  // Highlights are bare <mark> nodes; nothing else may enter the excerpt.
+  await expect(excerpt.locator("*:not(mark)")).toHaveCount(0);
+  expect(
+    await excerpt
+      .locator("mark")
+      .first()
+      .evaluate((el) => el.attributes.length),
+  ).toBe(0);
   await expect(dialog.locator(".search-hints")).toHaveText(
     "↑↓ Navigate · ↵ Open · Esc Close",
   );
@@ -3391,4 +3401,289 @@ test("knowledge tree marks the ancestor path to the current page", async ({
   await expect(
     page.locator('#knowledge-sidebar .branch-row[data-ancestor="true"] .branch-link'),
   ).toHaveText(["AI Agents"]);
+});
+
+test("header focus order follows the visual order", async ({ page }) => {
+  for (const [width, height] of [
+    [390, 844],
+    [1440, 900],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(gradient);
+    const seen: { id: string; x: number }[] = [];
+    await page.locator("#sidebar-toggle").focus();
+    for (let step = 0; step < 16; step++) {
+      const stop = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        if (!el || !el.closest(".mast")) return null;
+        return {
+          id: el.id || el.className || el.tagName,
+          x: Math.round(el.getBoundingClientRect().left),
+        };
+      });
+      if (!stop) break;
+      seen.push(stop);
+      await page.keyboard.press("Tab");
+    }
+    expect(seen.length, `${width}px stops`).toBeGreaterThan(4);
+    for (let i = 1; i < seen.length; i++)
+      expect(
+        seen[i].x,
+        `${width}px ${seen[i - 1].id} -> ${seen[i].id}`,
+      ).toBeGreaterThanOrEqual(seen[i - 1].x);
+    await fits(page);
+  }
+});
+
+test("the footer reserves the corner only while the float is active", async ({
+  page,
+}) => {
+  for (const [width, height, floating] of [
+    [390, 844, false],
+    [900, 1024, false],
+    [1440, 900, true],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto(gradient);
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+    );
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => ({
+            floating: document.documentElement.dataset.floatingTop,
+            padding: parseFloat(
+              getComputedStyle(
+                document.querySelector("footer")!,
+              ).paddingInlineEnd,
+            ),
+            back: !document.querySelector<HTMLElement>("#back-to-top")!.hidden,
+            inFlow: !document.querySelector<HTMLElement>(
+              "#back-to-top-footer",
+            )!.hidden,
+          })),
+        `${width}px`,
+      )
+      .toEqual({
+        floating: String(floating),
+        padding: floating ? 16 : 0,
+        back: floating,
+        inFlow: !floating,
+      });
+  }
+
+  // A classic scrollbar narrows the layout box, so the float must not reach
+  // into content that still sits in the corner.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(gradient);
+  await page.addStyleTag({
+    content:
+      "html{scrollbar-width:auto}::-webkit-scrollbar{width:15px}::-webkit-scrollbar-thumb{background:#ccc}",
+  });
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  await page.waitForTimeout(150);
+  const overlap = await page.evaluate(() => {
+    const back = document.querySelector<HTMLElement>("#back-to-top")!;
+    if (back.hidden) return false;
+    const button = back.getBoundingClientRect();
+    return [...document.querySelectorAll("footer a, footer button")].some(
+      (el) => {
+        const box = el.getBoundingClientRect();
+        return box.right > button.left && box.left < button.right;
+      },
+    );
+  });
+  expect(overlap).toBe(false);
+});
+
+test("compact math, code and tables stay readable without panning", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(gradient);
+  const metrics = await page.evaluate(() => {
+    const pre = document.querySelector<HTMLElement>(".prose pre")!;
+    const displays = Array.from(
+      document.querySelectorAll<HTMLElement>(".prose .katex-display"),
+    );
+    const wrap = document.querySelector<HTMLElement>(".prose .table-wrap")!;
+    const cell = wrap.querySelector<HTMLElement>("th")!;
+    return {
+      code: pre.scrollWidth - pre.clientWidth,
+      longest: Math.max(...pre.innerText.split("\n").map((line) => line.length)),
+      displays: displays.map((el) => el.scrollWidth - el.clientWidth),
+      rows: displays[1].querySelectorAll(
+        ".mtable > .col-align-r > .vlist-t > .vlist-r",
+      ).length,
+      heights: displays.map((el) => el.getBoundingClientRect().height),
+      table: wrap.querySelector("table")!.offsetWidth - wrap.clientWidth,
+      columns: wrap.querySelectorAll("thead th").length,
+      cell: {
+        minWidth: getComputedStyle(cell).minWidth,
+        padding: getComputedStyle(cell).paddingLeft,
+      },
+    };
+  });
+  expect(metrics.code).toBe(0);
+  expect(metrics.longest).toBeLessThanOrEqual(32);
+  expect(metrics.displays).toEqual([0, 0]);
+  expect(metrics.rows).toBe(2);
+  expect(metrics.heights[1]).toBeGreaterThan(metrics.heights[0]);
+  expect(metrics.table).toBe(0);
+  expect(metrics.columns).toBe(3);
+  expect(metrics.cell.minWidth).toBe("84px");
+  expect(metrics.cell.padding).toBe("8.8px");
+  await fits(page);
+});
+
+test("wide blocks signal the content beyond their edge", async ({ page }) => {
+  await page.goto(gradient);
+  for (const selector of [
+    ".prose .table-wrap",
+    ".prose .katex-display",
+    ".prose pre",
+  ]) {
+    const cue = await page.locator(selector).first().evaluate((el) => {
+      const css = getComputedStyle(el);
+      return {
+        attachment: css.backgroundAttachment,
+        layers: css.backgroundImage.split("linear-gradient").length - 1,
+      };
+    });
+    expect(cue.attachment, selector).toBe("local, local, scroll, scroll");
+    expect(cue.layers, selector).toBe(4);
+  }
+  const wrap = page.locator(".prose .table-wrap").first();
+  await wrap.evaluate((el) => {
+    (el.querySelector("table") as HTMLElement).style.minWidth = "1200px";
+  });
+  expect(
+    await wrap.evaluate((el) => el.scrollWidth > el.clientWidth),
+  ).toBe(true);
+  await page.emulateMedia({ media: "print" });
+  await expect(wrap).toHaveCSS("background-image", "none");
+  await expect(page.locator(".prose pre").first()).toHaveCSS(
+    "background-image",
+    "none",
+  );
+});
+
+test("search excerpts highlight matches without markup or title repeats", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.locator("#open").click();
+  const input = page.locator("#site-search input");
+  await input.fill("gradient");
+  const hits = page.locator("#results a");
+  await expect(hits).toHaveCount(2);
+  const shape = await page.evaluate(() =>
+    Array.from(document.querySelectorAll("#results .excerpt")).map((excerpt) => ({
+      text: excerpt.textContent!,
+      marks: Array.from(excerpt.querySelectorAll("mark")).map(
+        (mark) => mark.textContent!,
+      ),
+      foreign: Array.from(excerpt.children).filter(
+        (el) => el.tagName !== "MARK",
+      ).length,
+      attributes: Array.from(excerpt.querySelectorAll("mark")).reduce(
+        (total, mark) => total + mark.attributes.length,
+        0,
+      ),
+      nodes: Array.from(excerpt.childNodes).map((node) => node.nodeType),
+    })),
+  );
+  const titles = await hits.locator("strong").allInnerTexts();
+  for (const [index, hit] of shape.entries()) {
+    expect(hit.foreign, titles[index]).toBe(0);
+    expect(hit.attributes, titles[index]).toBe(0);
+    expect(hit.nodes.every((type) => type === 1 || type === 3)).toBe(true);
+    expect(hit.marks.length).toBeGreaterThan(0);
+    expect(hit.marks.join(" ").toLowerCase()).toContain("gradient");
+    expect(hit.text.startsWith(titles[index])).toBe(false);
+  }
+  // The match stays inside the two-line clamp.
+  const visible = await page
+    .locator("#results .excerpt mark")
+    .first()
+    .evaluate((el) => {
+      const clamp = el.closest(".excerpt")!.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return box.top >= clamp.top - 1 && box.bottom <= clamp.bottom + 1;
+    });
+  expect(visible).toBe(true);
+
+  // Keyboard navigation still opens a hit.
+  await page.keyboard.press("ArrowDown");
+  const href = await hits.nth(1).getAttribute("href");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(href!.replace(/\//g, "\\/") + "$"));
+
+  for (const theme of ["light", "dark"]) {
+    await page.goto("/");
+    await choose(page.locator("#theme"), theme);
+    await page.locator("#open").click();
+    await page.locator("#site-search input").fill("gradient");
+    await expect(page.locator("#results .excerpt mark").first()).toBeVisible();
+    const ratio = await page
+      .locator("#results .excerpt mark")
+      .first()
+      .evaluate((el) => {
+        const luminance = (value: string) => {
+          const [r, g, b] = value
+            .match(/\d+/g)!
+            .map((part) => Number(part) / 255)
+            .map((c) =>
+              c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4,
+            );
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const css = getComputedStyle(el);
+        const pair = [luminance(css.color), luminance(css.backgroundColor)];
+        return (Math.max(...pair) + 0.05) / (Math.min(...pair) + 0.05);
+      });
+    expect(ratio, theme).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test("chart tooltips carry units and trimmed values", async ({ page }) => {
+  const sweep = async (count: number) => {
+    const chart = page.locator(".chart");
+    await chart.scrollIntoViewIfNeeded();
+    await expect(chart.locator("canvas")).toBeVisible();
+    const box = (await chart.boundingBox())!;
+    const seen = new Set<string>();
+    for (let i = 0; i < count; i++) {
+      await page.mouse.move(
+        box.x + 46 + ((box.width - 70) / count) * (i + 0.5),
+        box.y + box.height / 2,
+      );
+      await expect(page.locator(".chart-tooltip")).toBeVisible();
+      seen.add((await page.locator(".chart-tooltip").innerText()).trim());
+    }
+    return seen;
+  };
+
+  await page.goto("/articles/training-dynamics/");
+  const rates = await sweep(11);
+  expect(rates.has("Update 30 · 79.4% of peak")).toBe(true);
+  expect(rates.has("Update 50 · 50% of peak")).toBe(true);
+  expect([...rates].every((text) => /^Update \d+ · [\d.]+% of peak$/.test(text)))
+    .toBe(true);
+  await expect(page.locator(".chart")).toHaveAttribute(
+    "aria-label",
+    /Learning rate as a fraction of its peak: Update 0 · 100% of peak/,
+  );
+
+  await page.goto("/articles/llm-inference/");
+  const memory = await sweep(9);
+  expect([...memory].every((text) => text.endsWith("GiB"))).toBe(true);
+  expect(memory.has("8k · 1 GiB")).toBe(true);
+  await expect(page.locator(".chart")).toHaveAttribute(
+    "aria-label",
+    /Dense KV memory: 0 · 0 GiB/,
+  );
 });

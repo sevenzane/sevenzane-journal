@@ -46,7 +46,7 @@ Astro generates static pages from one validated Markdown and MDX collection. The
 | `src/components/content/` | Reusable article visuals and React islands |
 | `tests/e2e.spec.ts` | Production browser and output checks |
 
-The search button and Cmd/Ctrl + K open a command palette. In production it queries the Pagefind index of article titles, summaries and bodies; in development it falls back to the shared catalog JSON. Arrow keys, Home and End move the active hit, Enter opens it and Escape closes the palette and returns focus to the trigger. Each hit shows its category and reading time beside a text-only excerpt. A single index uses Chinese segmentation for unspaced text alongside English terms. This trades English-specific stemming for shared bilingual results. System mode follows OS changes. Explicit light and dark choices persist across visits.
+The search button and Cmd/Ctrl + K open a command palette. In production it queries the Pagefind index of article titles, summaries and bodies; in development it falls back to the shared catalog JSON. Arrow keys, Home and End move the active hit, Enter opens it and Escape closes the palette and returns focus to the trigger. Each hit shows its category and reading time beside a text-only excerpt that drops the repeated title and centers on the first match. Matches appear as bare `<mark>` nodes built with `createTextNode` and `createElement`, so article text is never parsed as HTML. A single index uses Chinese segmentation for unspaced text alongside English terms. This trades English-specific stemming for shared bilingual results. System mode follows OS changes. Explicit light and dark choices persist across visits.
 
 ## Reading and browsing
 
@@ -86,7 +86,7 @@ In development, a **Draft** badge identifies unpublished entries. Production exc
 
 Set `featured: true` to highlight a post on Home. The newest featured post gets the illustration. Additional featured posts appear in compact cards.
 
-Use Callout, ConceptCard, ComparisonTable and ArchitectureDiagram for static explanations. MermaidDiagram, Chart and GradientDescentSimulator hydrate when visible. Callouts distinguish note, tip, warning and concept with an icon and tinted border. Diagrams and charts reserve space while loading, expose busy state and link to their captions. The simulator announces status changes politely. See [AGENTS.md](AGENTS.md) for the component API, editorial rules and verification checklist.
+Use Callout, ConceptCard, ComparisonTable and ArchitectureDiagram for static explanations. MermaidDiagram, Chart and GradientDescentSimulator hydrate when visible. Callouts distinguish note, tip, warning and concept with an icon and tinted border. Diagrams and charts reserve space while loading, expose busy state and link to their captions. Chart accepts optional `seriesName`, `xPrefix`, `unit`, `format` (`raw`, `percent` or `fixed`) and `decimals` so its tooltip and accessible label name the quantity and unit; the plotted values stay as authored. The simulator announces status changes politely. See [AGENTS.md](AGENTS.md) for the component API, editorial rules and verification checklist.
 
 ## Verify
 

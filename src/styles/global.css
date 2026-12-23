@@ -382,10 +382,19 @@ dialog::backdrop {
   line-height: 1.5;
   font-size: 0.88rem;
 }
+#results .excerpt mark {
+  background: var(--soft);
+  color: var(--accent);
+  border-radius: 3px;
+  padding: 0 0.1em;
+}
 footer {
   font-size: 0.85rem;
   border-top: 1px solid var(--line);
   padding: 1.6rem 0;
+}
+/* Reserve the bottom-right corner only while the floating control is in use. */
+:root[data-floating-top="true"] footer {
   padding-inline-end: max(0px, 4.5rem - var(--gap));
 }
 .intro p {
@@ -595,10 +604,6 @@ small,
     justify-content: center;
     border: none;
     color: inherit;
-  }
-  /* #menu precedes #nav for keyboard order, so keep it visually last. */
-  .mast #menu {
-    order: 1;
   }
   #open span,
   kbd,

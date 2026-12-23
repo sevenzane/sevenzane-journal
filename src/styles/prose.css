@@ -126,9 +126,13 @@ details.toc {
   display: flex;
   justify-content: space-between;
   padding: 0.65rem 1rem;
-  border-bottom: none;
+  border-bottom: 1px solid var(--line);
   background: var(--soft);
   border-radius: var(--small) var(--small) 0 0;
+}
+/* The bar and the block below it share one frame. */
+.codebar + pre {
+  border-top: none;
 }
 [data-theme="dark"] .astro-code,
 [data-theme="dark"] .astro-code span {
@@ -155,6 +159,31 @@ details.toc {
   overflow: auto;
   padding: 0.5rem 0;
 }
+/* Zero-JS continuation cue. The shadow layers stay with the viewport while
+   the cover layers scroll with the content, so each edge only shows a fade
+   while more of the block remains beyond it. */
+.table-wrap,
+.prose .katex-display,
+.prose pre {
+  --cue-surface: var(--paper);
+  --cue-shadow: color-mix(in srgb, var(--ink) 14%, transparent);
+  background-image:
+    linear-gradient(to right, var(--cue-surface) 30%, transparent),
+    linear-gradient(to left, var(--cue-surface) 30%, transparent),
+    linear-gradient(to right, var(--cue-shadow), transparent),
+    linear-gradient(to left, var(--cue-shadow), transparent);
+  background-position: left center, right center, left center, right center;
+  background-repeat: no-repeat;
+  background-size: 2.5rem 100%, 2.5rem 100%, 0.9rem 100%, 0.9rem 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+/* Give the code block the surface its cue fades against. */
+.prose pre {
+  background-color: var(--cue-surface) !important;
+}
+[data-theme="dark"] .prose pre {
+  --cue-surface: var(--shiki-dark-bg);
+}
 .prose table {
   width: 100%;
   border-collapse: collapse;
@@ -173,6 +202,13 @@ details.toc {
   text-align: left;
   border: 1px solid var(--border-control);
   min-width: 8rem;
+}
+@media (max-width: 700px) {
+  .prose td,
+  .prose th {
+    min-width: 5.25rem;
+    padding: 0.5rem 0.55rem;
+  }
 }
 .prose thead {
   background: var(--soft);
@@ -544,6 +580,7 @@ html[data-lang="zh"] .simulator:lang(en) {
   .katex-display,
   .prose pre {
     overflow: visible !important;
+    background-image: none !important;
   }
   .prose .callout {
     --callout-bg: var(--soft);

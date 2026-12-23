@@ -36,7 +36,7 @@ The factor of two counts keys and values. In grouped-query attention use the num
 
 Take 32 layers, 8 KV heads, 128 dimensions per head, and two bytes per scalar. Each extra token consumes $131072$ bytes, or 128 KiB. At 8,192 tokens the cache alone occupies 1 GiB.
 
-<Chart client:visible labels={["0","2k","4k","6k","8k","10k","12k","14k","16k"]} values={[0,.25,.5,.75,1,1.25,1.5,1.75,2]} caption="Dense KV memory in GiB against sequence length, with k = 1,024 tokens. Weights and allocator overhead are excluded."/>
+<Chart client:visible labels={["0","2k","4k","6k","8k","10k","12k","14k","16k"]} values={[0,.25,.5,.75,1,1.25,1.5,1.75,2]} seriesName="Dense KV memory" unit="GiB" format="raw" caption="Dense KV memory in GiB against sequence length, with k = 1,024 tokens. Weights and allocator overhead are excluded."/>
 
 ## Find the bottleneck
 

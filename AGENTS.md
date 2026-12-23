@@ -35,12 +35,13 @@ All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive 
 - Keep the keyword search and sort visible at every width. Up to 700px the secondary facets collapse into `details.facet-disclosure`, which opens by itself while a facet is active and keeps removable chips beside it. Skip any category or subcategory facet whose single option already covers every scoped post, since the overview already links that destination.
 - Use `SelectMenu.astro` and `src/lib/dropdown.ts` for every selector instead of a native `<select>`. Keep the popover in the top layer, restore focus to the trigger on close, and let the module disable the control when the Popover API is missing.
 - Use `src/lib/sidebar.ts` for the resize handle. Keep the width within `--sidebar-min` and `--sidebar-max` in `src/styles/tokens.css`, persist it under `sidebar-width` and apply it before first paint.
-- Use `src/lib/search.ts` for the command palette. Production queries Pagefind and development falls back to the catalog JSON. Keep excerpts text-only and keep result metadata in the catalog.
+- Use `src/lib/search.ts` for the command palette. Production queries Pagefind and development falls back to the catalog JSON. Keep result metadata in the catalog. Drop the repeated title from each excerpt, center the window on the first match, and build highlights with `createTextNode` and bare `createElement("mark")` nodes only. Never assign excerpt content as HTML.
 - Use `src/lib/prefs.ts` for reading defaults, limits, validation and pre-paint application of `reading-prefs`. Define width modes through `--wrap-max`, `--narrow-max` and `--reader-measure` in `src/styles/tokens.css`. Apply `--font-scale` and `--reading-leading` to reading content while keeping navigation and controls stable.
 - Keep one `katex` version in `package.json` for both the stylesheet import and `rehype-katex`.
 
 ## Reading and navigation
 
+- Give genuinely wide blocks a zero-JS continuation cue: `.table-wrap`, `.prose .katex-display` and `.prose pre` layer two `local` covers over two `scroll` edge fades and clear them in `@media print`. Keep code, tables and display math inside the compact column, and stack multi-part equations with `\begin{aligned}`.
 - Keep interactive boundaries on `--border-control` and decorative dividers on `--line`. Use semantic surface and shadow tokens in both themes. Use `--dur-fast`, `--dur-base` and `--ease-out` for targeted transitions. Preserve the reduced-motion overrides and automatic scrolling.
 - Keep the skip link first in the tab order. Breadcrumbs end with the non-link current page. Preserve stable H2/H3 IDs for the TOC and heading copy buttons. Mark the active heading with `aria-current="location"` in both the sticky contents and the inline disclosure, and coalesce scroll-spy work into one animation frame. Exclude these controls, article progress, back-to-top, footer and related reading from Pagefind.
 - Keep the compact navigation disclosure in `src/lib/navmenu.ts`. `#menu` precedes `#nav` in the DOM so the keyboard order is trigger, links, content, and Escape, outside clicks, focus leaving the group and crossing the 930px breakpoint all collapse it. Every other control that dismisses the panel calls `setNavOpen`.
@@ -64,7 +65,7 @@ Prefer Markdown for prose. MDX is executable project code, so review imports and
 | ComparisonTable | Provide caption, headers and rows. Each string array in rows should match the header length. |
 | ArchitectureDiagram | Pass an ordered modules array of short labels and a caption for a linear pipeline. |
 | MermaidDiagram | Pass a trusted Mermaid source string and caption for branching or cyclic flows. Add `responsive` to a `flowchart TD` to switch to left-to-right layout in wide columns. |
-| Chart | Pass equally sized labels and numeric values arrays. Include axes, units and provenance in the caption or adjacent prose. |
+| Chart | Pass equally sized labels and numeric values arrays. Include axes, units and provenance in the caption or adjacent prose. Add `seriesName`, `xPrefix`, `unit`, `format` (`raw`, `percent`, `fixed`) and `decimals` so the tooltip and accessible label state the quantity and unit; the plotted values stay untouched. |
 | GradientDescentSimulator | Embed without props. Explain the initial conditions and give a prediction readers can test. |
 
 ```mdx

@@ -36,23 +36,35 @@ For the family $f(x)=ax^2/2$ with $a>0$, substitution gives $x_{t+1}=(1-\eta a)x
 Keep the previous displacement $v_t=x_t-x_{t-1}$, starting with $v_0=0$. The heavy-ball update is
 
 $$
-v_{t+1}=\beta v_t-\eta f'(x_t),\qquad x_{t+1}=x_t+v_{t+1}.
+\begin{aligned}
+v_{t+1} &= \beta v_t - \eta f'(x_t), \\
+x_{t+1} &= x_t + v_{t+1}.
+\end{aligned}
 $$
 
 Here is a scalar implementation for the original quadratic. It returns the initial point as well as every subsequent iterate.
 
 ```python
-def descend(x=2.0, rate=0.2, beta=0.0, steps=10):
+def descend(
+    x=2.0,
+    rate=0.2,
+    beta=0.0,
+    steps=10,
+):
     velocity = 0.0
     path = [x]
     for _ in range(steps):
         gradient = x
-        velocity = beta * velocity - rate * gradient
+        velocity = (
+            beta * velocity
+            - rate * gradient
+        )
         x += velocity
         path.append(x)
     return path
 
-print(descend(steps=2))  # [2.0, 1.6, 1.28]
+print(descend(steps=2))
+# [2.0, 1.6, 1.28]
 ```
 
 With $\beta=0.8$, the first move stays the same. The second displacement becomes $0.8(-0.4)-0.2(1.6)=-0.64$, so the second position is $0.96$. The velocity carries information from the steeper part of the curve.
