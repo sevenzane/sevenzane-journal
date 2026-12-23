@@ -294,6 +294,15 @@ const current = (path: string) =>
     box-shadow: var(--shadow-dialog);
     color: var(--ink);
   }
+  #tree-drawer[open] {
+    animation: drawer-enter var(--dur-base) var(--ease-out);
+  }
+  @keyframes drawer-enter {
+    from {
+      opacity: 0;
+      transform: translateX(-16px);
+    }
+  }
   #tree-drawer #knowledge-sidebar,
   #tree-drawer .tree-head {
     background: var(--surface-elevated);
@@ -418,6 +427,7 @@ const current = (path: string) =>
     color: var(--accent);
   }
   summary :global(svg:first-child) {
+    transition: transform var(--dur-fast) var(--ease-out);
     width: 13px;
     color: var(--muted);
   }

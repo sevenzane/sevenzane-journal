@@ -220,6 +220,15 @@ const adjustments = [
     padding: 0.6rem 1.15rem 0.8rem;
     font: 500 0.89rem/1.5 var(--sans);
   }
+  #reading-panel:not([hidden]) {
+    animation: reading-reveal var(--dur-fast) var(--ease-out);
+  }
+  @keyframes reading-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(-4px);
+    }
+  }
   .settings-head,
   .setting-label,
   .stepper {

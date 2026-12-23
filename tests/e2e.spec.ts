@@ -682,6 +682,11 @@ test("reading controls step, persist before paint and reset", async ({
     expect(line).toBeCloseTo(base * scale * height);
   };
   await page.click("#reading-toggle");
+  await page.locator("#reading-panel").evaluate(async (panel) => {
+    await Promise.all(
+      panel.getAnimations().map((animation) => animation.finished),
+    );
+  });
   for (const slider of [font, leading]) {
     for (const [key, deltaY] of [
       ["Home", 100],
@@ -1359,5 +1364,65 @@ test("the first Tab skips navigation and the document starts with H1", async ({
     await expect(page).toHaveURL(path + "#main-content");
     await expect(page.locator("main#main-content")).toBeFocused();
     if (path === "/") await switchLanguage(page);
+  }
+});
+
+test("motion preferences govern controls, anchor scrolling and overlays", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/articles/");
+  const overlays = [
+    ["#reading-toggle", "#reading-panel", 140],
+    ["#open", "#site-search", 200],
+    ...(mobile(page)
+      ? [["#sidebar-toggle", "#tree-drawer", 200] as const]
+      : []),
+  ] as const;
+  const chevron = page
+    .locator("#knowledge-sidebar summary svg:first-child")
+    .first();
+  await expect(chevron).toHaveCSS("transition-property", "transform");
+
+  for (const reduced of [false, true]) {
+    if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
+    const root = page.locator("html");
+    await expect(root).toHaveCSS(
+      "scroll-behavior",
+      reduced ? "auto" : "smooth",
+    );
+    const durations = await root.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return ["--dur-fast", "--dur-base"].map((token) => {
+        const value = css.getPropertyValue(token).trim();
+        return parseFloat(value) * (value.endsWith("ms") ? 1 : 1000);
+      });
+    });
+    expect(durations).toEqual(reduced ? [0, 0] : [140, 200]);
+
+    for (const control of [
+      page.locator("#open"),
+      page.locator(".pills button").first(),
+      chevron,
+    ]) {
+      const seconds = await control.evaluate((el) =>
+        parseFloat(getComputedStyle(el).transitionDuration),
+      );
+      expect(seconds).toBeCloseTo(reduced ? 0 : 0.14, 4);
+    }
+
+    for (const [trigger, selector, duration] of overlays) {
+      await page.click(trigger);
+      const panel = page.locator(selector);
+      await expect(panel).toBeVisible();
+      await expect(panel).not.toHaveCSS("animation-name", "none");
+      const seconds = await panel.evaluate((el) =>
+        parseFloat(getComputedStyle(el).animationDuration),
+      );
+      expect(seconds).toBeCloseTo(reduced ? 0 : duration / 1000, 4);
+      await page.keyboard.press("Escape");
+      await expect(panel).toBeHidden();
+      await expect(page.locator(trigger)).toBeFocused();
+    }
   }
 });

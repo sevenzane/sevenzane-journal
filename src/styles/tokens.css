@@ -1,4 +1,7 @@
 :root {
+  --dur-fast: 140ms;
+  --dur-base: 200ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --sidebar-width: 268px;
   --font-scale: 1;
   --reading-leading: 1.8;
@@ -63,4 +66,11 @@
   --wrap-max: 1580px;
   --reader-measure: 1fr;
   --narrow-max: 1160px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+  }
 }

@@ -1,5 +1,16 @@
 @import "tailwindcss";
 @import "./tokens.css";
+html {
+  scroll-behavior: smooth;
+}
+a,
+button,
+summary,
+.theme {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
 body {
   font: 16px/1.65 var(--sans);
   background: var(--paper);
@@ -175,6 +186,15 @@ kbd {
   border: 1px solid var(--border-control);
   box-shadow: var(--shadow-dialog);
 }
+#site-search[open] {
+  animation: search-lift var(--dur-base) var(--ease-out);
+}
+@keyframes search-lift {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
 dialog::backdrop {
   background: var(--backdrop);
 }
@@ -237,6 +257,13 @@ footer {
   border-radius: var(--radius);
   padding: 2.1rem 3.5%;
   overflow: hidden;
+  transition:
+    border-color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+.feature:hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 8%, transparent);
 }
 .feature > div {
   width: 56%;
@@ -603,4 +630,17 @@ body:lang(zh) {
 }
 html:has(#tree-drawer[open]) {
   overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
