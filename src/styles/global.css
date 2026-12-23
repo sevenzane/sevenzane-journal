@@ -840,7 +840,7 @@ html:has(#tree-drawer[open]) {
   #back-to-top,
   .skip-link,
   .breadcrumb,
-  #article-filters,
+  .article-filters,
   dialog::backdrop {
     display: none !important;
   }

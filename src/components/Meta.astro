@@ -2,7 +2,7 @@
 import DraftBadge from "./DraftBadge.astro";
 import { dateCopy } from "../lib/i18n";
 import Ui from "../components/Ui.astro";
-import { type Post, minutes, topicUrl } from "../lib/content";
+import { type Post, minutes, categoryUrl } from "../lib/content";
 interface Props {
   post: Post;
   detail?: boolean;
@@ -12,9 +12,14 @@ const d = post.data;
 ---
 
 <div class="meta" data-pagefind-ignore>
-  <a lang="en" href={topicUrl("categories", d.category)}>
-    {d.category}
-  </a>
+  <div class="category-path" lang="en">
+    <a href={categoryUrl(d.category)}>{d.category}</a>
+    {d.subcategory && (
+      <a href={categoryUrl(d.category, d.subcategory)}>
+        <span aria-hidden="true">/</span> {d.subcategory}
+      </a>
+    )}
+  </div>
   <time datetime={d.publishedAt.toISOString()}>
     <Ui text={dateCopy(d.publishedAt)} />
   </time>
@@ -27,3 +32,16 @@ const d = post.data;
     </small>
   )}
 </div>
+
+<style>
+  .category-path {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 0.5rem;
+    min-width: 0;
+  }
+  .category-path span {
+    color: var(--muted);
+    margin-right: 0.25rem;
+  }
+</style>

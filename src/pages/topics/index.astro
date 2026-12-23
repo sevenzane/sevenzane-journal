@@ -1,6 +1,7 @@
 ---
 import { ui } from "../../lib/i18n";
 import Ui from "../../components/Ui.astro";
+import Icon from "../../components/Icon.astro";
 import Layout from "../../layouts/Layout.astro";
 import { journal } from "../../lib/content";
 const { categories, tags } = await journal();
@@ -8,22 +9,81 @@ const { categories, tags } = await journal();
 
 <Layout title={ui.topics}>
   <div class="narrow">
-    <h1>
-      <Ui text="topics" />
-    </h1>
-    {[categories, tags].map((items, i) => (
-      <section id={i ? "tags" : "categories"}>
-        <h2>
-          <Ui text={i ? "tags" : "categories"} />
-        </h2>
-        <div class="chips">
-          {items.map((t) => (
-            <a lang="en" href={t.path}>
-              {t.name} <span>{t.posts.length}</span>
+    <h1><Ui text="topics" /></h1>
+    <section id="categories">
+      <h2><Ui text="categories" /></h2>
+      <ul class="category-grid">
+        {categories.map((category) => (
+          <li>
+            <a href={category.path} lang="en">
+              <Icon name="folder" />
+              {category.name}
+              <span>{category.posts.length}</span>
             </a>
-          ))}
-        </div>
-      </section>
-    ))}
+            {category.subcategories.length > 0 && (
+              <ul>
+                {category.subcategories.map((child) => (
+                  <li>
+                    <a href={child.path} lang="en">
+                      {child.name}
+                      <span>{child.posts.length}</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+    <section id="tags">
+      <h2><Ui text="tags" /></h2>
+      <div class="chips">
+        {tags.map((tag) => (
+          <a lang="en" href={tag.path}>{tag.name} <span>{tag.posts.length}</span></a>
+        ))}
+      </div>
+    </section>
   </div>
 </Layout>
+
+<style>
+  .category-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+    gap: 0.85rem;
+    align-items: start;
+  }
+  .category-grid > li {
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--surface-elevated);
+    padding: 0.5rem 0.9rem;
+  }
+  .category-grid a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    gap: 0.6rem;
+    font: 600 0.95rem/1.5 var(--sans);
+  }
+  .category-grid :global(svg) {
+    flex: none;
+    color: var(--accent);
+  }
+  .category-grid span {
+    margin-left: auto;
+    font-size: 0.82rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .category-grid ul {
+    margin: 0 0 0.35rem 0.6rem;
+    border-left: 1px solid var(--line);
+    padding-left: 1.25rem;
+  }
+  .category-grid ul a {
+    font-weight: 500;
+    font-size: 0.9rem;
+  }
+</style>

@@ -12,6 +12,7 @@ export const collections = {
         publishedAt: z.coerce.date(),
         updatedAt: z.coerce.date().optional(),
         category: label,
+        subcategory: label.optional(),
         tags: z.array(label).default([]),
         series: z
           .string()

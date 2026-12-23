@@ -19,6 +19,9 @@ export const slug = (name: string) =>
 type Kind = "categories" | "tags";
 export const topicUrl = (kind: Kind, name: string) =>
   `/topics/${kind}/${slug(name)}/`;
+export const categoryUrl = (category: string, subcategory?: string) =>
+  topicUrl("categories", category) +
+  (subcategory ? slug(subcategory) + "/" : "");
 const seriesInfo: Record<string, { title: string; description: string }> = {
   "neural-optimization": {
     title: "Neural Optimization",
@@ -38,6 +41,8 @@ export function catalogOf(posts: Post[]): CatalogItem[] {
       description: d.description,
       category: d.category,
       categorySlug: slug(d.category),
+      subcategory: d.subcategory,
+      subcategorySlug: d.subcategory && slug(d.subcategory),
       tags: d.tags,
       tagSlugs: d.tags.map(slug),
       series: d.series,
@@ -80,23 +85,47 @@ export async function journal() {
     (a, b) =>
       +b.data.publishedAt - +a.data.publishedAt || a.id.localeCompare(b.id),
   );
-  function topics(kind: Kind) {
-    const labels = (p: Post) =>
-      kind === "tags" ? p.data.tags : [p.data.category];
-    const names = [...new Set(posts.flatMap(labels))].sort();
+  // Each invocation owns a single route namespace, including one parent's children.
+  function topics(
+    source: Post[],
+    labels: (p: Post) => string[],
+    pathFor: (name: string) => string,
+  ) {
+    const names = [...new Set(source.flatMap(labels))].sort();
     const paths = new Set<string>();
     return names.map((name) => {
-      const path = topicUrl(kind, name);
+      const path = pathFor(name);
       if (!slug(name) || paths.has(path))
-        throw Error("Ambiguous topic slug for " + name);
+        throw Error("Ambiguous topic slug for " + name + " at " + path);
       paths.add(path);
       return {
         name,
+        slug: slug(name),
         path,
-        posts: posts.filter((p) => labels(p).includes(name)),
+        posts: source.filter((p) => labels(p).includes(name)),
       };
     });
   }
+  const categories = topics(posts, (p) => [p.data.category], categoryUrl).map(
+    (parent) => ({
+      ...parent,
+      directPosts: parent.posts.filter((p) => !p.data.subcategory),
+      subcategories: topics(
+        parent.posts,
+        (p) => (p.data.subcategory ? [p.data.subcategory] : []),
+        (name) => categoryUrl(parent.name, name),
+      ).map((child) => ({
+        ...child,
+        parentName: parent.name,
+        parentSlug: parent.slug,
+      })),
+    }),
+  );
+  const tags = topics(
+    posts,
+    (p) => p.data.tags,
+    (name) => topicUrl("tags", name),
+  );
   const series = [
     ...new Set(posts.flatMap((p) => (p.data.series ? [p.data.series] : []))),
   ].map((id) => {
@@ -125,8 +154,8 @@ export async function journal() {
   }
   return {
     posts,
-    categories: topics("categories"),
-    tags: topics("tags"),
+    categories,
+    tags,
     series,
     archive,
   };

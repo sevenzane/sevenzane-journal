@@ -8,6 +8,8 @@ export interface CatalogItem {
   description: string;
   category: string;
   categorySlug: string;
+  subcategory?: string;
+  subcategorySlug?: string;
   tags: string[];
   tagSlugs: string[];
   series?: string;
@@ -22,6 +24,7 @@ export interface CatalogItem {
 export interface FilterState {
   query: string;
   category: string;
+  subcategory: string;
   tags: string[];
   sort: SortKey;
 }
@@ -29,24 +32,27 @@ export interface FilterState {
 export const DEFAULT_FILTER: FilterState = {
   query: "",
   category: "",
+  subcategory: "",
   tags: [],
   sort: "newest",
 };
 
 export function filterCatalog(
   items: readonly CatalogItem[],
-  state: Pick<FilterState, "query" | "category" | "tags">,
+  state: Pick<FilterState, "query" | "category" | "subcategory" | "tags">,
 ): CatalogItem[] {
   const query = state.query.trim().toLowerCase();
   return items.filter(
     (item) =>
       (!state.category || item.categorySlug === state.category) &&
+      (!state.subcategory || item.subcategorySlug === state.subcategory) &&
       state.tags.every((tag) => item.tagSlugs.includes(tag)) &&
       (!query ||
         [
           item.title,
           item.description,
           item.category,
+          item.subcategory,
           ...item.tags,
           item.seriesTitle,
         ].some((field) => field?.toLowerCase().includes(query))),
@@ -81,9 +87,11 @@ export function parseFilterParams(
   search: string,
   validCategories?: Set<string>,
   validTags?: Set<string>,
+  validSubcategories?: Set<string>,
 ): FilterState {
   const params = new URLSearchParams(search);
   const category = params.get("category") ?? "";
+  const subcategory = params.get("subcategory") ?? "";
   const tags = (params.get("tags") ?? "")
     .split(",")
     .map((tag) => tag.trim())
@@ -92,16 +100,32 @@ export function parseFilterParams(
   return {
     query: params.get("q")?.trim() ?? "",
     category: !validCategories || validCategories.has(category) ? category : "",
+    subcategory:
+      !validSubcategories || validSubcategories.has(subcategory)
+        ? subcategory
+        : "",
     tags: [...new Set(tags)],
     sort: sortKeys.find((key) => key === sort) ?? DEFAULT_FILTER.sort,
   };
 }
 
-export function toFilterSearch(state: FilterState): string {
+export interface CatalogScope {
+  category?: string;
+  subcategory?: string;
+  tag?: string;
+}
+
+export function toFilterSearch(
+  state: FilterState,
+  scope: CatalogScope = {},
+): string {
   const params = new URLSearchParams();
   if (state.query.trim()) params.set("q", state.query.trim());
-  if (state.category) params.set("category", state.category);
-  if (state.tags.length) params.set("tags", state.tags.join(","));
+  if (state.category && !scope.category) params.set("category", state.category);
+  if (state.subcategory && !scope.subcategory)
+    params.set("subcategory", state.subcategory);
+  const tags = state.tags.filter((tag) => tag !== scope.tag);
+  if (tags.length) params.set("tags", tags.join(","));
   if (state.sort !== DEFAULT_FILTER.sort) params.set("sort", state.sort);
   return params.size ? "?" + params.toString().replaceAll("%2C", ",") : "";
 }

@@ -1,76 +1,132 @@
 ---
-import { journal, slug } from "../lib/content";
+import { journal, slug, type Post } from "../lib/content";
 import CatalogSort from "./CatalogSort.astro";
 import { aria, ui } from "../lib/i18n";
 import Icon from "./Icon.astro";
 import List from "./List.astro";
 import Ui from "./Ui.astro";
 
-const { posts, categories, tags } = await journal();
+interface Props {
+  posts?: Post[];
+  lockedCategory?: string;
+  lockedSubcategory?: string;
+  lockedTag?: string;
+  showCategoryFacet?: boolean;
+  showSubcategoryFacet?: boolean;
+  showTagFacet?: boolean;
+  idPrefix?: string;
+}
+const {
+  posts: source = (await journal()).posts,
+  lockedCategory,
+  lockedSubcategory,
+  lockedTag,
+  showCategoryFacet = !lockedCategory && !lockedTag,
+  showSubcategoryFacet = !!lockedCategory && !lockedSubcategory,
+  showTagFacet = !lockedTag,
+  idPrefix = "article",
+} = Astro.props;
+// Scope the static list as well as the interactive controls.
+const posts = source.filter(
+  ({ data }) =>
+    (!lockedCategory || slug(data.category) === lockedCategory) &&
+    (!lockedSubcategory ||
+      (data.subcategory && slug(data.subcategory) === lockedSubcategory)) &&
+    (!lockedTag || data.tags.some((tag) => slug(tag) === lockedTag)),
+);
+const facets = (["category", "subcategory"] as const).flatMap((field) => {
+  if (field === "category" ? !showCategoryFacet : !showSubcategoryFacet)
+    return [];
+  const counts = new Map<string, number>();
+  for (const { data } of posts) {
+    const name = data[field];
+    if (name) counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+  return counts.size
+    ? [{ field, names: [...counts.keys()].sort(), counts }]
+    : [];
+});
+const tags = [...new Set(posts.flatMap((p) => p.data.tags))].sort();
+const sortId = idPrefix + "-sort";
 ---
 
-<section
-  id="article-filters"
-  {...aria("filterArticles")}
-  hidden
-  data-pagefind-ignore
+<div
+  class="article-explorer"
+  data-prefix={idPrefix}
+  data-locked-category={lockedCategory}
+  data-locked-subcategory={lockedSubcategory}
+  data-locked-tag={lockedTag}
 >
-  <div class="toolbar">
-    <label class="keyword">
-      <Icon name="search" />
-      <input
-        type="search"
-        {...aria("filterArticles")}
-        placeholder={ui.filterPlaceholder.en}
-        data-zh-placeholder={ui.filterPlaceholder.zh}
-      />
-    </label>
-    <CatalogSort id="catalog-sort" />
-  </div>
-  <div class="facet" role="group" aria-labelledby="category-label">
-    <strong id="category-label">
-      <Ui text="categories" />
-    </strong>
-    <div class="pills">
-      <button data-category="" aria-pressed="true">
-        <Ui text="allCategories" /> <span class="total">{posts.length}</span>
+  <section
+    class="article-filters"
+    id={idPrefix + "-filters"}
+    {...aria("filterArticles")}
+    hidden
+    data-pagefind-ignore
+  >
+    <div class="toolbar">
+      <label class="keyword">
+        <Icon name="search" />
+        <input
+          type="search"
+          {...aria("filterArticles")}
+          placeholder={ui.filterPlaceholder.en}
+          data-zh-placeholder={ui.filterPlaceholder.zh}
+        />
+      </label>
+      <CatalogSort id={sortId} />
+    </div>
+    {facets.map(({ field, names, counts }) => (
+      <div class="facet" role="group" aria-labelledby={idPrefix + "-" + field}>
+        <strong id={idPrefix + "-" + field}>
+          <Ui text={field === "category" ? "categories" : "subcategories"} />
+        </strong>
+        <div class="pills">
+          {["", ...names].map((name) => (
+            <button
+              {...{ ["data-" + field]: slug(name) }}
+              aria-pressed={name ? "false" : "true"}
+              lang={name ? "en" : undefined}
+            >
+              {name || <Ui text="allCategories" />}
+              <span class="total">{name ? counts.get(name) : posts.length}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    ))}
+    {showTagFacet && tags.length > 0 && (
+      <div class="facet" role="group" aria-labelledby={idPrefix + "-tags"}>
+        <strong id={idPrefix + "-tags"}>
+          <Ui text="tags" />
+        </strong>
+        <div class="pills">
+          {tags.map((name) => (
+            <button data-tag={slug(name)} lang="en" aria-pressed="false">
+              #{name}
+            </button>
+          ))}
+        </div>
+      </div>
+    )}
+    <div class="summary-line">
+      <span role="status"></span>
+      <button class="clear-filters" disabled>
+        <Ui text="clearFilters" />
       </button>
-      {categories.map(({ name, posts }) => (
-        <button data-category={slug(name)} aria-pressed="false" lang="en">
-          {name} <span class="total">{posts.length}</span>
-        </button>
-      ))}
     </div>
-  </div>
-  <div class="facet" role="group" aria-labelledby="tag-label">
-    <strong id="tag-label">
-      <Ui text="tags" />
-    </strong>
-    <div class="pills">
-      {tags.map(({ name }) => (
-        <button data-tag={slug(name)} lang="en" aria-pressed="false">
-          #{name}
-        </button>
-      ))}
+    <div class="no-matches" hidden>
+      <p>
+        <Ui text="noMatches" />
+      </p>
+      <button class="reset-filters">
+        <Ui text="resetFilters" />
+      </button>
     </div>
+  </section>
+  <div class="article-list" id={idPrefix + "-list"}>
+    <List posts={posts} />
   </div>
-  <div class="summary-line">
-    <span role="status"></span>
-    <button id="clear-filters" disabled>
-      <Ui text="clearFilters" />
-    </button>
-  </div>
-  <div id="no-matches" hidden>
-    <p>
-      <Ui text="noMatches" />
-    </p>
-    <button id="reset-filters">
-      <Ui text="resetFilters" />
-    </button>
-  </div>
-</section>
-<div id="article-list">
-  <List posts={posts} />
 </div>
 
 <script>
@@ -86,112 +142,162 @@ const { posts, categories, tags } = await journal();
   } from "../lib/catalog";
   import { currentLocale, translate } from "../lib/i18n";
 
-  const items: CatalogItem[] = JSON.parse(
+  const catalog: CatalogItem[] = JSON.parse(
     document.getElementById("articles-catalog")!.textContent!,
   );
-  const validCategories = new Set(items.map((item) => item.categorySlug));
-  const validTags = new Set(items.flatMap((item) => item.tagSlugs));
-  const filters = document.getElementById("article-filters")!;
-  const input = filters.querySelector("input")!;
-  const sort = filters.querySelector<HTMLButtonElement>(".select-trigger")!;
-  const count = filters.querySelector('[role="status"]')!;
-  const clear = filters.querySelector<HTMLButtonElement>("#clear-filters")!;
-  const empty = document.getElementById("no-matches")!;
-  const categories =
-    filters.querySelectorAll<HTMLButtonElement>("[data-category]");
-  const tags = filters.querySelectorAll<HTMLButtonElement>("[data-tag]");
-  const list = document.getElementById("article-list")!;
-  const rows = new Map(
-    Array.from(
-      list.querySelectorAll<HTMLElement>("[data-article-id]"),
-      (row) => [row.dataset.articleId!, row],
-    ),
-  );
-
-  let state = DEFAULT_FILTER;
-  let shown = items.length;
-  function renderCount() {
-    count.textContent = translate(currentLocale(), "showing", shown).replace(
-      "{total}",
-      String(items.length),
-    );
-  }
-  function render(next: FilterState) {
-    state = next;
-    const matches = queryCatalog(items, state);
-    const visible = new Set(matches.map((item) => item.id));
-    for (const [id, row] of rows) row.hidden = !visible.has(id);
-    for (const item of matches) list.append(rows.get(item.id)!);
-    shown = matches.length;
-    renderCount();
-    empty.hidden = shown !== 0;
-    if (input.value !== state.query) input.value = state.query;
-    setSelection(sort, state.sort);
-    categories.forEach((button) =>
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.category === state.category),
-      ),
-    );
-    tags.forEach((button) =>
-      button.setAttribute(
-        "aria-pressed",
-        String(state.tags.includes(button.dataset.tag!)),
-      ),
-    );
-    const search = toFilterSearch(state);
-    clear.disabled = !search;
-    return search;
-  }
-  function update(next: FilterState) {
-    const search = render(next);
-    if (search !== location.search)
-      history.replaceState(
-        history.state,
-        "",
-        location.pathname + search + location.hash,
+  const explorers = document.querySelectorAll<HTMLElement>(".article-explorer");
+  for (const explorer of explorers) {
+    const {
+      lockedCategory: category,
+      lockedSubcategory: subcategory,
+      lockedTag: tag,
+    } = explorer.dataset;
+    const scope = { category, subcategory, tag };
+    const filters = explorer.querySelector<HTMLElement>(".article-filters")!;
+    const input = filters.querySelector("input")!;
+    const sort = filters.querySelector<HTMLButtonElement>(".select-trigger")!;
+    const count = filters.querySelector('[role="status"]')!;
+    const clear = filters.querySelector<HTMLButtonElement>(".clear-filters")!;
+    const empty = filters.querySelector<HTMLElement>(".no-matches")!;
+    const buttons = (key: string) =>
+      Array.from(
+        filters.querySelectorAll<HTMLButtonElement>("[data-" + key + "]"),
       );
+    const categories = buttons("category");
+    const subcategories = buttons("subcategory");
+    const tags = buttons("tag");
+    const list = explorer.querySelector<HTMLElement>(".article-list")!;
+    const rows = new Map(
+      Array.from(
+        list.querySelectorAll<HTMLElement>("[data-article-id]"),
+        (row) => [row.dataset.articleId!, row],
+      ),
+    );
+
+    const items = catalog.filter((item) => rows.has(item.id));
+    const validCategories = new Set(
+      categories.map((button) => button.dataset.category!),
+    );
+    const validSubcategories = new Set(
+      subcategories.map((button) => button.dataset.subcategory!),
+    );
+    const validTags = new Set(tags.map((button) => button.dataset.tag!));
+    let state = DEFAULT_FILTER;
+    let shown = items.length;
+    function renderCount() {
+      count.textContent = translate(currentLocale(), "showing", shown).replace(
+        "{total}",
+        String(items.length),
+      );
+    }
+    function render(next: FilterState) {
+      state = next;
+      const matches = queryCatalog(items, state);
+      const visible = new Set(matches.map((item) => item.id));
+      for (const [id, row] of rows) row.hidden = !visible.has(id);
+      for (const item of matches) list.append(rows.get(item.id)!);
+      shown = matches.length;
+      renderCount();
+      empty.hidden = shown !== 0;
+      if (input.value !== state.query) input.value = state.query;
+      setSelection(sort, state.sort);
+      categories.forEach((button) =>
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.category === state.category),
+        ),
+      );
+      subcategories.forEach((button) =>
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.subcategory === state.subcategory),
+        ),
+      );
+      tags.forEach((button) =>
+        button.setAttribute(
+          "aria-pressed",
+          String(state.tags.includes(button.dataset.tag!)),
+        ),
+      );
+      const search = toFilterSearch(state, scope);
+      clear.disabled = !search;
+      return search;
+    }
+    // Single explorers keep the public query format. Multiple instances own separate keys.
+    const prefix = explorers.length > 1 ? explorer.dataset.prefix + "." : "";
+    const keys = ["q", "category", "subcategory", "tags", "sort"];
+    function update(next: FilterState) {
+      const filters = new URLSearchParams(render(next));
+      const params = new URLSearchParams(location.search);
+      for (const key of keys) params.delete(prefix + key);
+      for (const [key, value] of filters) params.set(prefix + key, value);
+      const search = params.size
+        ? "?" + params.toString().replaceAll("%2C", ",")
+        : "";
+      if (search !== location.search)
+        history.replaceState(
+          history.state,
+          "",
+          location.pathname + search + location.hash,
+        );
+    }
+    function restore() {
+      const params = new URLSearchParams();
+      for (const [key, value] of new URLSearchParams(location.search)) {
+        if (key.startsWith(prefix))
+          params.append(key.slice(prefix.length), value);
+      }
+      const next = parseFilterParams(
+        params.toString(),
+        validCategories,
+        validTags,
+        validSubcategories,
+      );
+      if (category || subcategory || tag) update(next);
+      else render(next);
+    }
+    function reset() {
+      update(DEFAULT_FILTER);
+      input.focus();
+    }
+    function applyQuery() {
+      if (input.value !== state.query) update({ ...state, query: input.value });
+    }
+    input.addEventListener("input", (event) => {
+      if (!event.isComposing) applyQuery();
+    });
+    input.addEventListener("compositionend", applyQuery);
+    sort.onchange = () => update({ ...state, sort: sort.value as SortKey });
+    categories.forEach(
+      (button) =>
+        (button.onclick = () =>
+          update({ ...state, category: button.dataset.category! })),
+    );
+    subcategories.forEach((button) => {
+      button.onclick = () =>
+        update({ ...state, subcategory: button.dataset.subcategory! });
+    });
+    tags.forEach((button) => {
+      const tag = button.dataset.tag!;
+      button.onclick = () =>
+        update({
+          ...state,
+          tags: state.tags.includes(tag)
+            ? state.tags.filter((t) => t !== tag)
+            : [...state.tags, tag],
+        });
+    });
+    clear.onclick = reset;
+    empty.querySelector("button")!.onclick = reset;
+    document.addEventListener("localechange", renderCount);
+    window.addEventListener("popstate", restore);
+    restore();
+    filters.hidden = false;
   }
-  function restore() {
-    render(parseFilterParams(location.search, validCategories, validTags));
-  }
-  function reset() {
-    update(DEFAULT_FILTER);
-    input.focus();
-  }
-  function applyQuery() {
-    if (input.value !== state.query) update({ ...state, query: input.value });
-  }
-  input.addEventListener("input", (event) => {
-    if (!event.isComposing) applyQuery();
-  });
-  input.addEventListener("compositionend", applyQuery);
-  sort.onchange = () => update({ ...state, sort: sort.value as SortKey });
-  categories.forEach(
-    (button) =>
-      (button.onclick = () =>
-        update({ ...state, category: button.dataset.category! })),
-  );
-  tags.forEach((button) => {
-    const tag = button.dataset.tag!;
-    button.onclick = () =>
-      update({
-        ...state,
-        tags: state.tags.includes(tag)
-          ? state.tags.filter((t) => t !== tag)
-          : [...state.tags, tag],
-      });
-  });
-  clear.onclick = reset;
-  document.getElementById("reset-filters")!.onclick = reset;
-  document.addEventListener("localechange", renderCount);
-  window.addEventListener("popstate", restore);
-  restore();
-  filters.hidden = false;
 </script>
 
 <style>
-  #article-filters {
+  .article-filters {
     font: 500 0.9rem/1.45 var(--sans);
     border-bottom: 1px solid var(--line);
   }
@@ -250,7 +356,7 @@ const { posts, categories, tags } = await journal();
     font-weight: 600;
     color: var(--muted);
     flex: none;
-    width: 5.25rem;
+    width: 7rem;
     line-height: 44px;
   }
   .pills {
@@ -286,20 +392,20 @@ const { posts, categories, tags } = await journal();
     margin: 0.6rem 0 0.25rem;
   }
   .summary-line button,
-  #reset-filters {
+  .reset-filters {
     color: var(--accent);
   }
   .summary-line button:enabled:hover,
-  #reset-filters:enabled:hover {
+  .reset-filters:enabled:hover {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
-  #no-matches {
+  .no-matches {
     text-align: center;
     border-top: 1px solid var(--line);
     padding: 2.5rem 0;
   }
-  #no-matches p {
+  .no-matches p {
     font: 1.4rem/1.4 var(--serif);
   }
   @media (min-width: 931px) {

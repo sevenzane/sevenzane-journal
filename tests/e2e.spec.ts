@@ -5,6 +5,11 @@ import {
   type Page,
 } from "@playwright/test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import {
+  DEFAULT_FILTER,
+  filterCatalog,
+  type CatalogItem,
+} from "../src/lib/catalog";
 
 const test = base.extend<{ audit: void }>({
   audit: [
@@ -30,6 +35,9 @@ const test = base.extend<{ audit: void }>({
 });
 const gradient = "/articles/gradient-descent/";
 const training = "/articles/training-dynamics/";
+const machineLearning = "/topics/categories/machine-learning/";
+const optimizationPath = machineLearning + "optimization/";
+const seriesPath = "/series/neural-optimization/";
 const mobile = (page: Page) => page.viewportSize()!.width < 930;
 async function selectPanel(trigger: Locator) {
   const id = await trigger.getAttribute("aria-controls");
@@ -178,6 +186,23 @@ test("static routes, metadata, feed, sitemap and draft isolation", async ({
     encoding: "utf8",
   }).filter((f) => /\.(html|xml)$/.test(f));
   expect(files).toContain("sitemap-0.xml");
+  const published = newestIds.map((id) => `/articles/${id}/`).sort();
+  expect(
+    files
+      .filter((file) => /^articles\/.+\/index\.html$/.test(file))
+      .map((file) => "/" + file.replace(/index\.html$/, ""))
+      .sort(),
+  ).toEqual(published);
+  const sitemap = readFileSync("dist/sitemap-0.xml", "utf8");
+  const routes = Array.from(
+    sitemap.matchAll(/<loc>([^<]+)<\/loc>/g),
+    (match) => new URL(match[1]).pathname,
+  );
+  expect(routes.filter((path) => /^\/articles\/.+/.test(path)).sort()).toEqual(
+    published,
+  );
+  expect(routes).toContain(optimizationPath);
+  expect(routes).toContain("/topics/categories/llm-systems/inference/");
   expect(
     files.some((file) => file.startsWith("zh/") || file.startsWith("zh-CN/")),
   ).toBe(false);
@@ -197,6 +222,17 @@ test("static routes, metadata, feed, sitemap and draft isolation", async ({
     const path = "/" + file.replace(/index.html$/, "");
     expect((await page.goto(path))?.status(), path).toBe(200);
     await expect(page.locator("h1")).toHaveCount(1);
+    const catalog: CatalogItem[] = JSON.parse(
+      (await page.locator("#articles-catalog").textContent())!,
+    );
+    expect(
+      catalog.map((item) => item.id),
+      path,
+    ).toEqual(newestIds);
+    expect(
+      catalog.every((item) => !("draft" in item)),
+      path,
+    ).toBe(true);
     await expect(
       page.locator("#articles-catalog[data-pagefind-ignore]"),
     ).toHaveCount(1);
@@ -222,12 +258,8 @@ test("static routes, metadata, feed, sitemap and draft isolation", async ({
   const rss = await request.get("/rss.xml");
   expect(rss.status()).toBe(200);
   const xml = await rss.text();
-  expect(xml.match(/<item>/g)).toHaveLength(
-    files.filter(
-      (f) => f.startsWith("articles/") && f !== "articles/index.html",
-    ).length,
-  );
-  expect(xml).toContain(gradient);
+  expect(xml.match(/<item>/g)).toHaveLength(4);
+  for (const path of published) expect(xml).toContain(path);
   expect((await request.get("/articles/speculative-decoding/")).status()).toBe(
     404,
   );
@@ -560,7 +592,7 @@ const sortMenu = {
 };
 
 for (const menu of [
-  { ...sortMenu, selector: "#catalog-sort" },
+  { ...sortMenu, selector: "#article-sort" },
   { ...sortMenu, selector: "#tree-sort" },
   {
     path: "/",
@@ -741,7 +773,7 @@ test("sidebar sort keeps keyboard focus visible across scroll and resize", async
 
 test("sort flips above a low trigger and dismisses outside", async ({ page }) => {
   await page.goto("/articles/");
-  const sort = page.locator("#catalog-sort");
+  const sort = page.locator("#article-sort");
   const panel = await selectPanel(sort);
   const box = (await sort.boundingBox())!;
   await page.setViewportSize({
@@ -1042,8 +1074,11 @@ test("both languages fit light and dark layouts", async ({ page }) => {
       "/",
       gradient,
       "/articles/reliable-agents/",
-      "/topics/categories/machine-learning/",
-      "/series/neural-optimization/",
+      "/topics/",
+      machineLearning,
+      optimizationPath,
+      "/topics/tags/llms/",
+      seriesPath,
       "/about/",
     ]) {
       await page.goto(path);
@@ -1065,6 +1100,18 @@ test("both languages fit light and dark layouts", async ({ page }) => {
           expect(Math.min(size!.width, size!.height)).toBeGreaterThanOrEqual(
             44,
           );
+          if (path.startsWith("/topics/")) {
+            if (width < 1280) await page.click("#sidebar-toggle");
+            const tree = page.locator("#knowledge-sidebar");
+            await expect(tree).toBeVisible();
+            expect(
+              await tree.evaluate(
+                (rail) => rail.scrollWidth <= rail.clientWidth,
+              ),
+              [path, width, mode, locale].join(" "),
+            ).toBe(true);
+            if (width < 1280) await page.keyboard.press("Escape");
+          }
           await switchLanguage(page);
         }
       }
@@ -1326,13 +1373,30 @@ const newestIds = [
 ];
 const articleIds = (page: Page) =>
   page
-    .locator("#article-list article:visible")
+    .locator(".article-list article:visible")
     .evaluateAll((rows) =>
       rows.map((row) => row.getAttribute("data-article-id")),
     );
 
 test.describe("static article directory", () => {
   test.use({ javaScriptEnabled: false });
+  test("overview HTML contains only its own articles without JavaScript", async ({
+    page,
+  }) => {
+    for (const path of [
+      machineLearning,
+      optimizationPath,
+      "/topics/tags/optimization/",
+    ]) {
+      await page.goto(path);
+      await expect(page.locator(".article-filters")).toBeHidden();
+      expect(await articleIds(page)).toEqual([
+        "training-dynamics",
+        "gradient-descent",
+      ]);
+    }
+  });
+
   test("publishes only the complete newest-first list and public catalog", async ({
     page,
   }) => {
@@ -1343,17 +1407,185 @@ test.describe("static article directory", () => {
       "false",
     );
     expect(await articleIds(page)).toEqual(newestIds);
-    const catalog: import("../src/lib/catalog").CatalogItem[] = JSON.parse(
+    const catalog: CatalogItem[] = JSON.parse(
       (await page.locator("#articles-catalog").textContent())!,
     );
     expect(catalog.map((item) => item.id)).toEqual(newestIds);
     expect(catalog.every((item) => !("draft" in item))).toBe(true);
+    expect(
+      catalog.map(({ subcategory, subcategorySlug }) => [
+        subcategory,
+        subcategorySlug,
+      ]),
+    ).toEqual([
+      [undefined, undefined],
+      ["Optimization", "optimization"],
+      ["Optimization", "optimization"],
+      ["Inference", "inference"],
+    ]);
     expect(catalog[0].updatedAt).toBe(Date.UTC(2026, 11, 19));
     expect(catalog[1].updatedAt).toBe(catalog[1].publishedAt);
+    // The sample subcategory names also occur in tags and series titles.
+    const items = catalog.map((item) =>
+      item.subcategorySlug === "optimization"
+        ? {
+            ...item,
+            subcategory: "Numerical Methods",
+            subcategorySlug: "numerical-methods",
+          }
+        : item,
+    );
+    for (const filter of [
+      { query: "numerical methods" },
+      { subcategory: "numerical-methods" },
+    ]) {
+      expect(
+        filterCatalog(items, { ...DEFAULT_FILTER, ...filter }).map(
+          (item) => item.id,
+        ),
+      ).toEqual(newestIds.slice(1, 3));
+    }
     expect(await page.locator("main").innerHTML()).not.toMatch(
       /proposalverification|inference[- ]experiments|speculative[- ]decoding/i,
     );
   });
+});
+
+test("Topics separates nested categories from tags and links both ways", async ({
+  page,
+}) => {
+  await page.goto("/topics/");
+  const categories = page.locator("#categories");
+  const group = categories
+    .locator("ul > li")
+    .filter({ has: page.locator(`a[href="${machineLearning}"]`) });
+  const child = group.locator(`ul a[href="${optimizationPath}"]`);
+  await expect(group.locator(`a[href="${machineLearning}"] span`)).toHaveText(
+    "2",
+  );
+  await expect(child).toContainText("Optimization");
+  await expect(
+    categories.locator('a[href="/topics/categories/llm-systems/inference/"]'),
+  ).toContainText("Inference");
+  await expect(
+    categories.locator('a[href="/topics/categories/ai-agents/"]'),
+  ).toContainText("AI Agents");
+  await expect(
+    page.locator('#tags a[href="/topics/tags/optimization/"]'),
+  ).toBeVisible();
+  await child.click();
+  await expect(page).toHaveURL(optimizationPath);
+  await page.locator(`.breadcrumb a[href="${machineLearning}"]`).click();
+  await expect(page).toHaveURL(machineLearning);
+  const children = page.locator("#subcategories");
+  await expect(children).toContainText("Subcategories");
+  await expect(children).toContainText("2");
+  await switchLanguage(page);
+  await expect(children).toContainText("子分类");
+  await children.locator(`a[href="${optimizationPath}"]`).click();
+  await expect(page).toHaveURL(optimizationPath);
+  await page.locator(`.article-list h3 a[href="${gradient}"]`).click();
+  await expect(page).toHaveURL(gradient);
+  for (const path of [machineLearning, optimizationPath]) {
+    await expect(page.locator(`.breadcrumb a[href="${path}"]`)).toBeVisible();
+    await expect(
+      page.locator(`[data-pagefind-body] .meta a[href="${path}"]`),
+    ).toBeVisible();
+  }
+  await page.goto("/topics/categories/ai-agents/");
+  await expect(page.locator("#subcategories")).toHaveCount(0);
+  await expect(page.locator(".article-filters [data-subcategory]")).toHaveCount(
+    0,
+  );
+  expect(await articleIds(page)).toEqual(["reliable-agents"]);
+});
+
+for (const path of [machineLearning, optimizationPath]) {
+  test(`scoped facets, search, sort and reset on ${path}`, async ({ page }) => {
+    await page.goto(
+      path + "?category=ai-agents&subcategory=inference&tags=llms",
+    );
+    await expect(page).toHaveURL(path);
+    await expect(page.locator("main h2").last()).toHaveText("Articles");
+    const bar = page.locator(".article-filters");
+    const query = bar.getByRole("searchbox");
+    const sort = bar.locator(".select-trigger");
+    const ids = ["training-dynamics", "gradient-descent"];
+    await expect(bar.locator("[data-category]")).toHaveCount(0);
+    await expect(bar.locator("[data-tag]")).toHaveCount(3);
+    for (const tag of ["deep-learning", "optimization", "python"]) {
+      await expect(bar.locator(`[data-tag="${tag}"]`)).toBeVisible();
+    }
+    expect(await articleIds(page)).toEqual(ids);
+    await expect(bar.getByRole("status")).toHaveText("Showing 2 of 2");
+    await choose(sort, "oldest");
+    expect(await articleIds(page)).toEqual([...ids].reverse());
+    await query.fill("cosine");
+    await expect(page).toHaveURL(path + "?q=cosine&sort=oldest");
+    expect(await articleIds(page)).toEqual(["training-dynamics"]);
+    await query.fill("");
+    const sub = bar.locator('[data-subcategory="optimization"]');
+    const parent = path === machineLearning;
+    if (parent) {
+      await sub.click();
+      await expect(sub).toHaveAttribute("aria-pressed", "true");
+    } else {
+      await expect(bar.locator("[data-subcategory]")).toHaveCount(0);
+    }
+    const python = bar.locator('[data-tag="python"]');
+    await python.click();
+    const scope = parent ? "subcategory=optimization&" : "";
+    await expect(page).toHaveURL(
+      path + "?" + scope + "tags=python&sort=oldest",
+    );
+    await page.reload();
+    await expect(python).toHaveAttribute("aria-pressed", "true");
+    if (parent) await expect(sub).toHaveAttribute("aria-pressed", "true");
+    await expect(sort).toHaveAttribute("value", "oldest");
+    expect(await articleIds(page)).toEqual(["gradient-descent"]);
+    await query.fill("cosine");
+    expect(await articleIds(page)).toEqual([]);
+    await bar.locator(".reset-filters").click();
+    await expect(page).toHaveURL(path);
+    expect(await articleIds(page)).toEqual(ids);
+    await query.fill("momentum");
+    expect(await articleIds(page)).toEqual(["gradient-descent"]);
+    await bar.locator(".clear-filters").click();
+    await expect(page).toHaveURL(path);
+    expect(await articleIds(page)).toEqual(ids);
+  });
+}
+
+test("overview filters preserve unrelated parameters and anchors", async ({ page }) => {
+  const path = machineLearning + "?ref=feed";
+  await page.goto(path + "&category=machine-learning#subcategories");
+  await expect(page).toHaveURL(path + "#subcategories");
+  const bar = page.locator(".article-filters");
+  await bar.getByRole("searchbox").fill("cosine");
+  await expect(page).toHaveURL(path + "&q=cosine#subcategories");
+  await bar.locator(".clear-filters").click();
+  await expect(page).toHaveURL(path + "#subcategories");
+});
+
+test("tag overview keeps its scope through search, order and reload", async ({
+  page,
+}) => {
+  const path = "/topics/tags/llms/";
+  await page.goto(path + "?tags=python");
+  await expect(page).toHaveURL(path);
+  const bar = page.locator(".article-filters");
+  const ids = ["reliable-agents", "llm-inference"];
+  expect(await articleIds(page)).toEqual(ids);
+  await choose(bar.locator(".select-trigger"), "oldest");
+  expect(await articleIds(page)).toEqual([...ids].reverse());
+  await bar.getByRole("searchbox").fill("prefill");
+  await expect(page).toHaveURL(path + "?q=prefill&sort=oldest");
+  await page.reload();
+  await expect(bar.getByRole("searchbox")).toHaveValue("prefill");
+  expect(await articleIds(page)).toEqual(["llm-inference"]);
+  await bar.locator(".clear-filters").click();
+  await expect(page).toHaveURL(path);
+  expect(await articleIds(page)).toEqual(ids);
 });
 
 test("catalog sorting, category, AND tags and keyword intersection", async ({
@@ -1361,7 +1593,7 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
 }) => {
   await page.goto("/articles/");
   const bar = page.locator("#article-filters");
-  const sort = bar.locator("#catalog-sort");
+  const sort = bar.locator("#article-sort");
   await expect(sort).toHaveAccessibleName("Sort by");
   const query = bar.getByRole("searchbox");
   const clear = bar.getByRole("button", { name: "Clear filters" });
@@ -1453,7 +1685,7 @@ test("catalog ignores invalid parameters, waits for IME and restores history", a
   );
   const bar = page.locator("#article-filters");
   const input = bar.getByRole("searchbox");
-  await expect(bar.locator("#catalog-sort")).toHaveAttribute("value", "newest");
+  await expect(bar.locator("#article-sort")).toHaveAttribute("value", "newest");
   await expect(bar.locator('[data-category=""]')).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -1470,7 +1702,7 @@ test("catalog ignores invalid parameters, waits for IME and restores history", a
   expect(await articleIds(page)).toEqual(["llm-inference"]);
   await expect(page).toHaveURL(/\?q=cache&tags=llms$/);
   await page.evaluate(() => history.pushState(null, "", "?q=cache&tags=llms"));
-  await bar.locator("#clear-filters").click();
+  await bar.locator(".clear-filters").click();
   await page.goBack();
   await expect(input).toHaveValue("cache");
   await expect(bar.locator('[data-tag="llms"]')).toHaveAttribute(
@@ -1532,6 +1764,76 @@ test("article controls fit every reading width, theme and locale", async ({
   }
 });
 
+function treeBranch(tree: Locator, path: string) {
+  return tree.locator(
+    `.tree-branch:has(> .branch-row > .branch-link[href="${path}"])`,
+  );
+}
+
+test("tree chevrons disclose branches and labels navigate to overviews", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  const openTree = async () => {
+    if (mobile(page)) await page.click("#sidebar-toggle");
+    await expect(tree).toBeVisible();
+  };
+  await openTree();
+  await expect(tree.locator("summary, .overview")).toHaveCount(0);
+  await expect(tree.locator(".sort-line .select-trigger")).toHaveCSS(
+    "height",
+    mobile(page) ? "44px" : "36px",
+  );
+  const ml = treeBranch(tree, machineLearning);
+  await expect(ml.locator(":scope > .branches > [data-post]")).toHaveCount(0);
+  await expect(
+    ml.locator(":scope > .branches > .tree-branch > .branches > [data-post]"),
+  ).toHaveCount(2);
+  await expect(
+    treeBranch(tree, "/topics/categories/ai-agents/").locator(
+      ':scope > .branches > [data-post="reliable-agents"]',
+    ),
+  ).toHaveCount(1);
+
+  for (const [path, name] of [
+    [machineLearning, "Machine Learning"],
+    [optimizationPath, "Optimization"],
+    [seriesPath, "Neural Optimization"],
+  ]) {
+    const branch = treeBranch(tree, path);
+    const row = branch.locator(":scope > .branch-row");
+    const button = row.locator("button.twisty");
+    const link = row.locator("a.branch-link");
+    const children = branch.locator(":scope > .branches");
+    await expect(link).toHaveText(name);
+    const nested = path === optimizationPath;
+    await expect(link.locator("svg")).toHaveCount(nested ? 0 : 1);
+    await expect(link).toHaveCSS("font-weight", nested ? "550" : "600");
+    await expect(row.locator(".number")).toHaveText("2");
+    await expect(button).toHaveAccessibleName("Toggle folder " + name);
+    await expect(children).toHaveAttribute("id", /.+/);
+    await expect(button).toHaveAttribute(
+      "aria-controls",
+      (await children.getAttribute("id"))!,
+    );
+    const before = page.url();
+    await button.click();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(children).toBeHidden();
+    await expect(page).toHaveURL(before);
+    await button.press("Enter");
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(children).toBeVisible();
+    await expect(page).toHaveURL(before);
+    await link.click();
+    await expect(page).toHaveURL(path);
+    await expect(page.locator("h1")).toHaveText(name);
+    await openTree();
+    await expect(link).toHaveAttribute("aria-current", "page");
+  }
+});
+
 async function observeFirstTree(page: Page) {
   await page.addInitScript(() => {
     function inspect() {
@@ -1564,13 +1866,12 @@ test("knowledge tree docks with saved state or opens as a modal drawer", async (
   );
   await expect(page.locator(".sidebar-shell")).toHaveCSS("position", "sticky");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
-  const folder = tree
-    .locator("details")
-    .filter({ hasText: "Machine Learning" });
+  const folder = treeBranch(tree, machineLearning);
+  const twisty = folder.locator(":scope > .branch-row > .twisty");
   const article = folder.locator('[data-post="gradient-descent"]');
-  await folder.locator("summary").click();
+  await twisty.click();
   await expect(article).toBeHidden();
-  await folder.locator("summary").click();
+  await twisty.click();
   await article.click();
   await expect(page).toHaveURL(gradient);
   await expect(article).toHaveAttribute("aria-current", "page");
@@ -1578,14 +1879,6 @@ test("knowledge tree docks with saved state or opens as a modal drawer", async (
     tree.locator('[data-group="series"] [aria-current="page"]'),
   ).toHaveAttribute("href", gradient);
   await expect(page.locator("aside.toc")).toBeVisible();
-  await folder.locator(".overview").click();
-  await expect(folder.locator(".overview")).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  const series = tree.locator('[data-group="series"] .overview');
-  await series.click();
-  await expect(series).toHaveAttribute("aria-current", "page");
   await toggle.click();
   await expect(tree).toBeHidden();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -1864,9 +2157,9 @@ test("tree filters and sorts independently of the article list and chapter order
   const tree = page.locator("#knowledge-sidebar");
   if (mobile(page)) await page.click("#sidebar-toggle");
   const category = tree.locator('[data-group="categories"]');
-  const ml = category
-    .locator("details")
-    .filter({ hasText: "Machine Learning" });
+  const ml = treeBranch(category, machineLearning);
+  const child = treeBranch(category, optimizationPath);
+  const counts = ml.locator(".branch-row > .number");
   const chapters = tree.locator('[data-group="series"] [data-post]');
   const input = tree.getByRole("searchbox");
   const sort = tree.locator("#tree-sort");
@@ -1888,31 +2181,37 @@ test("tree filters and sorts independently of the article list and chapter order
     /^1\. Gradient Descent/,
     /^2\. Training Dynamics/,
   ]);
-  await ml.locator("summary").click();
+  await child.locator(".twisty").click();
+  await ml.locator(":scope > .branch-row > .twisty").click();
   await input.evaluate((el: HTMLInputElement) => {
     el.value = "momentum";
     el.dispatchEvent(
       new InputEvent("input", { bubbles: true, isComposing: true }),
     );
   });
-  await expect(category.locator("details:visible")).toHaveCount(3);
+  await expect(category.locator(":scope > .tree-branch:visible")).toHaveCount(
+    3,
+  );
   await input.dispatchEvent("compositionend");
-  await expect(category.locator("details:visible")).toHaveCount(1);
-  await expect(ml.locator(".number")).toHaveText("1");
+  await expect(category.locator(":scope > .tree-branch:visible")).toHaveCount(
+    1,
+  );
+  await expect(counts).toHaveText(["1", "1"]);
+  await expect(ml.locator('.twisty[aria-expanded="true"]')).toHaveCount(2);
   await expect(ml.locator("[data-post]:visible")).toHaveText([
     /Gradient Descent/,
   ]);
   await input.fill("");
   const optimization = tree.locator('[data-tree-tag="optimization"]');
   await optimization.click();
-  await expect(ml.locator(".number")).toHaveText("2");
+  await expect(counts).toHaveText(["2", "2"]);
   await tree.locator('[data-tree-tag="python"]').click();
-  await expect(ml.locator(".number")).toHaveText("1");
+  await expect(counts).toHaveText(["1", "1"]);
   await input.fill("schedule");
   await expect(tree.locator("#tree-empty")).toContainText(
     "No matching articles.",
   );
-  await expect(tree.locator("details:visible")).toHaveCount(0);
+  await expect(tree.locator(".tree-branch:visible")).toHaveCount(0);
   if (mobile(page)) await page.locator("#tree-close").click();
   await switchLanguage(page);
   if (mobile(page)) await page.locator("#sidebar-toggle").click();
@@ -1925,9 +2224,14 @@ test("tree filters and sorts independently of the article list and chapter order
     "没有符合条件的文章。",
   );
   await tree.getByRole("button", { name: "重置", exact: true }).click();
+  await expect(child.locator(".twisty")).toHaveAccessibleName(
+    "展开或收起文件夹 Optimization",
+  );
   await expect(input).toHaveValue("");
   await expect(sort).toHaveAttribute("value", "newest");
-  await expect(category.locator("details:visible")).toHaveCount(3);
+  await expect(category.locator(":scope > .tree-branch:visible")).toHaveCount(
+    3,
+  );
   await input.fill("tool contracts");
   await expect(category.locator("[data-post]:visible")).toHaveText([
     "Building Reliable AI Agents",
@@ -1953,9 +2257,9 @@ async function checkTreeDrawer(page: Page) {
   await expect(page.locator("#tree-drawer #knowledge-sidebar")).toBeVisible();
   await expect(page.locator("#sidebar-resize")).toBeHidden();
   await expect(tree.locator(".language")).toHaveCount(0);
-  await expect(tree.locator('[data-group="series"] summary')).toBeInViewport({
-    ratio: 1,
-  });
+  await expect(
+    tree.locator('[data-group="categories"] [aria-current="page"]'),
+  ).toBeInViewport({ ratio: 1 });
   const tags = tree.locator(".tree-tags");
   expect(
     await tags.evaluate(
@@ -2114,9 +2418,7 @@ test("motion preferences govern controls, anchor scrolling and overlays", async 
       ? [["#sidebar-toggle", "#tree-drawer", 200] as const]
       : []),
   ] as const;
-  const chevron = page
-    .locator("#knowledge-sidebar summary svg:first-child")
-    .first();
+  const chevron = page.locator("#knowledge-sidebar .twisty svg").first();
   await expect(chevron).toHaveCSS("transition-property", "transform");
 
   for (const reduced of [false, true]) {
@@ -2169,13 +2471,30 @@ test("breadcrumbs and footer localize without changing authored names", async ({
   for (const [path, en, zh] of [
     [
       gradient,
-      ["Articles", "Machine Learning", "Neural Optimization", title],
-      ["文章", "Machine Learning", "Neural Optimization", title],
+      [
+        "Articles",
+        "Machine Learning",
+        "Optimization",
+        "Neural Optimization",
+        title,
+      ],
+      [
+        "文章",
+        "Machine Learning",
+        "Optimization",
+        "Neural Optimization",
+        title,
+      ],
     ],
     [
       "/topics/categories/machine-learning/",
       ["Topics", "Categories", "Machine Learning"],
       ["主题", "分类", "Machine Learning"],
+    ],
+    [
+      optimizationPath,
+      ["Topics", "Categories", "Machine Learning", "Optimization"],
+      ["主题", "分类", "Machine Learning", "Optimization"],
     ],
     [
       "/topics/tags/python/",

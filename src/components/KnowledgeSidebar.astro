@@ -1,8 +1,9 @@
 ---
-import { catalogOf, journal, slug, url } from "../lib/content";
+import { catalogOf, journal, slug } from "../lib/content";
 import { aria, ui } from "../lib/i18n";
 import CatalogSort from "./CatalogSort.astro";
 import Icon from "./Icon.astro";
+import TreeBranch from "./TreeBranch.astro";
 import Ui from "./Ui.astro";
 
 const { posts, categories, series, tags } = await journal();
@@ -18,8 +19,6 @@ const groups = [
     })),
   },
 ] as const;
-const current = (path: string) =>
-  Astro.url.pathname === path ? "page" : undefined;
 ---
 
 <script
@@ -78,35 +77,12 @@ const current = (path: string) =>
             <p class="tree-group" id={`tree-group-${label}`}>
               <Ui text={label} />
             </p>
-            {folders.map((folder) => (
-              <details open>
-                <summary>
-                  <Icon name="chevron" />
-                  <Icon name="folder" />
-                  <span lang="en">{folder.name}</span>
-                  <span class="number">{folder.posts.length}</span>
-                </summary>
-                <div class="branches">
-                  <a
-                    class="overview"
-                    href={folder.path}
-                    aria-current={current(folder.path)}
-                  >
-                    <Ui text="overview" /> →
-                  </a>
-                  {folder.posts.map((post) => (
-                    <a
-                      href={url(post)}
-                      lang="en"
-                      aria-current={current(url(post))}
-                      data-post={post.id}
-                    >
-                      {label === "series" && post.data.seriesOrder + ". "}
-                      {post.data.title}
-                    </a>
-                  ))}
-                </div>
-              </details>
+            {folders.map((folder, index) => (
+              <TreeBranch
+                id={`tree-${label}-${index}`}
+                folder={folder}
+                series={label === "series"}
+              />
             ))}
           </section>
         ),
@@ -270,24 +246,32 @@ const current = (path: string) =>
   const empty = document.getElementById("tree-empty")!;
   const pills = controls.querySelectorAll<HTMLButtonElement>("[data-tree-tag]");
   const selected = new Set<string>();
+  const postLinks = rail.querySelectorAll<HTMLAnchorElement>("[data-post]");
   const categoryLinks = new Map<string, HTMLAnchorElement>();
-  const folders = Array.from(rail.querySelectorAll("details"), (folder) => {
-    const branches = folder.querySelector(".branches")!;
-    const links = new Map(
-      Array.from(
-        branches.querySelectorAll<HTMLAnchorElement>("[data-post]"),
-        (link) => [link.dataset.post!, link],
-      ),
-    );
-    if (folder.closest('[data-group="categories"]'))
-      for (const [id, link] of links) categoryLinks.set(id, link);
-    return { folder, links, number: folder.querySelector(".number")! };
+  for (const link of postLinks)
+    if (link.closest('[data-group="categories"]'))
+      categoryLinks.set(link.dataset.post!, link);
+
+  const branchNodes = rail.querySelectorAll<HTMLElement>(".tree-branch");
+  const folders = Array.from(branchNodes, (folder) => {
+    const branches = folder.querySelector<HTMLElement>(":scope > .branches")!;
+    const twisty = folder.querySelector<HTMLButtonElement>(".twisty")!;
+    const number = folder.querySelector(".number")!;
+    // Parent totals include all descendants, even when a child is collapsed.
+    const links = branches.querySelectorAll<HTMLAnchorElement>("[data-post]");
+    function expand(open: boolean) {
+      branches.hidden = !open;
+      twisty.setAttribute("aria-expanded", String(open));
+    }
+    twisty.onclick = () => expand(!!branches.hidden);
+    return { folder, links, number, expand };
   });
   function render() {
     const matches = sortCatalog(
       filterCatalog(catalog, {
         query: input.value,
         category: "",
+        subcategory: "",
         tags: [...selected],
       }),
       sort.value as SortKey,
@@ -302,22 +286,20 @@ const current = (path: string) =>
       );
     // Series links stay in the chapter order supplied by journal().
     const visible = new Set(matches.map((item) => item.id));
+    for (const link of postLinks) link.hidden = !visible.has(link.dataset.post!);
     for (const item of matches) {
       const link = categoryLinks.get(item.id)!;
       link.parentElement!.append(link);
     }
-    for (const { folder, links, number } of folders) {
+    for (const { folder, links, number, expand } of folders) {
       let total = 0;
-      for (const [id, link] of links) {
-        link.hidden = !visible.has(id);
-        if (!link.hidden) total++;
-      }
+      for (const link of links) if (!link.hidden) total++;
       number.textContent = String(total);
       folder.hidden = !total;
-      if (active && total) folder.open = true;
+      if (active && total) expand(true);
     }
-    for (const group of rail.querySelectorAll("section"))
-      group.hidden = !group.querySelector("details:not([hidden])");
+    for (const group of rail.querySelectorAll<HTMLElement>("[data-group]"))
+      group.hidden = !group.querySelector(":scope > .tree-branch:not([hidden])");
   }
   function reset() {
     input.value = "";
@@ -389,8 +371,7 @@ const current = (path: string) =>
   }
   .tree-head,
   .sort-line,
-  .tree-tags,
-  summary {
+  .tree-tags {
     display: flex;
     align-items: center;
   }
@@ -493,61 +474,9 @@ const current = (path: string) =>
     letter-spacing: 0.04em;
     font-size: 0.82rem;
   }
-  summary {
-    list-style: none;
-    gap: 0.35rem;
-    font-weight: 600;
-    min-height: 34px;
-    border-radius: var(--small);
-  }
-  summary::-webkit-details-marker {
-    display: none;
-  }
-  summary :global(svg) {
-    width: 16px;
-    height: 16px;
-    flex: none;
-    color: var(--accent);
-  }
-  summary :global(svg:first-child) {
-    transition: transform var(--dur-fast) var(--ease-out);
-    width: 13px;
-    color: var(--muted);
-  }
-  details[open] summary :global(svg:first-child) {
-    transform: rotate(90deg);
-  }
-  .number {
-    margin-left: auto;
-    font: 500 0.75rem var(--sans);
-    color: var(--muted);
-    padding-right: 0.25rem;
-  }
-  .branches {
-    border-left: 1px solid var(--line);
-    margin: 0 0 0.4rem 1.65rem;
-  }
-  .branches a {
-    display: block;
-    padding: 0.35rem 0.5rem 0.35rem 0.75rem;
-    border-left: 2px solid transparent;
-    margin-left: -1px;
-    border-radius: 0 var(--small) var(--small) 0;
-  }
-  .branches .overview {
-    font-size: 0.75rem;
-    color: var(--muted);
-  }
-  .tree-head button:hover,
-  summary:hover,
-  .branches a:hover,
-  .branches a[aria-current] {
+  .tree-head button:hover {
     background: var(--soft);
     color: var(--accent);
-  }
-  .branches a[aria-current] {
-    border-left-color: var(--accent);
-    font-weight: 600;
   }
   .tree-tags button:hover,
   #tree-clear:hover,
@@ -558,6 +487,11 @@ const current = (path: string) =>
     padding: 1.5rem 0;
   }
   @media (min-width: 1280px) {
+    .sort-line :global(.select-trigger) {
+      min-height: 36px;
+      height: 36px;
+      padding-block: 0;
+    }
     .sidebar-shell {
       position: sticky;
       top: 0;
@@ -642,8 +576,6 @@ const current = (path: string) =>
     input,
     #tree-clear,
     #tree-empty button,
-    .branches a,
-    summary,
     .tree-tags button {
       min-height: 44px;
     }
@@ -662,12 +594,6 @@ const current = (path: string) =>
     .tree-group {
       margin-top: 0.8rem;
       padding-top: 0.6rem;
-    }
-    .branches a {
-      display: flex;
-      align-items: center;
-      gap: 0.25rem;
-      padding-block: 0.3rem;
     }
   }
 </style>

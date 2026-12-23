@@ -1,0 +1,139 @@
+---
+import { url, type Post } from "../lib/content";
+import { ui } from "../lib/i18n";
+import Icon from "./Icon.astro";
+
+interface Folder {
+  name: string;
+  path: string;
+  posts: Post[];
+  directPosts?: Post[];
+  subcategories?: Folder[];
+}
+interface Props {
+  id: string;
+  folder: Folder;
+  series?: boolean;
+  nested?: boolean;
+}
+
+const { id, folder, series, nested } = Astro.props;
+const current = (path: string) =>
+  Astro.url.pathname === path ? "page" : undefined;
+---
+
+<div class:list={["tree-branch", { nested }]}>
+  <div class="branch-row">
+    <button
+      type="button"
+      class="twisty"
+      aria-controls={id}
+      aria-expanded="true"
+      aria-label={`${ui.toggleFolder.en} ${folder.name}`}
+      data-zh-aria={`${ui.toggleFolder.zh} ${folder.name}`}
+    >
+      <Icon name="chevron" />
+    </button>
+    <a class="branch-link" lang="en" href={folder.path} aria-current={current(folder.path)}>
+      {!nested && <Icon name="folder" />}
+      <span>{folder.name}</span>
+    </a>
+    <span class="number">{folder.posts.length}</span>
+  </div>
+  <div class="branches" id={id}>
+    {folder.subcategories?.map((child, index) => (
+      <Astro.self id={`${id}-${index}`} folder={child} nested />
+    ))}
+    {(folder.directPosts ?? folder.posts).map((post) => (
+      <a
+        href={url(post)}
+        lang="en"
+        aria-current={current(url(post))}
+        data-post={post.id}
+      >
+        {series && post.data.seriesOrder + ". "}
+        {post.data.title}
+      </a>
+    ))}
+  </div>
+</div>
+
+<style>
+  .branch-row {
+    display: grid;
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0.2rem;
+  }
+  .twisty,
+  .branch-link,
+  [data-post]:not([hidden]) {
+    display: flex;
+    align-items: center;
+    min-height: 36px;
+    border-radius: var(--small);
+  }
+  .twisty {
+    justify-content: center;
+    color: var(--muted);
+  }
+  .twisty :global(svg) {
+    width: 14px;
+    height: 14px;
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .twisty[aria-expanded="true"] :global(svg) {
+    transform: rotate(90deg);
+  }
+  .branch-link {
+    gap: 0.35rem;
+    font-weight: 600;
+    padding: 0.25rem;
+  }
+  .branch-link :global(svg) {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    color: var(--accent);
+  }
+  .nested .branch-link {
+    font-weight: 550;
+  }
+  .number {
+    font: 500 0.75rem var(--sans);
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+    padding-right: 0.25rem;
+  }
+  .branches {
+    border-inline-start: 1px solid var(--line);
+    margin-inline-start: var(--tree-indent);
+    margin-bottom: 0.4rem;
+  }
+  [data-post]:not([hidden]) {
+    padding: 0.35rem 0.5rem 0.35rem 0.75rem;
+    border-inline-start: 2px solid transparent;
+    margin-inline-start: -1px;
+    border-radius: 0 var(--small) var(--small) 0;
+  }
+  .twisty:hover,
+  a:hover,
+  a[aria-current] {
+    background: var(--soft);
+    color: var(--accent);
+  }
+  [data-post][aria-current]:not([hidden]) {
+    border-inline-start-color: var(--accent);
+    font-weight: 600;
+  }
+  @media (width < 1280px) {
+    .branch-row {
+      grid-template-columns: 44px minmax(0, 1fr) auto;
+    }
+    .twisty,
+    .branch-link,
+    [data-post]:not([hidden]) {
+      min-height: 44px;
+    }
+  }
+</style>

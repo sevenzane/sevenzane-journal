@@ -10,6 +10,7 @@ import {
   journal,
   url,
   topicUrl,
+  categoryUrl,
   relatedPosts,
   minutes,
 } from "../../lib/content";
@@ -52,8 +53,14 @@ const previous = group?.chapters[i - 1],
           { label: "articles", href: "/articles/" },
           {
             name: post.data.category,
-            href: topicUrl("categories", post.data.category),
+            href: categoryUrl(post.data.category),
           },
+          ...(post.data.subcategory
+            ? [{
+                name: post.data.subcategory,
+                href: categoryUrl(post.data.category, post.data.subcategory),
+              }]
+            : []),
           ...(group
             ? [{ name: group.title, href: "/series/" + group.id + "/" }]
             : []),

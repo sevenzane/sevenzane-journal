@@ -1,0 +1,84 @@
+---
+import ArticleExplorer from "../../../components/ArticleExplorer.astro";
+import Breadcrumb from "../../../components/Breadcrumb.astro";
+import Ui from "../../../components/Ui.astro";
+import Layout from "../../../layouts/Layout.astro";
+import { journal } from "../../../lib/content";
+
+type Journal = Awaited<ReturnType<typeof journal>>;
+type Category = Journal["categories"][number];
+interface Props {
+  topic: Journal["tags"][number];
+  parent?: Pick<Category, "name" | "path" | "slug">;
+  children?: Category["subcategories"];
+}
+
+export async function getStaticPaths() {
+  const { categories, tags } = await journal();
+  return [
+    ...categories.flatMap((category) => [
+      {
+        params: { kind: "categories", slug: category.slug },
+        props: { topic: category, children: category.subcategories },
+      },
+      ...category.subcategories.map((child) => ({
+        params: { kind: "categories", slug: category.slug + "/" + child.slug },
+        props: {
+          topic: child,
+          parent: {
+            name: category.name,
+            path: category.path,
+            slug: category.slug,
+          },
+        },
+      })),
+    ]),
+    ...tags.map((tag) => ({
+      params: { kind: "tags", slug: tag.slug },
+      props: { topic: tag },
+    })),
+  ];
+}
+const { topic, parent, children = [] } = Astro.props;
+const kind = Astro.params.kind === "tags" ? "tags" : "categories";
+---
+
+<Layout title={topic.name}>
+  <div class="narrow">
+    <Breadcrumb
+      segments={[
+        { label: "topics", href: "/topics/" },
+        { label: kind, href: "/topics/#" + kind },
+        ...(parent ? [{ name: parent.name, href: parent.path }] : []),
+        { name: topic.name },
+      ]}
+    />
+    <h1 lang="en">{topic.name}</h1>
+    {children.length > 0 && (
+      <section id="subcategories">
+        <h2><Ui text="subcategories" /></h2>
+        <div class="chips">
+          {children.map((child) => (
+            <a href={child.path} lang="en">
+              {child.name} <span>{child.posts.length}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+    <h2><Ui text="articles" /></h2>
+    <ArticleExplorer
+      idPrefix="topic"
+      posts={topic.posts}
+      lockedCategory={kind === "categories" ? parent?.slug ?? topic.slug : undefined}
+      lockedSubcategory={parent ? topic.slug : undefined}
+      lockedTag={kind === "tags" ? topic.slug : undefined}
+    />
+  </div>
+</Layout>
+
+<style>
+  #subcategories {
+    margin-bottom: 1.75rem;
+  }
+</style>
