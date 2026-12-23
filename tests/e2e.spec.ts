@@ -796,3 +796,211 @@ test("wide layout and open reading panel fit at maximum scale", async ({
     }
   }
 });
+
+const newestIds = [
+  "reliable-agents",
+  "training-dynamics",
+  "gradient-descent",
+  "llm-inference",
+];
+const articleIds = (page: Page) =>
+  page
+    .locator("#article-list article:visible")
+    .evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute("data-article-id")),
+    );
+
+test.describe("static article directory", () => {
+  test.use({ javaScriptEnabled: false });
+  test("publishes only the complete newest-first list and public catalog", async ({
+    page,
+  }) => {
+    await page.goto("/articles/?tags=python");
+    await expect(page.locator("#article-filters")).toBeHidden();
+    expect(await articleIds(page)).toEqual(newestIds);
+    const catalog: import("../src/lib/catalog").CatalogItem[] = JSON.parse(
+      (await page.locator("#articles-catalog").textContent())!,
+    );
+    expect(catalog.map((item) => item.id)).toEqual(newestIds);
+    expect(catalog.every((item) => !item.draft)).toBe(true);
+    expect(catalog[0].updatedAt).toBe(Date.UTC(2026, 11, 19));
+    expect(catalog[1].updatedAt).toBe(catalog[1].publishedAt);
+    expect(await page.locator("main").innerHTML()).not.toMatch(
+      /proposalverification|inference[- ]experiments|speculative[- ]decoding/i,
+    );
+  });
+});
+
+test("catalog sorting, category, AND tags and keyword intersection", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  const bar = page.locator("#article-filters");
+  const sort = bar.getByRole("combobox");
+  await expect(sort).toHaveAccessibleName("Sort by");
+  const query = bar.getByRole("searchbox");
+  const clear = bar.getByRole("button", { name: "Clear filters" });
+  await expect(clear).toBeDisabled();
+  await expect(bar.getByRole("status")).toHaveText("Showing 4 of 4");
+  expect(await articleIds(page)).toEqual(newestIds);
+  await sort.selectOption("oldest");
+  expect(await articleIds(page)).toEqual([...newestIds].reverse());
+  await sort.selectOption("updated");
+  expect(await articleIds(page)).toEqual(newestIds);
+  await sort.selectOption("reading");
+  expect(await articleIds(page)).toEqual([...newestIds.slice(1), newestIds[0]]);
+  const minutes = await page
+    .locator("#article-list .meta > span")
+    .filter({ hasText: /min read/ })
+    .evaluateAll((nodes) =>
+      nodes.map((n) => Number(n.textContent.match(/(\d+) min read/)![1])),
+    );
+  expect(minutes).toEqual([...minutes].sort((a, b) => a - b));
+  await sort.selectOption("newest");
+  await query.fill("  NEURAL optimization ");
+  expect(await articleIds(page)).toEqual(newestIds.slice(1, 3));
+  await query.fill("tool contracts");
+  expect(await articleIds(page)).toEqual(["reliable-agents"]);
+  await clear.click();
+  await bar.locator('[data-category="ai-agents"]').click();
+  expect(await articleIds(page)).toEqual(["reliable-agents"]);
+  await bar.locator('[data-category="machine-learning"]').click();
+  await expect(bar.locator('[data-category="ai-agents"]')).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await bar.locator('[data-tag="optimization"]').click();
+  expect(await articleIds(page)).toEqual(newestIds.slice(1, 3));
+  await bar.locator('[data-tag="python"]').click();
+  expect(await articleIds(page)).toEqual(["gradient-descent"]);
+  await sort.selectOption("oldest");
+  await expect(page).toHaveURL(
+    /\/articles\/\?category=machine-learning&tags=optimization,python&sort=oldest$/,
+  );
+  await page.reload();
+  await expect(sort).toHaveValue("oldest");
+  await expect(bar.locator('[aria-pressed="true"]')).toHaveText([
+    /Machine Learning/,
+    "#Optimization",
+    "#Python",
+  ]);
+  expect(await articleIds(page)).toEqual(["gradient-descent"]);
+  await query.fill("Momentum");
+  await page.reload();
+  await expect(query).toHaveValue("Momentum");
+  expect(await articleIds(page)).toEqual(["gradient-descent"]);
+  await query.fill("training");
+  expect(await articleIds(page)).toEqual([]);
+  await expect(bar.getByRole("status")).toHaveText("Showing 0 of 4");
+  await expect(bar).toContainText("No matching articles.");
+  await switchLanguage(page);
+  await expect(query).toHaveAttribute("placeholder", "筛选文章…");
+  await expect(sort).toHaveAccessibleName("排序方式");
+  await expect(sort.locator("option")).toHaveText([
+    "最新发布",
+    "最早发布",
+    "最近更新",
+    "阅读时长（短→长）",
+  ]);
+  await expect(bar.getByRole("status")).toHaveText("显示 0 / 4 篇");
+  await expect(bar).toContainText("没有符合条件的文章。");
+  await expect(bar.locator('[aria-pressed="true"]')).toHaveText([
+    /Machine Learning/,
+    "#Optimization",
+    "#Python",
+  ]);
+  await expect(sort).toHaveValue("oldest");
+  await expect(query).toHaveValue("training");
+  await bar.getByRole("button", { name: "重置筛选" }).click();
+  await expect(page).toHaveURL(/\/articles\/$/);
+  await expect(bar.getByRole("status")).toHaveText("显示 4 / 4 篇");
+  await expect(sort).toHaveValue("newest");
+  await expect(query).toHaveValue("");
+  expect(await articleIds(page)).toEqual(newestIds);
+});
+
+test("catalog ignores invalid parameters, waits for IME and restores history", async ({
+  page,
+}) => {
+  await page.goto(
+    "/articles/?category=missing&tags=llms,llms,unknown&sort=wrong",
+  );
+  const bar = page.locator("#article-filters");
+  const input = bar.getByRole("searchbox");
+  await expect(bar.getByRole("combobox")).toHaveValue("newest");
+  await expect(bar.locator('[data-category=""]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(await articleIds(page)).toEqual(["reliable-agents", "llm-inference"]);
+  await input.evaluate((el: HTMLInputElement) => {
+    el.value = "cache";
+    el.dispatchEvent(
+      new InputEvent("input", { bubbles: true, isComposing: true }),
+    );
+  });
+  expect(await articleIds(page)).toHaveLength(2);
+  await input.dispatchEvent("compositionend");
+  expect(await articleIds(page)).toEqual(["llm-inference"]);
+  await expect(page).toHaveURL(/\?q=cache&tags=llms$/);
+  await page.evaluate(() => history.pushState(null, "", "?q=cache&tags=llms"));
+  await bar.locator("#clear-filters").click();
+  await page.goBack();
+  await expect(input).toHaveValue("cache");
+  await expect(bar.locator('[data-tag="llms"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(await articleIds(page)).toEqual(["llm-inference"]);
+  await bar.locator('[data-tag="llms"]').click();
+  await expect(page).toHaveURL(/\?q=cache$/);
+});
+
+test("article controls fit every reading width, theme and locale", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  const bar = page.locator("#article-filters");
+  await bar.locator('[data-tag="optimization"]').click();
+  for (const [width, height] of mobile(page)
+    ? [
+        [390, 844],
+        [320, 568],
+      ]
+    : [
+        [1440, 900],
+        [931, 900],
+      ]) {
+    await page.setViewportSize({ width, height });
+    for (const mode of ["narrow", "medium", "wide"]) {
+      await page.click("#reading-toggle");
+      await page.click(`[data-mode-width="${mode}"]`);
+      await page.keyboard.press("Escape");
+      for (const theme of ["dark", "light"]) {
+        await page.selectOption("#theme", theme);
+        for (const status of ["Showing 2 of 4", "显示 2 / 4 篇"]) {
+          await expect(bar.getByRole("status")).toHaveText(status);
+          await fits(page);
+          expect(
+            await bar.evaluate((el) => {
+              const box = el.getBoundingClientRect();
+              return Array.from(
+                el.querySelectorAll("input,button,select"),
+              ).every((control) => {
+                if (!control.getClientRects().length) return true;
+                const bounds = control.getBoundingClientRect();
+                return (
+                  bounds.left >= box.left - 1 &&
+                  bounds.right <= box.right + 1 &&
+                  (innerWidth > 930 ||
+                    Math.min(bounds.height, bounds.width) >= 44)
+                );
+              });
+            }),
+          ).toBe(true);
+          await switchLanguage(page);
+        }
+      }
+    }
+  }
+});

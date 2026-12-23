@@ -10,7 +10,7 @@ const { posts, compact } = Astro.props;
 ---
 
 {posts.map((post) => (
-  <article class="row">
+  <article class="row" data-article-id={post.id}>
     <Meta post={post} />
     <h3 lang="en">
       <a href={url(post)}>{post.data.title}</a>

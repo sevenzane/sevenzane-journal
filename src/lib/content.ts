@@ -1,3 +1,4 @@
+import type { CatalogItem } from "./catalog";
 import { getCollection, type CollectionEntry } from "astro:content";
 export type Post = CollectionEntry<"articles">;
 export const url = (post: Post) => `/articles/${post.id}/`;
@@ -27,13 +28,40 @@ const seriesInfo: Record<string, { title: string; description: string }> = {
 };
 export const seriesTitle = (id: string) =>
   seriesInfo[id]?.title ?? id.replaceAll("-", " ");
+export function catalogOf(posts: Post[]): CatalogItem[] {
+  return posts.map((post) => {
+    const d = post.data;
+    return {
+      id: post.id,
+      url: url(post),
+      title: d.title,
+      description: d.description,
+      category: d.category,
+      categorySlug: slug(d.category),
+      tags: d.tags,
+      tagSlugs: d.tags.map(slug),
+      series: d.series,
+      seriesTitle: d.series ? seriesTitle(d.series) : undefined,
+      seriesOrder: d.seriesOrder,
+      publishedAt: +d.publishedAt,
+      updatedAt: +(d.updatedAt ?? d.publishedAt),
+      minutes: minutes(post),
+      sample: d.sample,
+      draft: d.draft,
+    };
+  });
+}
+
 export async function journal() {
   const posts = (
     await getCollection(
       "articles",
       ({ data }) => !import.meta.env.PROD || !data.draft,
     )
-  ).sort((a, b) => +b.data.publishedAt - +a.data.publishedAt);
+  ).sort(
+    (a, b) =>
+      +b.data.publishedAt - +a.data.publishedAt || a.id.localeCompare(b.id),
+  );
   function topics(kind: Kind) {
     const labels = (p: Post) =>
       kind === "tags" ? p.data.tags : [p.data.category];

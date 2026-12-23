@@ -1,0 +1,358 @@
+---
+import { catalogOf, journal, slug } from "../lib/content";
+import { sortKeys, type SortKey } from "../lib/catalog";
+import { aria, ui, type Key } from "../lib/i18n";
+import Icon from "./Icon.astro";
+import List from "./List.astro";
+import Ui from "./Ui.astro";
+
+const { posts, categories, tags } = await journal();
+const catalog = JSON.stringify(catalogOf(posts)).replaceAll("<", "\\u003c");
+const labels: Record<SortKey, Key> = {
+  newest: "newest",
+  oldest: "oldest",
+  updated: "recentlyUpdated",
+  reading: "shortest",
+};
+---
+
+<script
+  is:inline
+  type="application/json"
+  id="articles-catalog"
+  set:html={catalog}
+/>
+<section
+  id="article-filters"
+  {...aria("filterArticles")}
+  hidden
+  data-pagefind-ignore
+>
+  <div class="toolbar">
+    <label class="keyword">
+      <Icon name="search" />
+      <input
+        type="search"
+        {...aria("filterArticles")}
+        placeholder={ui.filterPlaceholder.en}
+        data-zh-placeholder={ui.filterPlaceholder.zh}
+      />
+    </label>
+    <select {...aria("sortBy")}>
+      {sortKeys.map((key) => (
+        <option value={key} data-zh={ui[labels[key]].zh}>
+          {ui[labels[key]].en}
+        </option>
+      ))}
+    </select>
+  </div>
+  <div class="facet" role="group" aria-labelledby="category-label">
+    <strong id="category-label">
+      <Ui text="categories" />
+    </strong>
+    <div class="pills">
+      <button data-category="" aria-pressed="true">
+        <Ui text="allCategories" /> <span class="total">{posts.length}</span>
+      </button>
+      {categories.map(({ name, posts }) => (
+        <button data-category={slug(name)} aria-pressed="false" lang="en">
+          {name} <span class="total">{posts.length}</span>
+        </button>
+      ))}
+    </div>
+  </div>
+  <div class="facet" role="group" aria-labelledby="tag-label">
+    <strong id="tag-label">
+      <Ui text="tags" />
+    </strong>
+    <div class="pills">
+      {tags.map(({ name }) => (
+        <button data-tag={slug(name)} lang="en" aria-pressed="false">
+          #{name}
+        </button>
+      ))}
+    </div>
+  </div>
+  <div class="summary-line">
+    <span role="status"></span>
+    <button id="clear-filters" disabled>
+      <Ui text="clearFilters" />
+    </button>
+  </div>
+  <div id="no-matches" hidden>
+    <p>
+      <Ui text="noMatches" />
+    </p>
+    <button id="reset-filters">
+      <Ui text="resetFilters" />
+    </button>
+  </div>
+</section>
+<div id="article-list">
+  <List posts={posts} />
+</div>
+
+<script>
+  import {
+    DEFAULT_FILTER,
+    parseFilterParams,
+    queryCatalog,
+    toFilterSearch,
+    type CatalogItem,
+    type FilterState,
+    type SortKey,
+  } from "../lib/catalog";
+  import { currentLocale, translate } from "../lib/i18n";
+
+  const items: CatalogItem[] = JSON.parse(
+    document.getElementById("articles-catalog")!.textContent!,
+  );
+  const validCategories = new Set(items.map((item) => item.categorySlug));
+  const validTags = new Set(items.flatMap((item) => item.tagSlugs));
+  const filters = document.getElementById("article-filters")!;
+  const input = filters.querySelector("input")!;
+  const sort = filters.querySelector("select")!;
+  const count = filters.querySelector('[role="status"]')!;
+  const clear = filters.querySelector<HTMLButtonElement>("#clear-filters")!;
+  const empty = document.getElementById("no-matches")!;
+  const categories =
+    filters.querySelectorAll<HTMLButtonElement>("[data-category]");
+  const tags = filters.querySelectorAll<HTMLButtonElement>("[data-tag]");
+  const list = document.getElementById("article-list")!;
+  const rows = new Map(
+    Array.from(
+      list.querySelectorAll<HTMLElement>("[data-article-id]"),
+      (row) => [row.dataset.articleId!, row],
+    ),
+  );
+
+  let state = DEFAULT_FILTER;
+  let shown = items.length;
+  function renderCount() {
+    count.textContent = translate(currentLocale(), "showing", shown).replace(
+      "{total}",
+      String(items.length),
+    );
+  }
+  function render(next: FilterState) {
+    state = next;
+    const matches = queryCatalog(items, state);
+    const visible = new Set(matches.map((item) => item.id));
+    for (const [id, row] of rows) row.hidden = !visible.has(id);
+    for (const item of matches) list.append(rows.get(item.id)!);
+    shown = matches.length;
+    renderCount();
+    empty.hidden = shown !== 0;
+    if (input.value !== state.query) input.value = state.query;
+    sort.value = state.sort;
+    categories.forEach((button) =>
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.category === state.category),
+      ),
+    );
+    tags.forEach((button) =>
+      button.setAttribute(
+        "aria-pressed",
+        String(state.tags.includes(button.dataset.tag!)),
+      ),
+    );
+    const search = toFilterSearch(state);
+    clear.disabled = !search;
+    return search;
+  }
+  function update(next: FilterState) {
+    const search = render(next);
+    if (search !== location.search)
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + search + location.hash,
+      );
+  }
+  function restore() {
+    render(parseFilterParams(location.search, validCategories, validTags));
+  }
+  function reset() {
+    update(DEFAULT_FILTER);
+    input.focus();
+  }
+  function applyQuery() {
+    if (input.value !== state.query) update({ ...state, query: input.value });
+  }
+  input.addEventListener("input", (event) => {
+    if (!event.isComposing) applyQuery();
+  });
+  input.addEventListener("compositionend", applyQuery);
+  sort.onchange = () => update({ ...state, sort: sort.value as SortKey });
+  categories.forEach(
+    (button) =>
+      (button.onclick = () =>
+        update({ ...state, category: button.dataset.category! })),
+  );
+  tags.forEach((button) => {
+    const tag = button.dataset.tag!;
+    button.onclick = () =>
+      update({
+        ...state,
+        tags: state.tags.includes(tag)
+          ? state.tags.filter((t) => t !== tag)
+          : [...state.tags, tag],
+      });
+  });
+  clear.onclick = reset;
+  document.getElementById("reset-filters")!.onclick = reset;
+  document.addEventListener("localechange", renderCount);
+  window.addEventListener("popstate", restore);
+  restore();
+  filters.hidden = false;
+</script>
+
+<style>
+  #article-filters {
+    font: 500 0.9rem/1.45 var(--sans);
+    border-bottom: 1px solid var(--line);
+  }
+  .toolbar,
+  .facet,
+  .pills,
+  .summary-line {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+  .toolbar {
+    margin-bottom: 1.25rem;
+  }
+  input,
+  select,
+  button {
+    min-height: 44px;
+  }
+  input,
+  select {
+    border: 1px solid var(--line);
+    border-radius: var(--small);
+    background: var(--paper);
+    padding: 0 0.85rem;
+    min-width: 0;
+    color: var(--ink);
+  }
+  .keyword {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+  }
+  .keyword :global(svg) {
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    left: 0.9rem;
+    color: var(--muted);
+    width: 18px;
+  }
+  input {
+    width: 100%;
+    padding-left: 2.6rem;
+  }
+  input::placeholder {
+    color: var(--muted);
+  }
+  select {
+    width: 13rem;
+  }
+  .facet {
+    align-items: flex-start;
+    margin: 0.55rem 0;
+  }
+  strong {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--muted);
+    flex: none;
+    width: 5.25rem;
+    line-height: 44px;
+  }
+  .pills {
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+  .pills button {
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.84rem;
+    max-width: 100%;
+    min-height: 36px;
+  }
+  .total {
+    margin-left: 0.35rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--muted);
+  }
+  .pills button:hover,
+  .pills button[aria-pressed="true"] {
+    background: var(--soft);
+    color: var(--accent);
+  }
+  .pills button[aria-pressed="true"] {
+    border-color: var(--accent);
+  }
+  .summary-line {
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0.6rem 0 0.25rem;
+  }
+  .summary-line button,
+  #reset-filters {
+    color: var(--accent);
+  }
+  button:enabled:hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  #no-matches {
+    text-align: center;
+    border-top: 1px solid var(--line);
+    padding: 2.5rem 0;
+  }
+  #no-matches p {
+    font: 1.4rem/1.4 var(--serif);
+  }
+  @media (min-width: 931px) {
+    strong {
+      line-height: 36px;
+    }
+  }
+  @media (max-width: 930px) {
+    .pills button {
+      min-height: 44px;
+    }
+  }
+  @media (max-width: 620px) {
+    .toolbar,
+    .facet {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.55rem;
+    }
+    select {
+      width: 100%;
+    }
+    strong {
+      width: auto;
+      line-height: 1.5;
+    }
+    .facet {
+      margin-top: 1rem;
+    }
+    .pills {
+      gap: 0.4rem;
+    }
+    .pills button {
+      padding-inline: 0.7rem;
+    }
+  }
+</style>

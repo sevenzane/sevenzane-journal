@@ -2,8 +2,7 @@
 import { ui } from "../../lib/i18n";
 import Ui from "../../components/Ui.astro";
 import Layout from "../../layouts/Layout.astro";
-import List from "../../components/List.astro";
-import { journal } from "../../lib/content";
+import ArticleExplorer from "../../components/ArticleExplorer.astro";
 ---
 
 <Layout title={ui.articles}>
@@ -11,6 +10,6 @@ import { journal } from "../../lib/content";
     <h1>
       <Ui text="articles" />
     </h1>
-    <List posts={(await journal()).posts} />
+    <ArticleExplorer />
   </div>
 </Layout>
