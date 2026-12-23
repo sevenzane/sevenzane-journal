@@ -116,6 +116,9 @@ const nav = [
     )}
   </head>
   <body>
+    <a class="skip-link" href="#main-content" data-pagefind-ignore>
+      <Ui text="skipToContent" />
+    </a>
     <header class="mast" data-pagefind-ignore>
       <div class="wrap flex items-center">
         <button
@@ -184,7 +187,7 @@ const nav = [
     <div class="workspace">
       <KnowledgeSidebar />
       <div class="page-column">
-        <main class="wrap">
+        <main class="wrap" id="main-content" tabindex="-1">
           <slot />
         </main>
         <footer

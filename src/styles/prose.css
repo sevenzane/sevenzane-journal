@@ -12,7 +12,7 @@
 }
 .reader h1 {
   margin: 1rem 0;
-  font-size: clamp(2.1rem, 4vw, 3rem);
+  font-size: calc(clamp(2.1rem, 4vw, 3rem) * var(--font-scale));
 }
 .reader
   :is(.meta, .links, .summary, .toc, .panel, table, figcaption, .chapters) {
@@ -108,7 +108,7 @@ details.toc {
 .codebar {
   padding: 1rem;
   line-height: 1.65;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: 0 0 var(--small) var(--small);
 }
 .codebar {
@@ -149,7 +149,7 @@ details.toc {
 .prose th {
   padding: 0.65rem 0.8rem;
   text-align: left;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   min-width: 8rem;
 }
 .prose thead,
@@ -158,7 +158,7 @@ details.toc {
 }
 .panel {
   padding: 1.2rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: var(--radius);
 }
 .panel p:last-child {
@@ -193,7 +193,7 @@ caption {
 .simulator select,
 .actions button {
   padding: 0.55rem 0.8rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: var(--small);
   background: var(--soft);
 }

@@ -715,15 +715,23 @@ test("reading controls step, persist before paint and reset", async ({
   await expect(output.first()).toHaveText("130%");
   await metrics(1.3, 1.8);
   // The sample article has no H3. Measure one in the same prose context.
-  const headingRatio = await paragraph.evaluate((body) => {
+  const sizes = await paragraph.evaluate((body) => {
     const heading = document.createElement("h3");
     body.before(heading);
     const size = (el: Element) => parseFloat(getComputedStyle(el).fontSize);
-    const ratio = size(heading) / size(body);
+    const result = {
+      h1: size(document.querySelector(".reader h1")!),
+      h2: size(document.querySelector(".prose h2")!),
+      h3: size(heading),
+      body: size(body),
+    };
     heading.remove();
-    return ratio;
+    return result;
   });
-  expect(headingRatio).toBeGreaterThan(1.2);
+  expect(sizes.h1).toBeGreaterThan(sizes.h2);
+  expect(sizes.h2).toBeGreaterThan(sizes.h3);
+  expect(sizes.h3).toBeGreaterThan(1.2 * sizes.body);
+  await fits(page);
   await font.hover();
   await page.mouse.wheel(0, 100);
   await expect(output.first()).toHaveText("125%");
@@ -1292,5 +1300,64 @@ test("knowledge shell fits all reading widths and maintains header targets", asy
         }
       }
     }
+  }
+});
+
+test("control boundaries and badge text meet contrast thresholds", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  for (const theme of ["light", "dark"]) {
+    await page.selectOption("#theme", theme);
+    const ratios = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      function luminance(token: string) {
+        probe.style.color = `var(--${token})`;
+        const [r, g, b] = getComputedStyle(probe)
+          .color.match(/\d+/g)!
+          .map((value) => {
+            const c = Number(value) / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      }
+      function contrast(a: string, b: string) {
+        const pair = [luminance(a), luminance(b)];
+        return (Math.max(...pair) + 0.05) / (Math.min(...pair) + 0.05);
+      }
+      const result = {
+        paper: contrast("border-control", "paper"),
+        soft: contrast("border-control", "soft"),
+        badge: contrast("draft-ink", "draft-bg"),
+      };
+      probe.remove();
+      return result;
+    });
+    expect(ratios.paper, theme).toBeGreaterThanOrEqual(3);
+    expect(ratios.soft, theme).toBeGreaterThanOrEqual(3);
+    expect(ratios.badge, theme).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test("the first Tab skips navigation and the document starts with H1", async ({
+  page,
+}) => {
+  for (const path of ["/", gradient]) {
+    await page.goto(path);
+    const first = page.locator("h1,h2,h3,h4,h5,h6").first();
+    expect(await first.evaluate((el) => el.tagName)).toBe("H1");
+    const skip = page.locator(".skip-link");
+    await expect(skip).not.toBeInViewport();
+    await page.keyboard.press("Tab");
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await expect(skip).toHaveAccessibleName(
+      path === "/" ? "Skip to main content" : "跳到正文内容",
+    );
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(path + "#main-content");
+    await expect(page.locator("main#main-content")).toBeFocused();
+    if (path === "/") await switchLanguage(page);
   }
 });

@@ -8,6 +8,15 @@
   --accent: #685098;
   --soft: #f1eef8;
   --line: #e2dfe5;
+  --border-control: #8b8597;
+  --surface-elevated: #ffffff;
+  --accent-hover: #533e7e;
+  --shadow-popover: 0 12px 32px rgb(24 20 40 / 0.12);
+  --shadow-dialog: 0 22px 54px rgb(24 20 40 / 0.22);
+  --backdrop: rgb(16 14 25 / 0.46);
+  --draft-ink: #9a3f15;
+  --draft-bg: #f8efe9;
+  --draft-border: #c98664;
   --cue: #b65020;
   --sans:
     "Inter Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
@@ -27,6 +36,15 @@
   --accent: #c1abf2;
   --soft: #2a2639;
   --line: #403d4b;
+  --border-control: #7d7990;
+  --surface-elevated: #22212d;
+  --accent-hover: #d2c2f7;
+  --shadow-popover: 0 14px 36px rgb(0 0 0 / 0.45);
+  --shadow-dialog: 0 24px 60px rgb(0 0 0 / 0.62);
+  --backdrop: rgb(6 5 12 / 0.68);
+  --draft-ink: #ffb282;
+  --draft-bg: #332524;
+  --draft-border: #7f523e;
   --cue: #ffa46c;
 }
 

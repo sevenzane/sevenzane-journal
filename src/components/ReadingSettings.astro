@@ -201,8 +201,6 @@ const adjustments = [
     font: 600 1.18rem var(--serif);
     letter-spacing: -0.04em;
   }
-  #reading-toggle:hover,
-  #reading-toggle[aria-expanded="true"],
   #reading-panel button:hover:not(:disabled) {
     background: var(--soft);
     color: var(--accent);
@@ -215,9 +213,9 @@ const adjustments = [
     width: min(324px, 100vw - 1.5rem);
     max-height: calc(100dvh - 100px);
     overflow: auto;
-    background: var(--paper);
-    border: 1px solid var(--line);
-    box-shadow: 0 12px 38px rgb(0 0 0 / 0.14);
+    background: var(--surface-elevated);
+    border: 1px solid var(--border-control);
+    box-shadow: var(--shadow-popover);
     border-radius: var(--radius);
     padding: 0.6rem 1.15rem 0.8rem;
     font: 500 0.89rem/1.5 var(--sans);
@@ -269,7 +267,7 @@ const adjustments = [
   .stepper button {
     width: 44px;
     font-size: 1.15rem;
-    border: 1px solid var(--line);
+    border: 1px solid var(--border-control);
   }
   .stepper input {
     min-width: 0;

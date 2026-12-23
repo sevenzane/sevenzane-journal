@@ -10,6 +10,7 @@ export const pair = (en: string, zh: string): Copy => ({ en, zh });
 export const draftLabel = pair("Draft", "草稿");
 
 export const ui = {
+  skipToContent: pair("Skip to main content", "跳到正文内容"),
   home: pair("Home", "首页"),
   articles: pair("Articles", "文章"),
   knowledgeTree: pair("Knowledge Tree", "知识目录"),

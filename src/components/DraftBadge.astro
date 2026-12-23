@@ -3,14 +3,14 @@ import { draftLabel } from "../lib/i18n";
 import Ui from "./Ui.astro";
 ---
 
-<small
-  class="draft"
-  data-pagefind-ignore
-  style={{
-    color: "var(--cue)",
-    background: "color-mix(in srgb, var(--cue) 8%, var(--paper))",
-    borderColor: "color-mix(in srgb, var(--cue) 38%, transparent)",
-  }}
->
+<small class="draft" data-pagefind-ignore>
   <Ui text={draftLabel} />
 </small>
+
+<style>
+  small.draft {
+    color: var(--draft-ink);
+    background: var(--draft-bg);
+    border-color: var(--draft-border);
+  }
+</style>

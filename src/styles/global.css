@@ -63,6 +63,25 @@ button:disabled {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
+main:focus:not(:focus-visible) {
+  outline: none;
+}
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 50;
+  transform: translateY(calc(-100% - 1.5rem));
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 600;
+}
+.skip-link:focus-visible {
+  transform: none;
+  color: var(--paper);
+}
 .mast {
   border-bottom: 1px solid var(--line);
   position: relative;
@@ -109,7 +128,7 @@ button:disabled {
 }
 #open {
   min-height: 44px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   border-radius: var(--small);
   padding: 0.42rem 0.65rem;
   color: var(--muted);
@@ -147,22 +166,22 @@ kbd {
 }
 #site-search {
   margin: 12vh auto;
-  background: var(--paper);
+  background: var(--surface-elevated);
   color: inherit;
   width: min(92%, 560px);
   padding: 1.5rem;
   border-radius: var(--radius);
   max-height: 75vh;
-  border: 1px solid var(--line);
-  box-shadow: 0 16px 56px rgb(0 0 0 / 0.26);
+  border: 1px solid var(--border-control);
+  box-shadow: var(--shadow-dialog);
 }
 dialog::backdrop {
-  background: rgb(16 14 25/0.48);
+  background: var(--backdrop);
 }
 #site-search input {
   flex: 1;
   min-width: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   padding: 0.6rem;
   border-radius: var(--small);
 }
@@ -171,7 +190,7 @@ dialog::backdrop {
 }
 #site-search .close,
 #site-search .language {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border-control);
   background: var(--soft);
   border-radius: var(--small);
 }
@@ -483,7 +502,6 @@ body:lang(zh) {
   justify-content: center;
   white-space: nowrap;
 }
-.language:hover,
 .language:focus-visible {
   background: var(--soft);
   color: var(--accent);
@@ -547,10 +565,28 @@ body:lang(zh) {
   border-radius: var(--small);
   color: var(--muted);
 }
-#sidebar-toggle:hover,
-#sidebar-toggle[aria-expanded="true"] {
+.mast :is(.theme, #menu) {
+  border-radius: var(--small);
+}
+.mast
+  :is(#sidebar-toggle, #open, #reading-toggle, .language, .theme, #menu):is(
+    :hover,
+    [aria-expanded="true"]
+  ) {
   background: var(--soft);
   color: var(--accent);
+}
+.mast
+  :is(
+    #sidebar-toggle,
+    #open,
+    #reading-toggle,
+    .language,
+    .theme,
+    #menu
+  ):active {
+  background: var(--soft);
+  color: var(--accent-hover);
 }
 @media (min-width: 1280px) {
   :root:not([data-sidebar="collapsed"]) .workspace {
