@@ -167,7 +167,7 @@ test("math, code, copy, contents and optimization dynamics", async ({
   await expect(page.locator(".katex-display").first()).toBeVisible();
   await expect(page.locator(".astro-code span[style]").first()).toBeAttached();
   await expect(page.locator(".codebar")).toContainText("python");
-  await page.getByRole("button", { name: "Copy" }).click();
+  await page.getByRole("button", { name: "Copy", exact: true }).click();
   await expect(page.getByText("Copied")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
     "def descend",
@@ -400,10 +400,10 @@ test("locale changes chrome in place and persists across routes", async ({
     );
   }
   await page.goto("/topics/tags/python/");
-  await expect(page.locator("main a").first()).toHaveText("← 主题");
+  await expect(page.locator(".breadcrumb a").first()).toHaveText("主题");
   await expect(page.locator("h1")).toHaveText("Python");
   await page.goto("/series/neural-optimization/");
-  await expect(page.locator("ol")).toContainText("第 1 部分");
+  await expect(page.locator("ol .row").first()).toContainText("第 1 部分");
   await page.goto("/articles/reliable-agents/");
   await expect(page.locator(".meta")).toContainText("更新于 2026年12月19日");
   await expect(page.locator(".prose")).toContainText(
@@ -567,6 +567,7 @@ test("both languages fit light and dark layouts", async ({ page }) => {
       "/",
       gradient,
       "/articles/reliable-agents/",
+      "/topics/categories/machine-learning/",
       "/series/neural-optimization/",
       "/about/",
     ]) {
@@ -1424,5 +1425,146 @@ test("motion preferences govern controls, anchor scrolling and overlays", async 
       await expect(panel).toBeHidden();
       await expect(page.locator(trigger)).toBeFocused();
     }
+  }
+});
+
+test("breadcrumbs and footer localize without changing authored names", async ({
+  page,
+}) => {
+  const title = "Gradient Descent, Learning Rates, and Momentum";
+  for (const [path, en, zh] of [
+    [
+      gradient,
+      ["Articles", "Machine Learning", "Neural Optimization", title],
+      ["文章", "Machine Learning", "Neural Optimization", title],
+    ],
+    [
+      "/topics/categories/machine-learning/",
+      ["Topics", "Categories", "Machine Learning"],
+      ["主题", "分类", "Machine Learning"],
+    ],
+    [
+      "/topics/tags/python/",
+      ["Topics", "Tags", "Python"],
+      ["主题", "标签", "Python"],
+    ],
+    [
+      "/series/neural-optimization/",
+      ["Series", "Neural Optimization"],
+      ["系列", "Neural Optimization"],
+    ],
+  ] as const) {
+    await page.goto(path);
+    const trail = page.locator(".breadcrumb[data-pagefind-ignore]");
+    await expect(
+      trail.locator('li:last-child > span[aria-current="page"]'),
+    ).toHaveText(await page.locator("h1").innerText());
+    const segments = trail.locator("li > a, li > [aria-current]");
+    await expect(segments).toHaveText([...en]);
+    await switchLanguage(page);
+    await expect(trail).toHaveAccessibleName("面包屑导航");
+    await expect(segments).toHaveText([...zh]);
+    await expect(page.locator("footer nav a")).toHaveText([
+      "文章",
+      "主题",
+      "系列",
+      "归档",
+      "关于",
+      "RSS",
+    ]);
+    await switchLanguage(page);
+    await expect(segments).toHaveText([...en]);
+  }
+});
+
+test("section links copy the full URL and offer a localized fallback", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  const anchor = page.locator(
+    "#experiment .heading-anchor[data-pagefind-ignore]",
+  );
+  await page.evaluate(() => history.replaceState({ position: 42 }, ""));
+  await anchor.click();
+  expect(await page.evaluate(() => history.state)).toEqual({ position: 42 });
+  await expect(page).toHaveURL(gradient + "#experiment");
+  await expect(anchor).toHaveAccessibleName("Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    page.url(),
+  );
+  await switchLanguage(page);
+  await expect(anchor).toHaveAccessibleName("已复制");
+  await expect(anchor).toHaveAccessibleName("复制章节链接");
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("Denied"));
+  });
+  const first = page.locator(".prose h2 .heading-anchor").first();
+  await first.click();
+  await expect(first).toHaveAccessibleName("请手动复制地址栏中的链接");
+  await expect(page).toHaveURL(gradient + "#the-update-rule");
+});
+
+test("article progress and global return to top respect both motion modes", async ({
+  page,
+}) => {
+  const progress = page.locator("#reading-progress");
+  const back = page.locator("#back-to-top");
+  for (const motion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion: motion });
+    await page.goto(gradient);
+    await expect(progress).toHaveAttribute("aria-valuenow", "0");
+    await expect(back).toBeHidden();
+    await page.evaluate(() =>
+      window.scrollTo({ top: 700, behavior: "instant" }),
+    );
+    await expect(back).toBeVisible();
+    await expect(progress).toHaveAttribute("aria-valuenow", /^[1-9]\d?$/);
+    await fits(page);
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+    );
+    await expect(progress).toHaveAttribute("aria-valuenow", "100");
+    const footerLinks = await page.locator("footer nav").boundingBox();
+    expect(footerLinks!.x + footerLinks!.width).toBeLessThan(
+      (await back.boundingBox())!.x,
+    );
+    await back.click();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+    await expect(progress).toHaveAttribute("aria-valuenow", "0");
+    await expect(back).toBeHidden();
+  }
+  await page.goto("/articles/");
+  await expect(progress).toHaveCount(0);
+  await switchLanguage(page);
+  await page.evaluate(() => window.scrollTo(0, 500));
+  await expect(back).toBeVisible();
+  await expect(back).toHaveAccessibleName("返回顶部");
+});
+
+test("continue reading ranks shared tags before newer unrelated articles", async ({
+  page,
+}) => {
+  const agents = "/articles/reliable-agents/";
+  const inference = "/articles/llm-inference/";
+  for (const [path, match] of [
+    [agents, inference],
+    [inference, agents],
+  ]) {
+    await page.goto(path);
+    const section = page.locator(".related[data-pagefind-ignore]");
+    await expect(section.locator("h2")).toHaveText("Continue reading");
+    await expect(
+      section.getByRole("link", { name: "← All articles" }),
+    ).toHaveAttribute("href", "/articles/");
+    const links = section.locator(":scope > a");
+    expect(
+      await links.evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute("href")),
+      ),
+    ).toEqual([match, training]);
+    await switchLanguage(page);
+    await expect(section.locator("h2")).toHaveText("延伸阅读");
+    await expect(links.first()).toContainText("分钟阅读");
+    await switchLanguage(page);
   }
 });

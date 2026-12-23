@@ -51,6 +51,25 @@ export function catalogOf(posts: Post[]): CatalogItem[] {
   });
 }
 
+export function relatedPosts(post: Post, posts: Post[], limit = 2): Post[] {
+  const tags = new Set(post.data.tags);
+  return posts
+    .filter((other) => other.id !== post.id && !other.data.draft)
+    .map((other) => ({
+      other,
+      score:
+        2 * other.data.tags.filter((tag) => tags.has(tag)).length +
+        Number(other.data.category === post.data.category),
+    }))
+    .sort(
+      (a, b) =>
+        b.score - a.score ||
+        +b.other.data.publishedAt - +a.other.data.publishedAt,
+    )
+    .slice(0, limit)
+    .map(({ other }) => other);
+}
+
 export async function journal() {
   const posts = (
     await getCollection(

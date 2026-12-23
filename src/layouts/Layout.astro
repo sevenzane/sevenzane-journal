@@ -191,19 +191,39 @@ const nav = [
           <slot />
         </main>
         <footer
-          class="wrap flex justify-between items-center"
+          class="wrap flex flex-wrap gap-4 justify-between items-center"
           data-pagefind-ignore
         >
           <span lang="en">
             © {new Date().getFullYear()} {site.name}
           </span>
-          <a class="inline-flex gap-2" href="/rss.xml">
-            <Icon name="rss" />
-            RSS
-          </a>
+          <nav
+            {...aria("footerNav")}
+            class="flex flex-wrap items-center gap-x-5 gap-y-2"
+          >
+            {nav.slice(1).map(([label, href]) => (
+              <a href={href}>
+                <Ui text={label} />
+              </a>
+            ))}
+            <a class="inline-flex items-center gap-1" href="/rss.xml" lang="en">
+              <Icon name="rss" /> RSS
+            </a>
+          </nav>
         </footer>
       </div>
     </div>
+    <button
+      id="back-to-top"
+      type="button"
+      hidden
+      data-pagefind-ignore
+      {...aria("backToTop")}
+      title={ui.backToTop.en}
+      data-zh-title={ui.backToTop.zh}
+    >
+      <Icon name="arrow-up" />
+    </button>
     <dialog id="site-search" {...aria("searchArticles")} data-pagefind-ignore>
       <form method="dialog" class="flex gap-2">
         <input
@@ -270,6 +290,16 @@ const nav = [
     </script>
     <script>
       import { currentLocale, translate } from "../lib/i18n";
+      const back = document.querySelector<HTMLButtonElement>("#back-to-top")!;
+      const updateBack = () => {
+        back.hidden = window.scrollY <= 320;
+      };
+      updateBack();
+      window.addEventListener("scroll", updateBack, { passive: true });
+      back.onclick = () => {
+        document.getElementById("main-content")!.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: "auto" });
+      };
       const menu = document.querySelector("#menu")!;
       menu.addEventListener("click", () =>
         menu.setAttribute(

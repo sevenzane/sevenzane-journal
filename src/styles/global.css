@@ -243,6 +243,7 @@ footer {
   font-size: 0.85rem;
   border-top: 1px solid var(--line);
   padding: 1.6rem 0;
+  padding-inline-end: max(0px, 4.5rem - var(--gap));
 }
 .intro p {
   font-size: 1.1em;
@@ -643,4 +644,25 @@ html:has(#tree-drawer[open]) {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+#back-to-top {
+  position: fixed;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  right: 1rem;
+  z-index: 1;
+  width: 44px;
+  height: 44px;
+  color: var(--accent);
+  border: 1px solid var(--border-control);
+  border-radius: 50%;
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-popover);
+}
+#back-to-top svg {
+  margin: auto;
+}
+#back-to-top:hover {
+  color: var(--accent-hover);
+  background: var(--soft);
 }

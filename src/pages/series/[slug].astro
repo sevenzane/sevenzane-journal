@@ -1,4 +1,5 @@
 ---
+import Breadcrumb from "../../components/Breadcrumb.astro";
 import DraftBadge from "../../components/DraftBadge.astro";
 import Ui from "../../components/Ui.astro";
 import Layout from "../../layouts/Layout.astro";
@@ -14,9 +15,9 @@ const { title, description, chapters } = Astro.props;
 
 <Layout title={title} description={description}>
   <div class="narrow">
-    <a class="accent" href="/series/">
-      ← <Ui text="series" />
-    </a>
+    <Breadcrumb
+      segments={[{ label: "series", href: "/series/" }, { name: title }]}
+    />
     <h1 lang="en">{title}</h1>
     <p lang="en">{description}</p>
     <ol>

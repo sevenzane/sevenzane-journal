@@ -1,5 +1,5 @@
 ---
-import Ui from "../../../components/Ui.astro";
+import Breadcrumb from "../../../components/Breadcrumb.astro";
 import Layout from "../../../layouts/Layout.astro";
 import List from "../../../components/List.astro";
 import { journal, slug } from "../../../lib/content";
@@ -10,13 +10,18 @@ export async function getStaticPaths() {
   );
 }
 const { name, posts } = Astro.props;
+const kind = Astro.params.kind === "tags" ? "tags" : "categories";
 ---
 
 <Layout title={name}>
   <div class="narrow">
-    <a class="accent" href="/topics/">
-      ← <Ui text="topics" />
-    </a>
+    <Breadcrumb
+      segments={[
+        { label: "topics", href: "/topics/" },
+        { label: kind, href: "/topics/#" + kind },
+        { name },
+      ]}
+    />
     <h1 lang="en">{name}</h1>
     <List posts={posts} />
   </div>

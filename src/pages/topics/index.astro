@@ -12,7 +12,7 @@ const { categories, tags } = await journal();
       <Ui text="topics" />
     </h1>
     {[categories, tags].map((items, i) => (
-      <section>
+      <section id={i ? "tags" : "categories"}>
         <h2>
           <Ui text={i ? "tags" : "categories"} />
         </h2>

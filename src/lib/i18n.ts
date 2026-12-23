@@ -10,6 +10,14 @@ export const pair = (en: string, zh: string): Copy => ({ en, zh });
 export const draftLabel = pair("Draft", "草稿");
 
 export const ui = {
+  breadcrumb: pair("Breadcrumb", "面包屑导航"),
+  footerNav: pair("Footer navigation", "页脚导航"),
+  backToTop: pair("Back to top", "返回顶部"),
+  readingProgress: pair("Reading progress", "阅读进度"),
+  copyLink: pair("Copy section link", "复制章节链接"),
+  manualLink: pair("Copy the URL from the address bar", "请手动复制地址栏中的链接"),
+  continueReading: pair("Continue reading", "延伸阅读"),
+  allArticles: pair("← All articles", "← 全部文章"),
   skipToContent: pair("Skip to main content", "跳到正文内容"),
   home: pair("Home", "首页"),
   articles: pair("Articles", "文章"),

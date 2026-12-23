@@ -321,3 +321,64 @@ html[data-lang="zh"] .simulator:lang(en) {
     gap: 2rem;
   }
 }
+
+#reading-progress {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 4;
+  height: 2px;
+  pointer-events: none;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.prose :is(h2, h3):has(.heading-anchor) {
+  position: relative;
+  padding-inline-end: 2rem;
+}
+.heading-anchor {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 1.9rem;
+  height: 1.9rem;
+  font: 500 1.1rem/1 var(--sans);
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+@media (hover: none) {
+  .heading-anchor {
+    opacity: 0.8;
+  }
+}
+.prose :is(h2, h3):hover .heading-anchor,
+.heading-anchor:focus-visible,
+.heading-anchor:not([data-state="idle"]) {
+  opacity: 1;
+  color: var(--accent);
+}
+.related {
+  margin-top: 2rem;
+}
+.related .sectionHead {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.related h2 {
+  font-size: 1.25em;
+}
+.related > a {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem 0;
+  line-height: 1.4;
+  border-bottom: 1px solid var(--line);
+}
+.related > a > span,
+.related .sectionHead a {
+  font: 500 0.87rem/1.5 var(--sans);
+}
+.related > a > span {
+  color: var(--muted);
+}
