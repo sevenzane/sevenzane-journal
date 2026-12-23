@@ -1,0 +1,494 @@
+---
+import { catalogOf, journal, slug, url } from "../lib/content";
+import { aria, ui } from "../lib/i18n";
+import CatalogSort from "./CatalogSort.astro";
+import Icon from "./Icon.astro";
+import Ui from "./Ui.astro";
+import Language from "./Language.astro";
+
+const { posts, categories, series, tags } = await journal();
+const catalog = JSON.stringify(catalogOf(posts)).replaceAll("<", "\\u003c");
+const groups = [
+  { label: "categories", folders: categories },
+  {
+    label: "series",
+    folders: series.map(({ id, title, chapters }) => ({
+      name: title,
+      path: "/series/" + id + "/",
+      posts: chapters,
+    })),
+  },
+] as const;
+const current = (path: string) =>
+  Astro.url.pathname === path ? "page" : undefined;
+---
+
+<script
+  is:inline
+  type="application/json"
+  id="articles-catalog"
+  data-pagefind-ignore
+  set:html={catalog}
+/>
+<dialog
+  id="tree-drawer"
+  data-pagefind-ignore
+  {...aria("knowledgeTree")}
+></dialog>
+<aside id="knowledge-sidebar" data-pagefind-ignore aria-labelledby="tree-title">
+  <div class="tree-head">
+    <strong id="tree-title">
+      <Ui text="knowledgeTree" />
+    </strong>
+    <div class="mobile-controls">
+      <Language />
+      <button id="tree-close" {...aria("close")}>
+        <Icon name="close" />
+      </button>
+    </div>
+    <button id="tree-collapse" {...aria("collapseTree")}>
+      <Icon name="sidebar" />
+    </button>
+  </div>
+  <div class="tree-controls" hidden>
+    <label>
+      <Icon name="search" />
+      <input
+        type="search"
+        {...aria("filterTree")}
+        placeholder={ui.treePlaceholder.en}
+        data-zh-placeholder={ui.treePlaceholder.zh}
+      />
+    </label>
+    <div class="sort-line">
+      <CatalogSort />
+      <button id="tree-clear" hidden>
+        <Ui text="clear" />
+      </button>
+    </div>
+    <div class="tree-tags" role="group" {...aria("tags")}>
+      {tags.map(({ name }) => (
+        <button data-tree-tag={slug(name)} lang="en" aria-pressed="false">
+          #{name}
+        </button>
+      ))}
+    </div>
+  </div>
+  {groups.map(
+    ({ label, folders }) =>
+      folders.length > 0 && (
+        <section data-group={label}>
+          <h2>
+            <Ui text={label} />
+          </h2>
+          {folders.map((folder) => (
+            <details open>
+              <summary>
+                <Icon name="chevron" />
+                <Icon name="folder" />
+                <span lang="en">{folder.name}</span>
+                <span class="number">{folder.posts.length}</span>
+              </summary>
+              <div class="branches">
+                <a
+                  class="overview"
+                  href={folder.path}
+                  aria-current={current(folder.path)}
+                >
+                  <Ui text="overview" /> →
+                </a>
+                {folder.posts.map((post) => (
+                  <a
+                    href={url(post)}
+                    lang="en"
+                    aria-current={current(url(post))}
+                    data-post={post.id}
+                  >
+                    {label === "series" && post.data.seriesOrder + ". "}
+                    {post.data.title}
+                  </a>
+                ))}
+              </div>
+            </details>
+          ))}
+        </section>
+      ),
+  )}
+  <div id="tree-empty" hidden>
+    <p aria-live="polite">
+      <Ui text="noMatches" />
+    </p>
+    <button>
+      <Ui text="reset" />
+    </button>
+  </div>
+</aside>
+
+<script>
+  import {
+    filterCatalog,
+    sortCatalog,
+    DEFAULT_FILTER,
+    type SortKey,
+    type CatalogItem,
+  } from "../lib/catalog";
+
+  const root = document.documentElement;
+  const rail = document.getElementById("knowledge-sidebar")!;
+  const toggle = document.getElementById("sidebar-toggle")!;
+  const drawer = document.querySelector<HTMLDialogElement>("#tree-drawer")!;
+  const desktop = matchMedia("(min-width: 1280px)");
+  function syncLayout() {
+    if (desktop.matches && drawer.open) drawer.close();
+    if (!drawer.open && rail.parentElement === drawer) drawer.after(rail);
+    const expanded = desktop.matches
+      ? root.dataset.sidebar === "open"
+      : drawer.open;
+    toggle.setAttribute("aria-expanded", String(expanded));
+  }
+  function dock() {
+    const collapsed = root.dataset.sidebar === "open";
+    root.dataset.sidebar = collapsed ? "collapsed" : "open";
+    try {
+      localStorage.setItem("sidebar-collapsed", String(collapsed));
+    } catch {}
+    syncLayout();
+  }
+  toggle.onclick = () => {
+    if (desktop.matches) {
+      dock();
+      return;
+    }
+    document.getElementById("nav")!.classList.remove("expanded");
+    document.getElementById("menu")!.setAttribute("aria-expanded", "false");
+    drawer.append(rail);
+    drawer.showModal();
+    closeButton.focus();
+    syncLayout();
+  };
+  const closeButton = document.getElementById("tree-close")!;
+  closeButton.onclick = () => drawer.close();
+  document.getElementById("tree-collapse")!.onclick = () => {
+    dock();
+    toggle.focus({ preventScroll: true });
+  };
+  drawer.onclose = syncLayout;
+  drawer.onclick = (event) => {
+    if (event.target === drawer) drawer.close();
+  };
+  drawer.onkeydown = (event) => {
+    if (event.key === "Escape" && !event.isComposing) {
+      event.preventDefault();
+      drawer.close();
+    }
+  };
+  desktop.addEventListener("change", syncLayout);
+  syncLayout();
+
+  const catalog: CatalogItem[] = JSON.parse(
+    document.getElementById("articles-catalog")!.textContent!,
+  );
+  const controls = rail.querySelector<HTMLElement>(".tree-controls")!;
+  const input = controls.querySelector("input")!;
+  const sort = controls.querySelector("select")!;
+  const clear = document.getElementById("tree-clear")!;
+  const empty = document.getElementById("tree-empty")!;
+  const pills = controls.querySelectorAll<HTMLButtonElement>("[data-tree-tag]");
+  const selected = new Set<string>();
+  const categoryLinks = new Map<string, HTMLAnchorElement>();
+  const folders = Array.from(rail.querySelectorAll("details"), (folder) => {
+    const branches = folder.querySelector(".branches")!;
+    const links = new Map(
+      Array.from(
+        branches.querySelectorAll<HTMLAnchorElement>("[data-post]"),
+        (link) => [link.dataset.post!, link],
+      ),
+    );
+    if (folder.closest('[data-group="categories"]'))
+      for (const [id, link] of links) categoryLinks.set(id, link);
+    return { folder, links, number: folder.querySelector(".number")! };
+  });
+  function render() {
+    const matches = sortCatalog(
+      filterCatalog(catalog, {
+        query: input.value,
+        category: "",
+        tags: [...selected],
+      }),
+      sort.value as SortKey,
+    );
+    const active = !!input.value.trim() || selected.size > 0;
+    clear.hidden = !active && sort.value === DEFAULT_FILTER.sort;
+    empty.hidden = matches.length > 0;
+    for (const pill of pills)
+      pill.setAttribute(
+        "aria-pressed",
+        String(selected.has(pill.dataset.treeTag!)),
+      );
+    // Series links stay in the chapter order supplied by journal().
+    const visible = new Set(matches.map((item) => item.id));
+    for (const item of matches) {
+      const link = categoryLinks.get(item.id)!;
+      link.parentElement!.append(link);
+    }
+    for (const { folder, links, number } of folders) {
+      let total = 0;
+      for (const [id, link] of links) {
+        link.hidden = !visible.has(id);
+        if (!link.hidden) total++;
+      }
+      number.textContent = String(total);
+      folder.hidden = !total;
+      if (active && total) folder.open = true;
+    }
+    for (const group of rail.querySelectorAll("section"))
+      group.hidden = !group.querySelector("details:not([hidden])");
+  }
+  function reset() {
+    input.value = "";
+    sort.value = DEFAULT_FILTER.sort;
+    selected.clear();
+    render();
+    input.focus();
+  }
+  pills.forEach(
+    (pill) =>
+      (pill.onclick = () => {
+        const tag = pill.dataset.treeTag!;
+        if (selected.has(tag)) selected.delete(tag);
+        else selected.add(tag);
+        render();
+      }),
+  );
+  input.addEventListener("input", (event) => {
+    if (!event.isComposing) render();
+  });
+  input.addEventListener("compositionend", render);
+  sort.onchange = render;
+  clear.onclick = reset;
+  empty.querySelector("button")!.onclick = reset;
+  controls.hidden = false;
+</script>
+
+<style>
+  #knowledge-sidebar {
+    width: 100%;
+    background: var(--paper);
+    color: var(--ink);
+    font: 450 0.82rem/1.45 var(--sans);
+    padding: 0.8rem 1rem 1.8rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+    height: 100dvh;
+    scrollbar-width: thin;
+  }
+  #tree-drawer {
+    width: min(21rem, 100vw - 2.5rem);
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    border: none;
+    padding: 0;
+    background: var(--paper);
+    color: var(--ink);
+  }
+  .tree-head,
+  .mobile-controls,
+  .sort-line,
+  .tree-tags,
+  summary {
+    display: flex;
+    align-items: center;
+  }
+  .tree-head {
+    justify-content: space-between;
+    margin-bottom: 0.6rem;
+  }
+  strong {
+    font-size: 1rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  strong:lang(zh) {
+    letter-spacing: 0;
+  }
+  .tree-head button {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    width: 44px;
+    height: 44px;
+    border-radius: var(--small);
+    margin-right: -0.5rem;
+  }
+  label {
+    display: block;
+    position: relative;
+  }
+  label :global(svg) {
+    position: absolute;
+    width: 16px;
+    top: 50%;
+    left: 0.7rem;
+    transform: translateY(-50%);
+    color: var(--muted);
+  }
+  input,
+  .sort-line :global(select) {
+    min-width: 0;
+    width: 100%;
+    height: 36px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: var(--small);
+    padding: 0 0.6rem;
+  }
+  input {
+    padding-left: 2.1rem;
+  }
+  input::placeholder {
+    color: var(--muted);
+  }
+  .sort-line {
+    gap: 0.5rem;
+    margin: 0.45rem 0 0.75rem;
+  }
+  #tree-clear,
+  #tree-empty button {
+    color: var(--accent);
+    white-space: nowrap;
+    font-weight: 550;
+    min-height: 36px;
+  }
+  .tree-tags {
+    flex-wrap: wrap;
+    gap: 0.28rem;
+  }
+  .tree-tags button {
+    max-width: 100%;
+    font-size: 0.74rem;
+    background: var(--soft);
+    color: var(--muted);
+    border-radius: var(--small);
+    padding: 0.26rem 0.4rem;
+  }
+  .tree-tags button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--paper);
+  }
+  h2 {
+    font: 600 0.72rem/1.5 var(--sans);
+    text-transform: uppercase;
+    letter-spacing: 0.09em;
+    color: var(--muted);
+    margin: 1.25rem 0 0.35rem;
+    border-top: 1px solid var(--line);
+    padding-top: 1rem;
+  }
+  h2:lang(zh) {
+    letter-spacing: 0.04em;
+    font-size: 0.82rem;
+  }
+  summary {
+    list-style: none;
+    gap: 0.35rem;
+    font-weight: 600;
+    min-height: 34px;
+    border-radius: var(--small);
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary :global(svg) {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    color: var(--accent);
+  }
+  summary :global(svg:first-child) {
+    width: 13px;
+    color: var(--muted);
+  }
+  details[open] summary :global(svg:first-child) {
+    transform: rotate(90deg);
+  }
+  .number {
+    margin-left: auto;
+    font: 500 0.75rem var(--sans);
+    color: var(--muted);
+    padding-right: 0.25rem;
+  }
+  .branches {
+    border-left: 1px solid var(--line);
+    margin: 0 0 0.4rem 1.65rem;
+  }
+  .branches a {
+    display: block;
+    padding: 0.35rem 0.5rem 0.35rem 0.75rem;
+    border-left: 2px solid transparent;
+    margin-left: -1px;
+    border-radius: 0 var(--small) var(--small) 0;
+  }
+  .branches .overview {
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+  .tree-head button:hover,
+  summary:hover,
+  .branches a:hover,
+  .branches a[aria-current] {
+    background: var(--soft);
+    color: var(--accent);
+  }
+  .branches a[aria-current] {
+    border-left-color: var(--accent);
+    font-weight: 600;
+  }
+  .tree-tags button:hover,
+  #tree-clear:hover,
+  #tree-empty button:hover {
+    text-decoration: underline;
+  }
+  #tree-empty {
+    padding: 1.5rem 0;
+  }
+  @media (min-width: 1280px) {
+    #knowledge-sidebar {
+      position: sticky;
+      top: 0;
+      align-self: start;
+      border-right: 1px solid var(--line);
+    }
+    :global(html[data-sidebar="collapsed"]) #knowledge-sidebar,
+    .mobile-controls {
+      display: none;
+    }
+  }
+  @media (width < 1280px) {
+    #tree-clear,
+    #tree-empty button {
+      min-width: 44px;
+    }
+    :global(.workspace) > #knowledge-sidebar,
+    #tree-collapse {
+      display: none;
+    }
+    input,
+    .sort-line :global(select),
+    #tree-clear,
+    #tree-empty button,
+    .branches a,
+    summary,
+    .tree-tags button {
+      min-height: 44px;
+    }
+    .tree-tags button {
+      padding-inline: 0.65rem;
+      font-size: 0.82rem;
+    }
+    .branches a {
+      padding-block: 0.8rem;
+    }
+  }
+</style>

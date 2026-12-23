@@ -315,3 +315,9 @@ html[data-lang="zh"] .simulator:lang(en) {
     padding-inline: 0.6rem;
   }
 }
+@media (min-width: 1280px) and (max-width: 1360px) {
+  :root:not([data-sidebar="collapsed"]) .reader {
+    grid-template-columns: minmax(0, var(--reader-measure)) 180px;
+    gap: 2rem;
+  }
+}

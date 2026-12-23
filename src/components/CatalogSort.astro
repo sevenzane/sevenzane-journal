@@ -1,0 +1,18 @@
+---
+import { sortKeys, type SortKey } from "../lib/catalog";
+import { aria, ui, type Key } from "../lib/i18n";
+const labels: Record<SortKey, Key> = {
+  newest: "newest",
+  oldest: "oldest",
+  updated: "recentlyUpdated",
+  reading: "shortest",
+};
+---
+
+<select {...aria("sortBy")}>
+  {sortKeys.map((key) => (
+    <option value={key} data-zh={ui[labels[key]].zh}>
+      {ui[labels[key]].en}
+    </option>
+  ))}
+</select>

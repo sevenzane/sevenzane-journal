@@ -1,27 +1,14 @@
 ---
-import { catalogOf, journal, slug } from "../lib/content";
-import { sortKeys, type SortKey } from "../lib/catalog";
-import { aria, ui, type Key } from "../lib/i18n";
+import { journal, slug } from "../lib/content";
+import CatalogSort from "./CatalogSort.astro";
+import { aria, ui } from "../lib/i18n";
 import Icon from "./Icon.astro";
 import List from "./List.astro";
 import Ui from "./Ui.astro";
 
 const { posts, categories, tags } = await journal();
-const catalog = JSON.stringify(catalogOf(posts)).replaceAll("<", "\\u003c");
-const labels: Record<SortKey, Key> = {
-  newest: "newest",
-  oldest: "oldest",
-  updated: "recentlyUpdated",
-  reading: "shortest",
-};
 ---
 
-<script
-  is:inline
-  type="application/json"
-  id="articles-catalog"
-  set:html={catalog}
-/>
 <section
   id="article-filters"
   {...aria("filterArticles")}
@@ -38,13 +25,7 @@ const labels: Record<SortKey, Key> = {
         data-zh-placeholder={ui.filterPlaceholder.zh}
       />
     </label>
-    <select {...aria("sortBy")}>
-      {sortKeys.map((key) => (
-        <option value={key} data-zh={ui[labels[key]].zh}>
-          {ui[labels[key]].en}
-        </option>
-      ))}
-    </select>
+    <CatalogSort />
   </div>
   <div class="facet" role="group" aria-labelledby="category-label">
     <strong id="category-label">
@@ -225,12 +206,12 @@ const labels: Record<SortKey, Key> = {
     margin-bottom: 1.25rem;
   }
   input,
-  select,
+  .toolbar :global(select),
   button {
     min-height: 44px;
   }
   input,
-  select {
+  .toolbar :global(select) {
     border: 1px solid var(--line);
     border-radius: var(--small);
     background: var(--paper);
@@ -258,7 +239,7 @@ const labels: Record<SortKey, Key> = {
   input::placeholder {
     color: var(--muted);
   }
-  select {
+  .toolbar :global(select) {
     width: 13rem;
   }
   .facet {
@@ -338,7 +319,7 @@ const labels: Record<SortKey, Key> = {
       grid-template-columns: minmax(0, 1fr);
       gap: 0.55rem;
     }
-    select {
+    .toolbar :global(select) {
       width: 100%;
     }
     strong {

@@ -69,6 +69,12 @@ test("static routes, metadata, feed, sitemap and draft isolation", async ({
     const path = "/" + file.replace(/index.html$/, "");
     expect((await page.goto(path))?.status(), path).toBe(200);
     await expect(page.locator("h1")).toHaveCount(1);
+    await expect(
+      page.locator("#articles-catalog[data-pagefind-ignore]"),
+    ).toHaveCount(1);
+    await expect(
+      page.locator("#knowledge-sidebar[data-pagefind-ignore]"),
+    ).toHaveCount(1);
     await expect(page.locator("small.draft")).toHaveCount(0);
     await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
       "href",
@@ -118,7 +124,9 @@ test("navigation, article order, taxonomy, series and archive", async ({
   expect(dates.length).toBeGreaterThanOrEqual(4);
   expect(dates).toEqual([...dates].sort((a, b) => b - a));
   await navigate(page, "Topics");
-  await page.locator('a[href="/topics/categories/machine-learning/"]').click();
+  await page
+    .locator('main a[href="/topics/categories/machine-learning/"]')
+    .click();
   await expect(page.locator("article h3")).toContainText([
     /Training Dynamics/,
     /Gradient Descent/,
@@ -130,7 +138,7 @@ test("navigation, article order, taxonomy, series and archive", async ({
     .click();
   await expect(page.locator("article h3")).toContainText([/Gradient Descent/]);
   await navigate(page, "Series");
-  await page.getByText("Neural Optimization").click();
+  await page.locator("main").getByText("Neural Optimization").click();
   await expect(page.locator("ol h3")).toContainText([
     /Gradient Descent/,
     /Training Dynamics/,
@@ -164,7 +172,7 @@ test("math, code, copy, contents and optimization dynamics", async ({
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(
     "def descend",
   );
-  if (mobile(page)) await page.locator("summary").click();
+  if (mobile(page)) await page.locator(".toc summary").click();
   await page.locator('.toc:visible a[href="#experiment"]').click();
   await expect(page).toHaveURL(gradient + "#experiment");
   const sim = page.locator(".simulator");
@@ -279,7 +287,7 @@ for (const path of [training, "/articles/llm-inference/"]) {
 test("Pagefind searches the published bodies only", async ({ page }) => {
   await page.goto("/");
   await page.keyboard.press("Control+k");
-  const search = page.getByRole("searchbox");
+  const search = page.locator("#site-search").getByRole("searchbox");
   await expect(search).toBeFocused();
   await search.fill("deduplication");
   await expect(page.locator("#results a")).toContainText([
@@ -523,7 +531,7 @@ test("open search preserves query, hits and IME composition", async ({
 }) => {
   await page.goto("/");
   await page.locator("#open").click();
-  const query = page.getByRole("searchbox");
+  const query = page.locator("#site-search").getByRole("searchbox");
   await query.fill("momentum");
   await expect(page.getByRole("status")).toHaveText("2 found");
   const results = await page.locator("#results").innerText();
@@ -998,6 +1006,240 @@ test("article controls fit every reading width, theme and locale", async ({
               });
             }),
           ).toBe(true);
+          await switchLanguage(page);
+        }
+      }
+    }
+  }
+});
+
+test("knowledge tree docks with saved state or opens as a modal drawer", async ({
+  page,
+}) => {
+  if (mobile(page)) return checkTreeDrawer(page);
+  await page.addInitScript(() => {
+    function inspect() {
+      const sidebar = document.getElementById("knowledge-sidebar");
+      if (!sidebar) return requestAnimationFrame(inspect);
+      document.documentElement.dataset.firstTree =
+        document.documentElement.dataset.sidebar + "/" + sidebar.offsetWidth;
+    }
+    requestAnimationFrame(inspect);
+  });
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  const toggle = page.locator("#sidebar-toggle");
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-first-tree",
+    "open/268",
+  );
+  await expect(tree).toHaveCSS("position", "sticky");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  const folder = tree
+    .locator("details")
+    .filter({ hasText: "Machine Learning" });
+  const article = folder.locator('[data-post="gradient-descent"]');
+  await folder.locator("summary").click();
+  await expect(article).toBeHidden();
+  await folder.locator("summary").click();
+  await article.click();
+  await expect(page).toHaveURL(gradient);
+  await expect(article).toHaveAttribute("aria-current", "page");
+  await expect(
+    tree.locator('[data-group="series"] [aria-current="page"]'),
+  ).toHaveAttribute("href", gradient);
+  await expect(page.locator("aside.toc")).toBeVisible();
+  await folder.locator(".overview").click();
+  await expect(folder.locator(".overview")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  const series = tree.locator('[data-group="series"] .overview');
+  await series.click();
+  await expect(series).toHaveAttribute("aria-current", "page");
+  await toggle.click();
+  await expect(tree).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  expect(
+    await page.evaluate(() => localStorage.getItem("sidebar-collapsed")),
+  ).toBe("true");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-first-tree",
+    "collapsed/0",
+  );
+  await toggle.click();
+  await expect(tree).toBeVisible();
+  await page.setViewportSize({ width: 931, height: 900 });
+  await expect(tree).toBeHidden();
+  await toggle.click();
+  await expect(page.locator("#tree-drawer")).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(page.locator("#tree-drawer")).toBeHidden();
+  await expect(tree).toBeVisible();
+});
+
+test("tree filters and sorts independently of the article list and chapter order", async ({
+  page,
+}) => {
+  await page.goto("/articles/?tags=inference");
+  const tree = page.locator("#knowledge-sidebar");
+  if (mobile(page)) await page.click("#sidebar-toggle");
+  const category = tree.locator('[data-group="categories"]');
+  const ml = category
+    .locator("details")
+    .filter({ hasText: "Machine Learning" });
+  const chapters = tree.locator('[data-group="series"] [data-post]');
+  const input = tree.getByRole("searchbox");
+  const sort = tree.getByRole("combobox");
+  await expect(ml.locator("[data-post]")).toHaveText([
+    /Training Dynamics/,
+    /Gradient Descent/,
+  ]);
+  await sort.selectOption("oldest");
+  await expect(ml.locator("[data-post]")).toHaveText([
+    /Gradient Descent/,
+    /Training Dynamics/,
+  ]);
+  await sort.selectOption("updated");
+  await expect(ml.locator("[data-post]")).toHaveText([
+    /Training Dynamics/,
+    /Gradient Descent/,
+  ]);
+  await expect(chapters).toHaveText([
+    /^1\. Gradient Descent/,
+    /^2\. Training Dynamics/,
+  ]);
+  await ml.locator("summary").click();
+  await input.evaluate((el: HTMLInputElement) => {
+    el.value = "momentum";
+    el.dispatchEvent(
+      new InputEvent("input", { bubbles: true, isComposing: true }),
+    );
+  });
+  await expect(category.locator("details:visible")).toHaveCount(3);
+  await input.dispatchEvent("compositionend");
+  await expect(category.locator("details:visible")).toHaveCount(1);
+  await expect(ml.locator(".number")).toHaveText("1");
+  await expect(ml.locator("[data-post]:visible")).toHaveText([
+    /Gradient Descent/,
+  ]);
+  await input.fill("");
+  const optimization = tree.locator('[data-tree-tag="optimization"]');
+  await optimization.click();
+  await expect(ml.locator(".number")).toHaveText("2");
+  await tree.locator('[data-tree-tag="python"]').click();
+  await expect(ml.locator(".number")).toHaveText("1");
+  await input.fill("schedule");
+  await expect(tree.locator("#tree-empty")).toContainText(
+    "No matching articles.",
+  );
+  await expect(tree.locator("details:visible")).toHaveCount(0);
+  if (mobile(page)) await tree.locator(".language").click();
+  else await switchLanguage(page);
+  await expect(tree).toHaveAccessibleName("知识目录");
+  await expect(input).toHaveAttribute("placeholder", "筛选目录…");
+  await expect(sort).toHaveValue("updated");
+  await expect(sort.locator("option:checked")).toHaveText("最近更新");
+  await expect(optimization).toHaveAttribute("aria-pressed", "true");
+  await expect(tree.locator("#tree-empty")).toContainText(
+    "没有符合条件的文章。",
+  );
+  await tree.getByRole("button", { name: "重置", exact: true }).click();
+  await expect(input).toHaveValue("");
+  await expect(sort).toHaveValue("newest");
+  await expect(category.locator("details:visible")).toHaveCount(3);
+  await input.fill("tool contracts");
+  await expect(category.locator("[data-post]:visible")).toHaveText([
+    "Building Reliable AI Agents",
+  ]);
+  await tree.locator("#tree-clear").click();
+  await expect(tree.locator("#tree-clear")).toBeHidden();
+  if (mobile(page)) await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/\/articles\/\?tags=inference$/);
+  expect(await articleIds(page)).toEqual(["llm-inference"]);
+});
+
+async function checkTreeDrawer(page: Page) {
+  await page.goto(gradient);
+  const toggle = page.locator("#sidebar-toggle");
+  const tree = page.locator("#knowledge-sidebar");
+  const close = page.locator("#tree-close");
+  await expect(tree).toBeHidden();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await page.click("#menu");
+  await toggle.click();
+  await expect(page.locator("#nav")).toBeHidden();
+  await expect(close).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(tree.getByRole("searchbox")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(tree).toBeHidden();
+  await expect(toggle).toBeFocused();
+  await page.click("#reading-toggle");
+  await toggle.click();
+  await expect(page.locator("#reading-panel")).toBeHidden();
+  await page.mouse.click(380, 280);
+  await expect(toggle).toBeFocused();
+  await expect(tree).toBeHidden();
+  await toggle.click();
+  await close.click();
+  await expect(toggle).toBeFocused();
+  await expect(tree).toBeHidden();
+  await page.reload();
+  await expect(tree).toBeHidden();
+}
+
+test("knowledge shell fits all reading widths and maintains header targets", async ({
+  page,
+}) => {
+  const sizes = mobile(page)
+    ? [
+        [390, 844],
+        [320, 568],
+      ]
+    : [
+        [1728, 900],
+        [1440, 900],
+        [1280, 900],
+        [931, 900],
+      ];
+  await page.goto(gradient);
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    for (const mode of ["narrow", "medium", "wide"]) {
+      await page.click("#reading-toggle");
+      await page.click(`[data-mode-width="${mode}"]`);
+      await page.keyboard.press("Escape");
+      for (const theme of ["dark", "light"]) {
+        await page.selectOption("#theme", theme);
+        for (const locale of ["en", "zh-CN"]) {
+          await expect(page.locator("html")).toHaveAttribute("lang", locale);
+          await fits(page);
+          const header = page.locator(".mast .wrap");
+          expect(
+            await header.evaluate((el) => el.scrollWidth <= el.clientWidth),
+            [width, mode, theme, locale].join(" "),
+          ).toBe(true);
+          expect(
+            await header
+              .locator(":scope > button:visible, .theme")
+              .evaluateAll((elements) =>
+                elements.every((el) => {
+                  const box = el.getBoundingClientRect();
+                  return box.width >= 44 && box.height >= 44;
+                }),
+              ),
+          ).toBe(true);
+          if (width < 1280) await page.click("#sidebar-toggle");
+          const rail = page.locator("#knowledge-sidebar");
+          await expect(rail).toBeVisible();
+          expect(
+            await rail.evaluate((el) => el.scrollWidth <= el.clientWidth),
+          ).toBe(true);
+          await fits(page);
+          if (width < 1280) await page.keyboard.press("Escape");
           await switchLanguage(page);
         }
       }

@@ -9,6 +9,13 @@ export const pair = (en: string, zh: string): Copy => ({ en, zh });
 export const ui = {
   home: pair("Home", "首页"),
   articles: pair("Articles", "文章"),
+  knowledgeTree: pair("Knowledge Tree", "知识目录"),
+  toggleTree: pair("Toggle knowledge tree", "展开或收起知识目录"),
+  collapseTree: pair("Collapse knowledge tree", "收起知识目录"),
+  filterTree: pair("Filter tree", "筛选目录"),
+  treePlaceholder: pair("Filter tree…", "筛选目录…"),
+  clear: pair("Clear", "清空"),
+  overview: pair("Overview", "概览"),
   filterArticles: pair("Filter articles", "筛选文章"),
   filterPlaceholder: pair("Filter articles…", "筛选文章…"),
   sortBy: pair("Sort by", "排序方式"),

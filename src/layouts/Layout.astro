@@ -6,6 +6,7 @@ import Icon from "../components/Icon.astro";
 import { site } from "../config/site";
 import type { Post } from "../lib/content";
 import Ui from "../components/Ui.astro";
+import KnowledgeSidebar from "../components/KnowledgeSidebar.astro";
 import ReadingSettings from "../components/ReadingSettings.astro";
 import { preferenceScript } from "../lib/prefs";
 import Language from "../components/Language.astro";
@@ -41,6 +42,11 @@ const nav = [
     <script is:inline set:html={preferenceScript()} />
     <script is:inline>
       const root = document.documentElement;
+      root.dataset.sidebar = "open";
+      try {
+        if (localStorage.getItem("sidebar-collapsed") === "true")
+          root.dataset.sidebar = "collapsed";
+      } catch {}
       function setLocale(locale) {
         root.lang = locale;
         root.dataset.lang = locale === "zh-CN" ? "zh" : "en";
@@ -112,6 +118,15 @@ const nav = [
   <body>
     <header class="mast" data-pagefind-ignore>
       <div class="wrap flex items-center">
+        <button
+          id="sidebar-toggle"
+          aria-controls="knowledge-sidebar"
+          {...aria("toggleTree")}
+          title={ui.knowledgeTree.en}
+          data-zh-title={ui.knowledgeTree.zh}
+        >
+          <Icon name="sidebar" />
+        </button>
         <a class="brand" lang="en" href="/">
           <img src="/mark.svg" alt="" width="32" height="32" />
           <span>Sevenzane</span>
@@ -165,19 +180,27 @@ const nav = [
         </button>
       </div>
     </header>
-    <main class="wrap">
-      <slot />
-    </main>
-    <footer class="wrap flex justify-between items-center" data-pagefind-ignore>
-      <span lang="en">
-        © {new Date().getFullYear()} {site.name}
-      </span>
-      <a class="inline-flex gap-2" href="/rss.xml">
-        <Icon name="rss" />
-        RSS
-      </a>
-    </footer>
-    <dialog {...aria("searchArticles")} data-pagefind-ignore>
+    <div class="workspace">
+      <KnowledgeSidebar />
+      <div class="page-column">
+        <main class="wrap">
+          <slot />
+        </main>
+        <footer
+          class="wrap flex justify-between items-center"
+          data-pagefind-ignore
+        >
+          <span lang="en">
+            © {new Date().getFullYear()} {site.name}
+          </span>
+          <a class="inline-flex gap-2" href="/rss.xml">
+            <Icon name="rss" />
+            RSS
+          </a>
+        </footer>
+      </div>
+    </div>
+    <dialog id="site-search" {...aria("searchArticles")} data-pagefind-ignore>
       <form method="dialog" class="flex gap-2">
         <input
           type="search"
@@ -250,7 +273,7 @@ const nav = [
           String(document.querySelector("#nav")!.classList.toggle("expanded")),
         ),
       );
-      const dialog = document.querySelector("dialog")!;
+      const dialog = document.querySelector<HTMLDialogElement>("#site-search")!;
       const input = dialog.querySelector("input")!;
       const status = dialog.querySelector("p")!;
       const results = dialog.querySelector("#results")!;
@@ -276,6 +299,9 @@ const nav = [
         }
       });
       const show = () => {
+        document
+          .querySelector<HTMLDialogElement>("#tree-drawer[open]")
+          ?.close();
         dialog.showModal();
         input.focus();
         input.select();
