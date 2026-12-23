@@ -1,0 +1,291 @@
+---
+import { aria, ui } from "../lib/i18n";
+import { ranges, widths, DEFAULT_PREFS } from "../lib/prefs";
+import Ui from "./Ui.astro";
+const adjustments = [
+  { key: "fontScale", label: "fontSize", minus: "smaller", plus: "larger" },
+  { key: "leading", label: "leading", minus: "tighter", plus: "looser" },
+] as const;
+---
+
+<button
+  type="button"
+  id="reading-toggle"
+  aria-expanded="false"
+  aria-haspopup="dialog"
+  aria-controls="reading-panel"
+  {...aria("readingSettings")}
+  title={ui.readingSettings.en}
+  data-zh-title={ui.readingSettings.zh}
+  data-pagefind-ignore
+>
+  Aa
+</button>
+<section
+  id="reading-panel"
+  role="dialog"
+  aria-modal="false"
+  aria-labelledby="reading-title"
+  hidden
+  data-pagefind-ignore
+>
+  <div class="settings-head">
+    <strong id="reading-title">
+      <Ui text="readingSettings" />
+    </strong>
+    <button type="button" id="reading-close" {...aria("close")}>
+      ×
+    </button>
+  </div>
+  <fieldset>
+    <legend>
+      <Ui text="pageWidth" />
+    </legend>
+    <div class="segments">
+      {widths.map((width) => (
+        <button
+          type="button"
+          data-mode-width={width}
+          aria-pressed={width === DEFAULT_PREFS.width ? "true" : "false"}
+        >
+          <Ui text={width} />
+        </button>
+      ))}
+    </div>
+  </fieldset>
+  {adjustments.map(({ key, label, minus, plus }) => (
+    <div class="adjustment">
+      <div class="setting-label">
+        <label for={key}>
+          <Ui text={label} />
+        </label>
+        <output for={key}></output>
+      </div>
+      <div class="stepper">
+        <button type="button" {...aria(minus)}>
+          −
+        </button>
+        <input
+          id={key}
+          type="range"
+          {...ranges[key]}
+          value={DEFAULT_PREFS[key]}
+        />
+        <button type="button" {...aria(plus)}>
+          +
+        </button>
+      </div>
+    </div>
+  ))}
+  <button type="button" id="reading-reset">
+    <Ui text="defaults" />
+  </button>
+</section>
+<script>
+  import {
+    DEFAULT_PREFS,
+    STORAGE_KEY,
+    applyPrefs,
+    clampPrefs,
+    serializePrefs,
+    widths,
+    type ReadingPrefs,
+  } from "../lib/prefs";
+  const root = document.documentElement;
+  const toggle = document.querySelector<HTMLButtonElement>("#reading-toggle")!;
+  const panel = document.querySelector<HTMLElement>("#reading-panel")!;
+  const close = panel.querySelector<HTMLButtonElement>("#reading-close")!;
+  const segments =
+    panel.querySelectorAll<HTMLButtonElement>("[data-mode-width]");
+  const controls = (["fontScale", "leading"] as const).map((key) => {
+    const input = panel.querySelector<HTMLInputElement>("#" + key)!;
+    const row = input.closest<HTMLElement>(".adjustment")!;
+    const [minus, plus] = row.querySelectorAll("button");
+    const output = row.querySelector("output")!;
+    const update = () => save({ ...prefs, [key]: input.valueAsNumber });
+    function adjust(increase: boolean) {
+      if (increase) input.stepUp();
+      else input.stepDown();
+      update();
+    }
+    input.addEventListener("input", update);
+    minus.onclick = () => adjust(false);
+    plus.onclick = () => adjust(true);
+    row.addEventListener(
+      "wheel",
+      (event) => {
+        if (!event.deltaY || event.ctrlKey) return;
+        event.preventDefault();
+        adjust(event.deltaY < 0);
+      },
+      { passive: false },
+    );
+    return () => {
+      const value = prefs[key];
+      input.value = String(value);
+      output.value =
+        key === "fontScale" ? Math.round(value * 100) + "%" : value.toFixed(2);
+      input.setAttribute("aria-valuetext", output.value);
+      minus.disabled = value <= Number(input.min);
+      plus.disabled = value >= Number(input.max);
+    };
+  });
+  let prefs = clampPrefs({
+    width: root.dataset.width,
+    fontScale: parseFloat(root.style.getPropertyValue("--font-scale")),
+    leading: parseFloat(root.style.getPropertyValue("--reading-leading")),
+  });
+  function render() {
+    segments.forEach((button) =>
+      button.setAttribute(
+        "aria-pressed",
+        String(button.dataset.modeWidth === prefs.width),
+      ),
+    );
+    controls.forEach((refresh) => refresh());
+  }
+  function save(next: ReadingPrefs) {
+    prefs = clampPrefs(next);
+    applyPrefs(prefs);
+    render();
+    try {
+      localStorage.setItem(STORAGE_KEY, serializePrefs(prefs));
+    } catch {}
+  }
+  render();
+  segments.forEach(
+    (button, i) =>
+      (button.onclick = () => save({ ...prefs, width: widths[i] })),
+  );
+  panel.querySelector<HTMLButtonElement>("#reading-reset")!.onclick = () =>
+    save(DEFAULT_PREFS);
+  function setOpen(open: boolean, restore = false) {
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (open) {
+      document.querySelector("#nav")?.classList.remove("expanded");
+      document.querySelector("#menu")?.setAttribute("aria-expanded", "false");
+      close.focus({ preventScroll: true });
+    } else if (restore) toggle.focus({ preventScroll: true });
+  }
+  toggle.onclick = () => setOpen(!!panel.hidden);
+  close.onclick = () => setOpen(false, true);
+  document.addEventListener("keydown", (event) => {
+    if (!panel.hidden && event.key === "Escape" && !event.isComposing)
+      setOpen(false, true);
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")
+      setOpen(false);
+  });
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    if (
+      !panel.hidden &&
+      target instanceof Element &&
+      !panel.contains(target) &&
+      !target.closest("#reading-toggle,.mast .language")
+    )
+      setOpen(false);
+  });
+</script>
+<style>
+  #reading-toggle,
+  #reading-panel button {
+    min-height: 44px;
+    justify-content: center;
+    border-radius: var(--small);
+  }
+  #reading-toggle {
+    width: 44px;
+    font: 600 1.18rem var(--serif);
+    letter-spacing: -0.04em;
+  }
+  #reading-toggle:hover,
+  #reading-toggle[aria-expanded="true"],
+  #reading-panel button:hover:not(:disabled) {
+    background: var(--soft);
+    color: var(--accent);
+  }
+  #reading-panel {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 3;
+    width: min(324px, 100vw - 1.5rem);
+    max-height: calc(100dvh - 100px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    box-shadow: 0 12px 38px rgb(0 0 0 / 0.14);
+    border-radius: var(--radius);
+    padding: 0.6rem 1.15rem 0.8rem;
+    font: 500 0.89rem/1.5 var(--sans);
+  }
+  .settings-head,
+  .setting-label,
+  .stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+  }
+  .settings-head {
+    border-bottom: 1px solid var(--line);
+    font-size: 1rem;
+    padding-bottom: 0.3rem;
+  }
+  #reading-close {
+    width: 44px;
+    font-size: 1.4rem;
+    color: var(--muted);
+    margin-right: -0.55rem;
+  }
+  fieldset,
+  .adjustment {
+    margin-top: 0.95rem;
+    min-width: 0;
+  }
+  .segments {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    background: var(--soft);
+    border-radius: var(--small);
+    padding: 3px;
+    margin-top: 0.45rem;
+  }
+  #reading-panel .segments button[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--paper);
+  }
+  output {
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+  }
+  .stepper {
+    margin-top: 0.25rem;
+  }
+  .stepper button {
+    width: 44px;
+    font-size: 1.15rem;
+    border: 1px solid var(--line);
+  }
+  .stepper input {
+    min-width: 0;
+    width: 100%;
+    accent-color: var(--accent);
+    height: 44px;
+    cursor: pointer;
+  }
+  #reading-reset {
+    width: 100%;
+    color: var(--accent);
+    margin-top: 0.85rem;
+    font-size: 0.87rem;
+  }
+  @media (max-width: 930px) {
+    #reading-panel {
+      right: 0.75rem;
+    }
+  }
+</style>

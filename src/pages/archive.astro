@@ -21,6 +21,11 @@ import { journal, url } from "../lib/content";
             {posts.map((p) => (
               <a class="block py-2" href={url(p)}>
                 <span lang="en">{p.data.title}</span>
+                {p.data.draft && (
+                  <small class="draft" data-pagefind-ignore>
+                    <Ui text="draft" />
+                  </small>
+                )}
                 {p.data.sample && (
                   <small>
                     <Ui text="sample" />

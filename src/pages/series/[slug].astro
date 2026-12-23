@@ -23,6 +23,11 @@ const { title, description, chapters } = Astro.props;
         <li class="row">
           <span class="accent">
             <Ui text="part" count={p.data.seriesOrder} />
+            {p.data.draft && (
+              <small class="draft" data-pagefind-ignore>
+                <Ui text="draft" />
+              </small>
+            )}
             {p.data.sample && (
               <>
                 {" "}

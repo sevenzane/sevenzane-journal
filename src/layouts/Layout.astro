@@ -6,6 +6,8 @@ import Icon from "../components/Icon.astro";
 import { site } from "../config/site";
 import type { Post } from "../lib/content";
 import Ui from "../components/Ui.astro";
+import ReadingSettings from "../components/ReadingSettings.astro";
+import { preferenceScript } from "../lib/prefs";
 import Language from "../components/Language.astro";
 import { ui, aria, type Copy } from "../lib/i18n";
 interface Props {
@@ -36,6 +38,7 @@ const nav = [
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script is:inline set:html={preferenceScript()} />
     <script is:inline>
       const root = document.documentElement;
       function setLocale(locale) {
@@ -111,7 +114,7 @@ const nav = [
       <div class="wrap flex items-center">
         <a class="brand" lang="en" href="/">
           <img src="/mark.svg" alt="" width="32" height="32" />
-          Sevenzane
+          <span>Sevenzane</span>
         </a>
         <nav id="nav" {...aria("main")}>
           {nav.map(([label, href]) => (
@@ -132,6 +135,7 @@ const nav = [
           <Ui text="search" />
           <kbd>⌘ K</kbd>
         </button>
+        <ReadingSettings />
         <Language />
         <label class="theme" title={ui.theme.en} data-zh-title={ui.theme.zh}>
           {(["system", "light", "dark"] as const).map((mode) => (

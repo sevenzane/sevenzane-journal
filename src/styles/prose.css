@@ -1,9 +1,11 @@
 .reader {
   display: grid;
-  grid-template-columns: minmax(0, 70ch) minmax(180px, 225px);
+  grid-template-columns: minmax(0, var(--reader-measure)) minmax(180px, 225px);
   justify-content: center;
   gap: var(--gap);
-  font: 19px/1.8 var(--serif);
+  font-family: var(--serif);
+  font-size: calc(19px * var(--font-scale));
+  line-height: var(--reading-leading);
 }
 .reader article {
   min-width: 0;
@@ -17,8 +19,8 @@
   font-family: var(--sans);
 }
 .summary {
-  font-size: 1.08rem;
-  line-height: 1.65;
+  font-size: calc(1.08rem * var(--font-scale));
+  line-height: var(--reading-leading);
 }
 .reader .links {
   margin: 1rem 0 2rem;
@@ -61,6 +63,20 @@ details.toc {
   color: inherit;
   margin: 1em 0;
 }
+.prose h2 {
+  font-size: calc(1.8rem * var(--font-scale));
+}
+.prose h3 {
+  font-size: calc(1.55rem * var(--font-scale));
+}
+@media (max-width: 700px) {
+  .prose h2 {
+    font-size: calc(1.55rem * var(--font-scale));
+  }
+  .prose h3 {
+    font-size: calc(1.4rem * var(--font-scale));
+  }
+}
 .prose h2,
 .prose h3 {
   margin: 1.65em 0 0.7em;
@@ -85,10 +101,12 @@ details.toc {
   padding: 0.1em 0.3em;
   font-size: 0.84em;
 }
+.prose pre {
+  font-size: calc(0.86rem * var(--font-scale));
+}
 .prose pre,
 .codebar {
   padding: 1rem;
-  font-size: 0.86rem;
   line-height: 1.65;
   border: 1px solid var(--line);
   border-radius: 0 0 var(--small) var(--small);
@@ -119,9 +137,11 @@ details.toc {
   width: 100%;
   border-collapse: collapse;
 }
+.reader :is(.table-wrap, .panel) {
+  font-size: calc(0.96rem * var(--font-scale));
+}
 .table-wrap,
 .panel {
-  font-size: 0.96rem;
   line-height: 1.65;
   margin: 1.6rem 0;
 }
@@ -167,8 +187,8 @@ caption {
 .chart {
   height: 255px;
 }
-.simulator {
-  font-size: 0.88rem;
+.reader .simulator {
+  font-size: calc(0.88rem * var(--font-scale));
 }
 .simulator select,
 .actions button {
@@ -228,8 +248,8 @@ caption {
 }
 @media (max-width: 930px) {
   .reader {
-    grid-template-columns: minmax(0, 70ch);
-    font-size: 18px;
+    grid-template-columns: minmax(0, var(--reader-measure));
+    font-size: calc(18px * var(--font-scale));
   }
   aside.toc {
     display: none;

@@ -19,6 +19,11 @@ const d = post.data;
   </time>
   {detail && d.updatedAt && <Ui text={dateCopy(d.updatedAt, true)} />}
   <Ui text="reading" count={minutes(post)} />
+  {d.draft && (
+    <small class="draft" data-pagefind-ignore>
+      <Ui text="draft" />
+    </small>
+  )}
   {d.sample && (
     <small>
       <Ui text="sample" />

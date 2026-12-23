@@ -69,6 +69,7 @@ test("static routes, metadata, feed, sitemap and draft isolation", async ({
     const path = "/" + file.replace(/index.html$/, "");
     expect((await page.goto(path))?.status(), path).toBe(200);
     await expect(page.locator("h1")).toHaveCount(1);
+    await expect(page.locator("small.draft")).toHaveCount(0);
     await expect(page.locator("link[rel=canonical]")).toHaveAttribute(
       "href",
       /^https?:/,
@@ -582,6 +583,215 @@ test("both languages fit light and dark layouts", async ({ page }) => {
           );
           await switchLanguage(page);
         }
+      }
+    }
+  }
+});
+
+test("reading panel translates live and restores keyboard focus", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const toggle = page.locator("#reading-toggle");
+  const panel = page.locator("#reading-panel");
+  await toggle.click();
+  await expect(panel).toHaveAccessibleName("Reading settings");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  await expect(panel).toBeHidden();
+  await toggle.click();
+  await page.mouse.click(2, 120);
+  await expect(panel).toBeHidden();
+  await toggle.click();
+  await switchLanguage(page);
+  await expect(panel).toBeVisible();
+  await expect(panel).toHaveAccessibleName("阅读设置");
+  await expect(panel.getByRole("slider")).toHaveCount(2);
+  await expect(panel.locator("label")).toHaveText(["字号", "行距"]);
+  await expect(panel.locator("[aria-pressed]")).toHaveText([
+    "窄",
+    "中",
+    "铺满",
+  ]);
+  await expect(page.locator("#reading-reset")).toHaveText("恢复默认");
+  await switchLanguage(page);
+  await panel.getByRole("slider", { name: "Font size" }).focus();
+  await page.keyboard.press("Escape");
+  await expect(toggle).toBeFocused();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await toggle.click();
+  await page.locator("#reading-close").click();
+  await expect(panel).toBeHidden();
+});
+
+test("reading widths resize the article and directory", async ({ page }) => {
+  for (const path of [gradient, "/articles/"]) {
+    await page.goto(path);
+    await page.evaluate(() => document.fonts.ready);
+    await page.click("#reading-toggle");
+    let last = [0, 0];
+    for (const width of ["narrow", "medium", "wide"]) {
+      const button = page.locator(`[data-mode-width="${width}"]`);
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      await expect(page.locator("html")).toHaveAttribute("data-width", width);
+      const sizes = await page
+        .locator("main.wrap, .prose, .narrow")
+        .evaluateAll((nodes) => nodes.map((n) => n.clientWidth));
+      expect(sizes).toHaveLength(2);
+      if (!mobile(page))
+        sizes.forEach((size, i) => expect(size).toBeGreaterThan(last[i]));
+      last = sizes;
+      expect(
+        await page
+          .locator(".mast .wrap")
+          .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      ).toBe(true);
+      await fits(page);
+    }
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-width", "wide");
+  }
+});
+
+test("reading controls step, persist before paint and reset", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  const base = mobile(page) ? 18 : 19;
+  const paragraph = page.locator(".prose p").first();
+  const font = page.locator("#fontScale");
+  const leading = page.locator("#leading");
+  const output = page.locator("#reading-panel output");
+  const metrics = async (scale: number, height: number) => {
+    const [size, line] = await paragraph.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return [parseFloat(css.fontSize), parseFloat(css.lineHeight)];
+    });
+    expect(size).toBeCloseTo(base * scale);
+    expect(line).toBeCloseTo(base * scale * height);
+  };
+  await page.click("#reading-toggle");
+  await page.click('[data-mode-width="wide"]');
+  await font.press("Home");
+  await expect(output.first()).toHaveText("85%");
+  await metrics(0.85, 1.8);
+  await page.getByRole("button", { name: "Increase font size" }).click();
+  await expect(font).toHaveValue("0.9");
+  await page.getByRole("button", { name: "Decrease font size" }).click();
+  await expect(font).toHaveValue("0.85");
+  await font.press("End");
+  await expect(output.first()).toHaveText("130%");
+  await metrics(1.3, 1.8);
+  // The sample article has no H3. Measure one in the same prose context.
+  const headingRatio = await paragraph.evaluate((body) => {
+    const heading = document.createElement("h3");
+    body.before(heading);
+    const size = (el: Element) => parseFloat(getComputedStyle(el).fontSize);
+    const ratio = size(heading) / size(body);
+    heading.remove();
+    return ratio;
+  });
+  expect(headingRatio).toBeGreaterThan(1.2);
+  await font.hover();
+  await page.mouse.wheel(0, 100);
+  await expect(output.first()).toHaveText("125%");
+  await leading.hover();
+  await page.mouse.wheel(0, -100);
+  await expect(output.last()).toHaveText("1.85");
+  expect(await page.evaluate(() => scrollY)).toBe(0);
+  await metrics(1.25, 1.85);
+  await page.addInitScript(() => {
+    function sample() {
+      if (!document.querySelector("main")) return requestAnimationFrame(sample);
+      const root = document.documentElement;
+      root.dataset.firstPrefs = [
+        root.dataset.width,
+        root.style.getPropertyValue("--font-scale"),
+        root.style.getPropertyValue("--reading-leading"),
+      ].join("/");
+    }
+    requestAnimationFrame(sample);
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-first-prefs",
+    "wide/1.25/1.85",
+  );
+  await metrics(1.25, 1.85);
+  await page.click("#reading-toggle");
+  await expect(output).toHaveText(["125%", "1.85"]);
+  await page.click("#reading-reset");
+  await expect(output).toHaveText(["100%", "1.80"]);
+  await metrics(1, 1.8);
+  await expect(page.locator("html")).toHaveAttribute("data-width", "medium");
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("reading-prefs")!),
+    ),
+  ).toEqual({ width: "medium", fontScale: 1, leading: 1.8 });
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "reading-prefs",
+      JSON.stringify({ width: "invalid", fontScale: 9, leading: 0 }),
+    ),
+  );
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-first-prefs",
+    "medium/1.3/1.5",
+  );
+  await page.evaluate(() => localStorage.setItem("reading-prefs", "{"));
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-first-prefs",
+    "medium/1/1.8",
+  );
+});
+
+test("wide layout and open reading panel fit at maximum scale", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "reading-prefs",
+      JSON.stringify({ width: "wide", fontScale: 1.3, leading: 2.2 }),
+    ),
+  );
+  for (const [width, height] of mobile(page)
+    ? [
+        [390, 844],
+        [320, 568],
+      ]
+    : [
+        [1440, 900],
+        [931, 900],
+      ]) {
+    await page.setViewportSize({ width, height });
+    for (const path of ["/", "/articles/", gradient]) {
+      await page.goto(path);
+      for (const mode of ["light", "dark"]) {
+        await page.selectOption("#theme", mode);
+        await page.click("#reading-toggle");
+        for (const lang of ["en", "zh-CN"]) {
+          await expect(page.locator("html")).toHaveAttribute("lang", lang);
+          await expect(page.locator("#fontScale")).toHaveValue("1.3");
+          await fits(page);
+          const panel = page.locator("#reading-panel");
+          await expect(panel).toBeInViewport({ ratio: 1 });
+          for (const selector of [".mast .wrap", "#reading-panel"]) {
+            expect(
+              await page
+                .locator(selector)
+                .evaluate((el) => el.scrollWidth <= el.clientWidth),
+              selector,
+            ).toBe(true);
+          }
+          const box = await page.locator("#reading-toggle").boundingBox();
+          expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(44);
+          await switchLanguage(page);
+        }
+        await page.keyboard.press("Escape");
       }
     }
   }
