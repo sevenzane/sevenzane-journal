@@ -175,7 +175,8 @@ const adjustments = [
     if ((event as ToggleEvent).newState === "open") setOpen(false);
   });
   toggle.onclick = () => {
-    if (themes.matches(":popover-open")) themes.hidePopover();
+    if ("popover" in HTMLElement.prototype && themes.matches(":popover-open"))
+      themes.hidePopover();
     setOpen(!!panel.hidden);
   };
   close.onclick = () => setOpen(false, true);

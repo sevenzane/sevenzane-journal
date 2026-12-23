@@ -122,25 +122,27 @@ const previous = group?.chapters[i - 1],
           )}
         </nav>
       )}
-      <section class="related" data-pagefind-ignore>
-        <div class="sectionHead">
-          <h2>
-            <Ui text="continueReading" />
-          </h2>
-          <a href="/articles/">
-            <Ui text="allArticles" />
-          </a>
-        </div>
-        {related.map((other) => (
-          <a href={url(other)}>
-            <strong lang="en">{other.data.title}</strong>
-            <span>
-              <span lang="en">{other.data.category}</span> ·{" "}
-              <Ui text="reading" count={minutes(other)} />
-            </span>
-          </a>
-        ))}
-      </section>
+      {related.length > 0 && (
+        <section class="related" data-pagefind-ignore>
+          <div class="sectionHead">
+            <h2>
+              <Ui text="continueReading" />
+            </h2>
+            <a href="/articles/">
+              <Ui text="allArticles" />
+            </a>
+          </div>
+          {related.map((other) => (
+            <a href={url(other)}>
+              <strong lang="en">{other.data.title}</strong>
+              <span>
+                <span lang="en">{other.data.category}</span> ·{" "}
+                <Ui text="reading" count={minutes(other)} />
+              </span>
+            </a>
+          ))}
+        </section>
+      )}
     </article>
     {toc.length > 0 && (
       <aside class="toc" data-pagefind-ignore>
@@ -153,31 +155,48 @@ const previous = group?.chapters[i - 1],
   </div>
   <script>
     import { currentLocale, translate } from "../../lib/i18n";
-    const anchors = document.querySelectorAll<HTMLAnchorElement>("aside.toc a");
+    // The desktop aside and the mobile disclosure share one active heading.
+    const anchors = Array.from(
+      document.querySelectorAll<HTMLAnchorElement>(".toc a"),
+      (link) => ({ link, hash: link.hash }),
+    );
+    const headings = [
+      ...new Map(
+        anchors.map(({ hash }) => [
+          hash,
+          document.getElementById(decodeURIComponent(hash.slice(1))),
+        ]),
+      ),
+    ];
     const article = document.querySelector<HTMLElement>(".reader article")!;
     const progress = document.getElementById("reading-progress")!;
+    let frame = 0;
     const update = () => {
+      frame = 0;
       const { top, height } = article.getBoundingClientRect();
       const distance = height - innerHeight;
       const ratio =
         distance > 0 ? Math.min(1, Math.max(0, -top / distance)) : 0;
       progress.style.transform = "scaleX(" + ratio + ")";
       progress.setAttribute("aria-valuenow", String(Math.round(100 * ratio)));
-      let current = anchors[0];
-      for (const link of anchors) {
-        const heading = document.getElementById(
-          decodeURIComponent(link.hash.slice(1)),
-        );
-        if (heading && heading.getBoundingClientRect().top <= 100)
-          current = link;
+      let current = anchors[0]?.hash;
+      for (const [hash, heading] of headings)
+        if (heading && heading.getBoundingClientRect().top <= 100) current = hash;
+      for (const { link, hash } of anchors) {
+        const active = hash === current;
+        link.classList.toggle("active", active);
+        if (active) link.setAttribute("aria-current", "location");
+        else link.removeAttribute("aria-current");
       }
-      for (const link of anchors)
-        link.classList.toggle("active", link === current);
+    };
+    // Coalesce scroll, resize and layout notifications into one frame.
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
     };
     update();
-    window.addEventListener("scroll", update, { passive: true });
-    window.addEventListener("resize", update);
-    new ResizeObserver(update).observe(article);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    new ResizeObserver(schedule).observe(article);
 
     function bindCopy(
       button: HTMLButtonElement,

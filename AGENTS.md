@@ -20,6 +20,7 @@ Read the article and related chapters before editing. Check Git status, preserve
 The schema lives in `src/content.config.ts`. Use nonempty `title`, `description` and `category`, plus an ISO `publishedAt` date. Quote YAML strings containing colons or other special characters. Use `updatedAt` for substantive revisions. Choose established category and tag spellings from the Topics page. Distinct names must produce distinct slugs within each taxonomy.
 
 - `tags` defaults to an empty array. Use string labels.
+- `subcategory` is optional. It nests under `category` and adds `/topics/categories/<category>/<subcategory>/`. Slugs must stay unique among the subcategories of one parent.
 - `series` is a lowercase kebab-case ID. Pair it with a unique positive integer `seriesOrder`. Set both or neither. Optional series title and summary belong in the series metadata in `src/lib/content.ts`.
 - `draft`, `featured` and `sample` default to false. Home gives the newest featured article the only illustrated card. Use compact secondary cards for all other featured posts. Reserve `sample: true` for demonstration content. Keep the speculative decoding fixture in draft status.
 - An optional `cover` needs a `src` URL and descriptive `alt`. Add a `caption` when context or attribution helps. Use root-relative paths for files under `public/`. Public assets ship even when a referring article is a draft. Keep confidential assets outside the project.
@@ -30,13 +31,19 @@ All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive 
 
 - Pass the posts returned by `journal()` to `catalogOf(posts)` in `src/lib/content.ts`. Both explorers read the same `#articles-catalog` JSON. Keep the browser payload free of publication flags such as `draft`. Preserve the `sample` marker.
 - Keep `src/lib/catalog.ts` independent of Astro. Reuse its filtering, sorting and URL helpers and the shared `CatalogSort.astro` selector. Match all selected tags, keep tree filters independent of the directory URL and preserve series chapter order.
+- Reuse `ArticleExplorer.astro` for `/articles/` and for category, subcategory and tag overviews. Lock the route scope through its props and keep scoped fields out of the shared URL.
+- Use `SelectMenu.astro` and `src/lib/dropdown.ts` for every selector instead of a native `<select>`. Keep the popover in the top layer, restore focus to the trigger on close, and let the module disable the control when the Popover API is missing.
+- Use `src/lib/sidebar.ts` for the resize handle. Keep the width within `--sidebar-min` and `--sidebar-max` in `src/styles/tokens.css`, persist it under `sidebar-width` and apply it before first paint.
+- Use `src/lib/search.ts` for the command palette. Production queries Pagefind and development falls back to the catalog JSON. Keep excerpts text-only and keep result metadata in the catalog.
 - Use `src/lib/prefs.ts` for reading defaults, limits, validation and pre-paint application of `reading-prefs`. Define width modes through `--wrap-max`, `--narrow-max` and `--reader-measure` in `src/styles/tokens.css`. Apply `--font-scale` and `--reading-leading` to reading content while keeping navigation and controls stable.
+- Keep one `katex` version in `package.json` for both the stylesheet import and `rehype-katex`.
 
 ## Reading and navigation
 
 - Keep interactive boundaries on `--border-control` and decorative dividers on `--line`. Use semantic surface and shadow tokens in both themes. Use `--dur-fast`, `--dur-base` and `--ease-out` for targeted transitions. Preserve the reduced-motion overrides and automatic scrolling.
-- Keep the skip link first in the tab order. Breadcrumbs end with the non-link current page. Preserve stable H2/H3 IDs for the TOC and heading copy buttons. Exclude these controls, article progress, back-to-top, footer and related reading from Pagefind.
-- Use `relatedPosts()` with the journal collection. Rank by shared tags and category, then publication date. Keep the existing chapter links.
+- Keep the skip link first in the tab order. Breadcrumbs end with the non-link current page. Preserve stable H2/H3 IDs for the TOC and heading copy buttons. Mark the active heading with `aria-current="location"` in both the sticky contents and the inline disclosure, and coalesce scroll-spy work into one animation frame. Exclude these controls, article progress, back-to-top, footer and related reading from Pagefind.
+- Use `relatedPosts()` with the journal collection. Rank by shared tags and category, then publication date. Keep the existing chapter links and omit the related section when nothing matches.
+- Keep the tree query results in `.tree-matches` with a polite `#tree-summary`, and keep the rail free of horizontal overflow.
 - Check `@media print` in both themes. Keep the article single-column, hide controls, expose external prose URLs and avoid splitting figures, code or tables. Let visible islands render before checking PDF output.
 
 ## Write and illustrate
@@ -76,6 +83,6 @@ Reuse these components whenever their data model fits. Add a component only for 
 
 Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, then `pnpm test`. Search requires the production preview. Check the new title and a body phrase there. For drafts, verify absence from generated HTML, catalog JSON, RSS, sitemaps and search results.
 
-Test both languages and themes at 320, 390, 931, 1280, 1440 and 1728 pixels across all three reading widths. Check horizontal overflow, drawer focus, sidebar collapse and the largest text size. Inspect long equations, diagrams, copy controls, keyboard navigation and the mobile contents disclosure at 1440×900 and 390×844.
+Test both languages and themes at 320, 390, 931, 1280, 1440 and 1728 pixels across all three reading widths. Check horizontal overflow, drawer focus, sidebar collapse, sidebar resize bounds and the largest text size. Inspect long equations, diagrams, copy controls, dropdown and command palette keyboard navigation and the mobile contents disclosure at 1440×900 and 390×844.
 
 Future authoring skills can automate source review, example checks or diagram selection. Read the live schema and component interfaces in each skill. Keep one publication filter and one test workflow. Document any new component here and cover it with a representative article and browser assertion.

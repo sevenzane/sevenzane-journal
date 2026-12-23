@@ -1040,7 +1040,13 @@ test("open search preserves query, hits and IME composition", async ({
   const query = page.locator("#site-search").getByRole("searchbox");
   await query.fill("momentum");
   await expect(page.getByRole("status")).toHaveText("2 found");
-  const results = await page.locator("#results").innerText();
+  const hrefs = await page
+    .locator("#results a")
+    .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+  const titles = await page.locator("#results strong").allInnerTexts();
+  await expect(page.locator("#results [data-minutes]").first()).toHaveText(
+    /\d+ min read/,
+  );
   const toggle = page.locator("dialog .language");
   await expect(toggle).toHaveAttribute("title", "Switch language: 中文");
   await toggle.click();
@@ -1049,12 +1055,20 @@ test("open search preserves query, hits and IME composition", async ({
   await expect(page.getByRole("status")).toHaveText("找到 2 条结果");
   await expect(query).toHaveAttribute("placeholder", "搜索文章…");
   await expect(query).toHaveValue("momentum");
-  expect(await page.locator("#results").innerText()).toBe(results);
+  expect(
+    await page
+      .locator("#results a")
+      .evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href"))),
+  ).toEqual(hrefs);
+  expect(await page.locator("#results strong").allInnerTexts()).toEqual(titles);
+  await expect(page.locator("#results [data-minutes]").first()).toHaveText(
+    /分钟阅读/,
+  );
   await query.dispatchEvent("keydown", { key: "Enter", isComposing: true });
   await expect(page.getByRole("dialog")).toBeVisible();
   await query.fill("Proposalverification");
   await expect(page.getByRole("status")).toHaveText("未找到结果");
-  await page.getByText("关闭").click();
+  await page.getByRole("button", { name: "关闭", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 test("both languages fit light and dark layouts", async ({ page }) => {
@@ -2679,5 +2693,247 @@ test("print keeps the article and removes screen controls in either theme", asyn
       page.locator('.simulator svg[role="img"]').first(),
     ).toBeVisible();
     await fits(page);
+  }
+});
+
+test("command search navigates hits with the keyboard", async ({ page }) => {
+  await page.goto("/");
+  const trigger = page.locator("#open");
+  const dialog = page.locator("#site-search");
+  const input = dialog.getByRole("searchbox");
+  const results = page.locator("#results");
+  const hits = results.getByRole("option");
+  const active = page.locator('#results [aria-selected="true"]');
+
+  await trigger.click();
+  await expect(input).toBeFocused();
+  await expect(results).toHaveAttribute("role", "listbox");
+  await input.fill("momentum");
+  await expect(page.getByRole("status")).toHaveText("2 found");
+  await expect(hits).toHaveCount(2);
+  await expect(active).toHaveCount(1);
+  await expect(hits.nth(0)).toHaveAttribute("aria-selected", "true");
+  await expect(input).toHaveAttribute("aria-activedescendant", "search-hit-0");
+
+  await page.keyboard.press("ArrowDown");
+  await expect(hits.nth(1)).toHaveAttribute("aria-selected", "true");
+  await expect(hits.nth(0)).toHaveAttribute("aria-selected", "false");
+  await expect(input).toHaveAttribute("aria-activedescendant", "search-hit-1");
+
+  await page.keyboard.press("ArrowUp");
+  await expect(hits.nth(0)).toHaveAttribute("aria-selected", "true");
+
+  await page.keyboard.press("End");
+  await expect(hits.last()).toHaveAttribute("aria-selected", "true");
+  await expect(input).toHaveAttribute("aria-activedescendant", "search-hit-1");
+
+  await page.keyboard.press("Home");
+  await expect(hits.first()).toHaveAttribute("aria-selected", "true");
+  await expect(active).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await input.fill("momentum");
+  await expect(hits).toHaveCount(2);
+  await page.keyboard.press("ArrowDown");
+  const href = await hits.nth(1).getAttribute("href");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(href!.replace(/\//g, "\\/") + "$"));
+});
+
+test("command search shows badges, text-only excerpts and localized chrome", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const dialog = page.locator("#site-search");
+  const input = dialog.getByRole("searchbox");
+  await page.locator("#open").click();
+  await input.fill("momentum");
+  const first = page.locator("#results a").first();
+  await expect(first.locator(".result-category")).toHaveText(
+    /Machine Learning/,
+  );
+  await expect(first.locator("[data-minutes]")).toHaveText(/^\d+ min read$/);
+  const excerpt = first.locator(".excerpt");
+  await expect(excerpt).not.toBeEmpty();
+  await expect(excerpt.locator("*")).toHaveCount(0);
+  await expect(dialog.locator(".search-hints")).toHaveText(
+    "↑↓ Navigate · ↵ Open · Esc Close",
+  );
+  await expect(page.getByRole("status")).toHaveText("2 found");
+
+  await dialog.locator(".language").click();
+  await expect(page.getByRole("status")).toHaveText("找到 2 条结果");
+  await expect(dialog.locator(".search-hints")).toHaveText(
+    "↑↓ 切换 · ↵ 打开 · Esc 关闭",
+  );
+  await expect(first.locator("[data-minutes]")).toHaveText(/分钟阅读$/);
+  await expect(first.locator(".result-category")).toHaveText(
+    /Machine Learning/,
+  );
+});
+
+test("tree search lists matching taxonomy beside the filtered tree", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  const tree = page.locator("#knowledge-sidebar");
+  const drawer = mobile(page);
+  if (drawer) await page.click("#sidebar-toggle");
+  const input = tree.getByRole("searchbox");
+  const matches = tree.locator(".tree-matches");
+  const summary = tree.locator("#tree-summary");
+  const shown = matches.locator(".tree-match:not([hidden])");
+
+  await expect(matches).toBeHidden();
+  await expect(summary).toHaveText("");
+  await expect(summary).toHaveAttribute("aria-live", "polite");
+
+  await input.fill("optimization");
+  await expect(matches).toBeVisible();
+  expect(
+    await shown.evaluateAll((nodes) =>
+      nodes.map((node) => node.getAttribute("data-match-kind")),
+    ),
+  ).toEqual(["subcategory", "series", "tag"]);
+  await expect(summary).toHaveText("2 articles · 3 direct matches");
+  await expect(shown.first().locator(".match-kind")).toHaveText("Subcategory");
+  await expect(shown.first()).toHaveAttribute(
+    "href",
+    "/topics/categories/machine-learning/optimization/",
+  );
+  expect(
+    await tree.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+  await fits(page);
+
+  if (drawer) await page.locator("#tree-close").click();
+  await switchLanguage(page);
+  if (drawer) await page.click("#sidebar-toggle");
+  await expect(summary).toHaveText("2 篇文章 · 3 个直接匹配项");
+  await expect(shown.first().locator(".match-kind")).toHaveText("子分类");
+  expect(
+    await tree.evaluate((el) => el.scrollWidth <= el.clientWidth),
+  ).toBe(true);
+
+  await shown.first().click();
+  await expect(page).toHaveURL(
+    "/topics/categories/machine-learning/optimization/",
+  );
+});
+
+test("tree search hides the match list when the query is cleared", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  if (mobile(page)) await page.click("#sidebar-toggle");
+  const input = tree.getByRole("searchbox");
+  const matches = tree.locator(".tree-matches");
+  const summary = tree.locator("#tree-summary");
+
+  await input.fill("neural");
+  await expect(matches).toBeVisible();
+  await expect(
+    matches.locator('.tree-match:not([hidden])[data-match-kind="series"]'),
+  ).toHaveCount(1);
+  await expect(summary).toContainText("direct matches");
+
+  await input.fill("");
+  await expect(matches).toBeHidden();
+  await expect(summary).toHaveText("");
+  await expect(tree.locator("#tree-clear")).toBeHidden();
+});
+
+test("article polish keeps the interface face, borderless theme and 44px targets", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await page.locator(".simulator").scrollIntoViewIfNeeded();
+  await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+  const family = await page
+    .locator(".simulator .select-trigger")
+    .evaluate((el) => getComputedStyle(el).fontFamily);
+  expect(family).toContain("Inter Variable");
+  expect(family).not.toContain("Source Serif");
+
+  const theme = page.locator("#theme");
+  expect(
+    await theme.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        width: style.borderTopWidth,
+        style: style.borderTopStyle,
+        background: style.backgroundColor,
+      };
+    }),
+  ).toEqual({
+    width: "0px",
+    style: "none",
+    background: "rgba(0, 0, 0, 0)",
+  });
+  await theme.hover();
+  await expect
+    .poll(() =>
+      theme.evaluate((el) => getComputedStyle(el).backgroundColor),
+    )
+    .not.toBe("rgba(0, 0, 0, 0)");
+  await page.mouse.move(2, 2);
+
+  const anchor = page.locator(".prose .heading-anchor").first();
+  await anchor.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  const target = await anchor.evaluate((el) => {
+    const before = getComputedStyle(el, "::before");
+    const rect = el.getBoundingClientRect();
+    const inset = parseFloat(before.top);
+    return {
+      position: before.position,
+      width: rect.width - 2 * inset,
+      height: rect.height - 2 * inset,
+      hit:
+        document.elementFromPoint(rect.right + 4, rect.top + rect.height / 2) ===
+        el,
+    };
+  });
+  expect(target.position).toBe("absolute");
+  expect(target.width).toBeGreaterThanOrEqual(44);
+  expect(target.height).toBeGreaterThanOrEqual(44);
+  expect(target.hit).toBe(true);
+  expect(await anchor.evaluate((el) => el.textContent)).toBe("#");
+});
+
+test("both contents copies mark the active heading with aria-current", async ({
+  page,
+}) => {
+  for (const [width, visible, hidden] of [
+    [1440, "aside.toc", "details.toc"],
+    [390, "details.toc", "aside.toc"],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(gradient);
+    await expect(page.locator(visible)).toBeVisible();
+    await expect(page.locator(hidden)).toBeHidden();
+    const heading = page.locator(".prose h2[id]").nth(1);
+    const id = await heading.getAttribute("id");
+    await heading.evaluate((el) =>
+      el.scrollIntoView({ block: "start", behavior: "instant" }),
+    );
+    for (const copy of ["aside.toc", "details.toc"]) {
+      await expect(
+        page.locator(`${copy} a[aria-current="location"]`),
+      ).toHaveCount(1);
+      await expect(page.locator(`${copy} a[href="#${id}"]`)).toHaveAttribute(
+        "aria-current",
+        "location",
+      );
+      await expect(
+        page.locator(`${copy} a[aria-current="page"]`),
+      ).toHaveCount(0);
+    }
   }
 });

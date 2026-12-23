@@ -21,6 +21,11 @@ export function bindDropdown(
   commit: (value: string) => void,
 ) {
   const panel = panelFor(trigger);
+  if (!("popover" in HTMLElement.prototype)) {
+    panel.hidden = true;
+    trigger.disabled = true;
+    return;
+  }
   const options = Array.from(
     panel.querySelectorAll<HTMLElement>('[role="option"]'),
   );
@@ -35,7 +40,9 @@ export function bindDropdown(
     const edge = 8,
       gap = 6;
     if (!rect.width || rect.bottom <= 0 || rect.top >= height) {
+      const restore = panel.contains(document.activeElement);
       panel.hidePopover();
+      if (restore) trigger.focus({ preventScroll: true });
       return;
     }
     panel.style.minWidth = Math.min(rect.width, width - edge * 2) + "px";

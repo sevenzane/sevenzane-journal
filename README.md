@@ -20,7 +20,7 @@ pnpm preview
 
 ## Architecture
 
-Astro generates static pages from one validated Markdown and MDX collection. The unified processor runs remark-math and rehype-katex. Shiki generates both code themes at build time. Fonts and KaTeX assets ship with the site.
+Astro generates static pages from one validated Markdown and MDX collection. The unified processor runs remark-math and rehype-katex. Shiki generates both code themes at build time. Fonts and KaTeX assets ship with the site. One deduplicated `katex@^0.16.47` serves both the stylesheet import and `rehype-katex@7`.
 
 | Path | Responsibility |
 | --- | --- |
@@ -30,25 +30,31 @@ Astro generates static pages from one validated Markdown and MDX collection. The
 | `src/lib/catalog.ts` | Browser-safe catalog types, filtering, sorting and URL parameters |
 | `src/lib/prefs.ts` | Reading defaults, bounds, validation and pre-paint initialization |
 | `src/lib/i18n.ts` | English and Simplified Chinese interface labels and UTC date formatting |
+| `src/lib/dropdown.ts` | Shared popover dropdown behaviour, selection sync and positioning |
+| `src/lib/sidebar.ts` | Sidebar resize handle, bounds, keyboard steps and persistence |
+| `src/lib/search.ts` | Command search: Pagefind in production, catalog fallback in development |
 | `src/config/site.ts` | Journal identity, About sections, projects and links |
 | `src/pages/` | Routes, custom 404 and RSS endpoint |
-| `src/layouts/Layout.astro` | Navigation, search dialog, theme preference and SEO |
+| `src/layouts/Layout.astro` | Navigation, command search dialog, theme preference and SEO |
 | `src/styles/` | Color and type tokens, Tailwind v4, layout and prose |
 | `src/components/ReadingSettings.astro` | Reading width, font size and line height controls |
-| `src/components/ArticleExplorer.astro` | Filterable list on `/articles/` with a static fallback |
-| `src/components/KnowledgeSidebar.astro` | Site-wide category and series tree, mobile drawer and shared catalog JSON |
+| `src/components/ArticleExplorer.astro` | Filterable list shared by `/articles/` and category, subcategory and tag overviews |
+| `src/components/KnowledgeSidebar.astro` | Site-wide category and series tree, rich search, mobile drawer and shared catalog JSON |
+| `src/components/TreeBranch.astro` | Recursive category, subcategory and series branch with a split twisty and link |
+| `src/components/SelectMenu.astro` | Accessible top-layer popover dropdown used by every selector |
 | `src/components/CatalogSort.astro` | Bilingual sort selector shared by both explorers |
 | `src/components/content/` | Reusable article visuals and React islands |
 | `tests/e2e.spec.ts` | Production browser and output checks |
 
-The search button and Cmd/Ctrl + K open a native dialog. Pagefind indexes article titles, summaries and bodies after the build. A single index uses Chinese segmentation for unspaced text alongside English terms. This trades English-specific stemming for shared bilingual results. System mode follows OS changes. Explicit light and dark choices persist across visits.
+The search button and Cmd/Ctrl + K open a command palette. In production it queries the Pagefind index of article titles, summaries and bodies; in development it falls back to the shared catalog JSON. Arrow keys, Home and End move the active hit, Enter opens it and Escape closes the palette and returns focus to the trigger. Each hit shows its category and reading time beside a text-only excerpt. A single index uses Chinese segmentation for unspaced text alongside English terms. This trades English-specific stemming for shared bilingual results. System mode follows OS changes. Explicit light and dark choices persist across visits.
 
 ## Reading and browsing
 
 - **Reading preferences** — Open **Aa** to choose Narrow, Medium or Wide, adjust text size from 85% to 130%, or set line height from 1.50 to 2.20. The browser saves these settings in `localStorage` under `reading-prefs` and applies them before first paint.
-- **Article Explorer** — On `/articles/`, combine a keyword (`q`), a category slug (`category`) and comma-separated tag slugs (`tags`). Articles must match every selected tag. Set `sort` to `newest` (default), `oldest`, `updated` or `reading` (shortest first). The URL preserves the selection for sharing, for example `/articles/?q=momentum&category=machine-learning&tags=optimization,python&sort=oldest`. Without JavaScript, the full list appears newest first.
-- **Knowledge Tree** — At 1280px and above, the sidebar docks on the left and remembers its collapsed state in `localStorage` under `sidebar-collapsed`. Smaller screens use a drawer that starts closed. Tree filters work independently of the article list. Sorting changes category results while series retain chapter order.
-- **Wayfinding** — The first Tab reveals a skip link to main content. Breadcrumbs show the path to articles, topics and series. Use the # beside a section heading to copy its URL. The top edge shows reading progress, and a back-to-top button appears after scrolling. Chapter links and up to two related articles follow the text. The footer links to the main directories and RSS.
+- **Dropdowns** — Sorting, the theme and the simulator objective share one `SelectMenu` popover in the top layer. It escapes the scrolling sidebar, aligns to its trigger, flips above a low trigger, supports arrow, Home, End, type-ahead and Escape keys, and returns focus to the trigger. Controls without popover support are disabled instead of failing.
+- **Article Explorer** — On `/articles/`, combine a keyword (`q`), a category slug (`category`), a subcategory slug (`subcategory`) and comma-separated tag slugs (`tags`). Articles must match every selected tag. Set `sort` to `newest` (default), `oldest`, `updated` or `reading` (shortest first). The URL preserves the selection for sharing, for example `/articles/?q=momentum&category=machine-learning&tags=optimization,python&sort=oldest`. The same component serves `/topics/categories/<category>/`, `/topics/categories/<category>/<subcategory>/` and tag overviews with the scope locked in the route. Without JavaScript, the full list appears newest first.
+- **Knowledge Tree** — At 1280px and above, the sidebar docks on the left, animates open and closed, and remembers its collapsed state in `localStorage` under `sidebar-collapsed`. Drag the right edge, or focus the handle and use the arrow keys, to resize between 220px and 420px; the width persists under `sidebar-width`. A narrow column or a wide sidebar moves the article contents into the inline disclosure. Smaller screens use a drawer that starts closed. Tree filters work independently of the article list, and a query also lists the matching categories, subcategories, series and tags above the tree with a polite summary. Sorting changes category results while series retain chapter order.
+- **Wayfinding** — The first Tab reveals a skip link to main content. Breadcrumbs show the path to articles, topics and series. Use the # beside a section heading to copy its URL. The top edge shows reading progress, and a back-to-top button appears after scrolling. Both the sticky contents and the inline disclosure mark the active heading with `aria-current="location"`. Chapter links and up to two related articles follow the text; the related section is omitted when nothing matches. The footer links to the main directories and RSS.
 - **Accessibility** — Semantic color tokens distinguish interactive boundaries from decorative dividers. Motion tokens govern short transitions. The system reduced-motion preference disables smooth scrolling and minimizes animations.
 - **Print** — Scroll through interactive figures to let them render, then use the browser’s Print or Save as PDF command. The `@media print` stylesheet uses a single black-on-white column, hides navigation and controls, and includes external prose URLs.
 
@@ -68,10 +74,13 @@ title: Cache Locality in Matrix Traversal
 description: Compare row and column access in a row-major array.
 publishedAt: 2026-12-23
 category: Computer Science
+subcategory: Performance
 tags: [Performance]
 draft: true
 ---
 ```
+
+`subcategory` is optional. When present, the article also appears on `/topics/categories/<category>/<subcategory>/`, and the category overview links to that nested page. Omit it for a single-level category.
 
 In development, a **Draft** badge identifies unpublished entries. Production excludes drafts and their unique categories and tags from pages, navigation, the browser catalog, RSS, sitemaps and Pagefind. Preview the draft, verify the examples, then set `draft: false` when ready to publish. Dates determine sorting. Future dates do not schedule publication. Bundled examples carry a Sample label.
 

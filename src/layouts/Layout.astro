@@ -221,21 +221,27 @@ const nav = [
       <Icon name="arrow-up" />
     </button>
     <dialog id="site-search" {...aria("searchArticles")} data-pagefind-ignore>
-      <form method="dialog" class="flex gap-2">
+      <div class="search-row">
+        <Icon name="search" />
         <input
           type="search"
+          aria-controls="results"
+          aria-autocomplete="list"
           {...aria("searchArticles")}
           placeholder={ui.placeholder.en}
           data-zh-placeholder={ui.placeholder.zh}
           autofocus
         />
-        <Language />
         <button class="close">
           <Ui text="close" />
         </button>
-      </form>
+      </div>
       <p role="status"></p>
-      <div lang="en" id="results"></div>
+      <div id="results" role="listbox" {...aria("searchArticles")}></div>
+      <div class="search-footer">
+        <div class="search-hints"><Ui text="searchHints" /></div>
+        <Language />
+      </div>
     </dialog>
     <script is:inline>
       // Snapshot the static English values before applying the initial preference.
@@ -285,7 +291,7 @@ const nav = [
       };
     </script>
     <script>
-      import { currentLocale, translate } from "../lib/i18n";
+      import { bindSearch } from "../lib/search";
       const back = document.querySelector<HTMLButtonElement>("#back-to-top")!;
       const updateBack = () => {
         back.hidden = window.scrollY <= 320;
@@ -303,100 +309,7 @@ const nav = [
           String(document.querySelector("#nav")!.classList.toggle("expanded")),
         ),
       );
-      const dialog = document.querySelector<HTMLDialogElement>("#site-search")!;
-      const input = dialog.querySelector("input")!;
-      const status = dialog.querySelector("p")!;
-      const results = dialog.querySelector("#results")!;
-      dialog.addEventListener("click", (event) => {
-        if (event.target !== dialog) return;
-        const { left, right, top, bottom } = dialog.getBoundingClientRect();
-        if (
-          event.clientX < left ||
-          event.clientX > right ||
-          event.clientY < top ||
-          event.clientY > bottom
-        )
-          dialog.close();
-      });
-      input.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          dialog.close();
-        }
-        if (event.key === "Enter" && !event.isComposing) {
-          event.preventDefault();
-          results.querySelector("a")?.click();
-        }
-      });
-      const show = () => {
-        document
-          .querySelector<HTMLDialogElement>("#tree-drawer[open]")
-          ?.close();
-        dialog.showModal();
-        input.focus();
-        input.select();
-      };
-      document.querySelector("#open")!.addEventListener("click", show);
-      document.addEventListener("keydown", (e) => {
-        if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-          e.preventDefault();
-          show();
-        }
-      });
-      type SearchKey =
-        "preview" | "prompt" | "searching" | "found" | "empty" | "unavailable";
-      let statusKey: SearchKey = import.meta.env.DEV ? "preview" : "prompt";
-      let count = 0;
-      function renderStatus() {
-        status.textContent = translate(currentLocale(), statusKey, count);
-      }
-      function setStatus(key: SearchKey, total = 0) {
-        statusKey = key;
-        count = total;
-        renderStatus();
-      }
-      renderStatus();
-      document.addEventListener("localechange", renderStatus);
-      let version = 0;
-      input.oninput = async () => {
-        if (import.meta.env.DEV) return;
-        const request = ++version,
-          q = input.value.trim();
-        results.replaceChildren();
-        setStatus(q ? "searching" : "prompt");
-        if (!q) return;
-        try {
-          const path = "/pagefind/pagefind.js";
-          const engine = await import(/* @vite-ignore */ path);
-          const matches = await engine.search(q);
-          const hits = await Promise.all(
-            matches.results.map(
-              (hit: {
-                data: () => Promise<{
-                  url: string;
-                  excerpt: string;
-                  meta: { title: string };
-                }>;
-              }) => hit.data(),
-            ),
-          );
-          if (request !== version) return;
-          setStatus(hits.length ? "found" : "empty", hits.length);
-          for (const hit of hits) {
-            const link = document.createElement("a");
-            link.href = hit.url;
-            const title = document.createElement("strong");
-            title.textContent = hit.meta.title;
-            const snippet = document.createElement("span");
-            // Pagefind highlights matches with mark tags. Keep excerpts text-only.
-            snippet.textContent = hit.excerpt.replace(/<\/?mark>/gi, "");
-            link.append(title, snippet);
-            results.append(link);
-          }
-        } catch {
-          if (request === version) setStatus("unavailable");
-        }
-      };
+      bindSearch();
     </script>
   </body>
 </html>

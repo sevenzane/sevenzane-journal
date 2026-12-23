@@ -19,6 +19,14 @@ const groups = [
     })),
   },
 ] as const;
+const directMatches = [
+  ...groups[0].folders.map((item) => ({ item, kind: "category", label: "matchCategory" } as const)),
+  ...groups[0].folders.flatMap(({ subcategories }) =>
+    subcategories.map((item) => ({ item, kind: "subcategory", label: "matchSubcategory" } as const)),
+  ),
+  ...groups[1].folders.map((item) => ({ item, kind: "series", label: "matchSeries" } as const)),
+  ...tags.map((item) => ({ item, kind: "tag", label: "matchTag" } as const)),
+];
 ---
 
 <script
@@ -69,6 +77,25 @@ const groups = [
           </button>
         ))}
       </div>
+      <p id="tree-summary" aria-live="polite" aria-atomic="true"></p>
+      <div class="tree-matches" hidden>
+        {directMatches.map(({ item, kind, label }) => (
+          <a
+            class="tree-match"
+            href={item.path}
+            data-match-kind={kind}
+            data-match-name={item.name.toLowerCase()}
+            data-match-posts={JSON.stringify(item.posts.map((post) => post.id))}
+            hidden
+          >
+            <span class="match-kind"><Ui text={label} /></span>
+            <span lang="en">
+              {"parentName" in item && `${item.parentName} / `}
+              {kind === "tag" && "#"}{item.name}
+            </span>
+          </a>
+        ))}
+      </div>
     </div>
     {groups.map(
       ({ label, folders }) =>
@@ -88,7 +115,7 @@ const groups = [
         ),
     )}
     <div id="tree-empty" hidden>
-      <p aria-live="polite">
+      <p>
         <Ui text="noMatches" />
       </p>
       <button>
@@ -114,6 +141,7 @@ const groups = [
 <script>
   import { bindSidebarResize } from "../lib/sidebar";
   import { setSelection } from "../lib/dropdown";
+  import { currentLocale, translate } from "../lib/i18n";
   import {
     filterCatalog,
     sortCatalog,
@@ -246,6 +274,26 @@ const groups = [
   const empty = document.getElementById("tree-empty")!;
   const pills = controls.querySelectorAll<HTMLButtonElement>("[data-tree-tag]");
   const selected = new Set<string>();
+  const summary = document.getElementById("tree-summary")!;
+  const matchList = controls.querySelector<HTMLElement>(".tree-matches")!;
+  const directLinks = Array.from(
+    matchList.querySelectorAll<HTMLAnchorElement>("[data-match-name]"),
+    (link) => ({
+      link,
+      name: link.dataset.matchName!,
+      ids: JSON.parse(link.dataset.matchPosts!) as string[],
+    }),
+  );
+  let counts: { articles: number; direct: number } | undefined;
+  function renderSummary() {
+    summary.textContent = counts
+      ? translate(currentLocale(), "treeSummary", counts.articles).replace(
+          "{matches}",
+          String(counts.direct),
+        )
+      : "";
+  }
+  document.addEventListener("localechange", renderSummary);
   const postLinks = rail.querySelectorAll<HTMLAnchorElement>("[data-post]");
   const categoryLinks = new Map<string, HTMLAnchorElement>();
   for (const link of postLinks)
@@ -276,7 +324,17 @@ const groups = [
       }),
       sort.value as SortKey,
     );
-    const active = !!input.value.trim() || selected.size > 0;
+    const query = input.value.trim().toLowerCase();
+    const active = !!query || selected.size > 0;
+    const visible = new Set(matches.map((item) => item.id));
+    let direct = 0;
+    for (const { link, name, ids } of directLinks) {
+      link.hidden = !query || !name.includes(query) || !ids.some((id) => visible.has(id));
+      if (!link.hidden) direct++;
+    }
+    matchList.hidden = direct === 0;
+    counts = active ? { articles: visible.size, direct } : undefined;
+    renderSummary();
     clear.hidden = !active && sort.value === DEFAULT_FILTER.sort;
     empty.hidden = matches.length > 0;
     for (const pill of pills)
@@ -285,7 +343,6 @@ const groups = [
         String(selected.has(pill.dataset.treeTag!)),
       );
     // Series links stay in the chapter order supplied by journal().
-    const visible = new Set(matches.map((item) => item.id));
     for (const link of postLinks) link.hidden = !visible.has(link.dataset.post!);
     for (const item of matches) {
       const link = categoryLinks.get(item.id)!;
@@ -460,6 +517,40 @@ const groups = [
     border-color: var(--accent);
     background: var(--accent);
     color: var(--paper);
+  }
+  #tree-summary {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.76rem;
+    font-variant-numeric: tabular-nums;
+  }
+  #tree-summary:not(:empty) {
+    margin-top: 0.85rem;
+  }
+  .tree-matches:not([hidden]) {
+    display: grid;
+    gap: 0.25rem;
+    margin-top: 0.45rem;
+  }
+  .tree-match:not([hidden]) {
+    display: grid;
+    min-width: 0;
+    min-height: 44px;
+    align-content: center;
+    padding: 0.35rem 0.55rem;
+    border-radius: var(--small);
+    background: var(--soft);
+    color: var(--accent);
+    font-weight: 550;
+    overflow-wrap: anywhere;
+  }
+  .match-kind {
+    color: var(--muted);
+    font-size: 0.72rem;
+    font-weight: 500;
+  }
+  .tree-match:hover > [lang] {
+    text-decoration: underline;
   }
   .tree-group {
     font: 600 0.72rem/1.5 var(--sans);

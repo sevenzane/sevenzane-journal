@@ -15,7 +15,10 @@ export const ui = {
   backToTop: pair("Back to top", "返回顶部"),
   readingProgress: pair("Reading progress", "阅读进度"),
   copyLink: pair("Copy section link", "复制章节链接"),
-  manualLink: pair("Copy the URL from the address bar", "请手动复制地址栏中的链接"),
+  manualLink: pair(
+    "Copy the URL from the address bar",
+    "请手动复制地址栏中的链接",
+  ),
   continueReading: pair("Continue reading", "延伸阅读"),
   allArticles: pair("← All articles", "← 全部文章"),
   skipToContent: pair("Skip to main content", "跳到正文内容"),
@@ -70,9 +73,17 @@ export const ui = {
   searchArticles: pair("Search articles", "搜索文章"),
   placeholder: pair("Search articles…", "搜索文章…"),
   close: pair("Close", "关闭"),
-  preview: pair(
-    "Search is available in the built site preview.",
-    "搜索仅在构建后的站点预览中可用。",
+  searchHints: pair(
+    "↑↓ Navigate · ↵ Open · Esc Close",
+    "↑↓ 切换 · ↵ 打开 · Esc 关闭",
+  ),
+  matchCategory: pair("Category", "分类"),
+  matchSubcategory: pair("Subcategory", "子分类"),
+  matchTag: pair("Tag", "标签"),
+  matchSeries: pair("Series", "系列"),
+  treeSummary: pair(
+    "{n} articles · {matches} direct matches",
+    "{n} 篇文章 · {matches} 个直接匹配项",
   ),
   prompt: pair("Enter a word or phrase.", "输入关键词或短语。"),
   searching: pair("Searching…", "搜索中…"),

@@ -269,6 +269,10 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
   width: 100%;
   margin: 0.4rem 0 1rem;
 }
+/* Keep dropdown labels in the interface face instead of the reader serif. */
+.simulator .select-trigger {
+  font-family: var(--sans);
+}
 .controls,
 .simulator dl {
   display: grid;
@@ -413,6 +417,12 @@ html[data-lang="zh"] .simulator:lang(en) {
   color: var(--muted);
   opacity: 0;
   transition: opacity var(--dur-fast) var(--ease-out);
+}
+/* Extend the touch target to 44px without enlarging the visible glyph. */
+.heading-anchor::before {
+  content: "";
+  position: absolute;
+  inset: -0.55rem;
 }
 @media (hover: none) {
   .heading-anchor {
