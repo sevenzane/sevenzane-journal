@@ -177,6 +177,9 @@ test("math, code, copy, contents and optimization dynamics", async ({
   await expect(page).toHaveURL(gradient + "#experiment");
   const sim = page.locator(".simulator");
   await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+  const status = sim.locator('strong[role="status"]');
+  await expect(status).toHaveAttribute("aria-live", "polite");
+  await expect(status).toHaveAttribute("aria-atomic", "true");
   const action = (name: string) =>
     sim.getByRole("button", { name, exact: true }).click();
   await action("Step");
@@ -194,11 +197,11 @@ test("math, code, copy, contents and optimization dynamics", async ({
   await sim.getByLabel(/Momentum/).fill("0");
   await sim.getByLabel(/Learning rate/).fill("0.5");
   await action("Step");
-  await expect(sim.locator("strong")).toHaveText("Oscillating");
+  await expect(status).toHaveText("Oscillating");
   await sim.getByLabel(/Learning rate/).fill("1");
   await action("Step");
   await action("Step");
-  await expect(sim.locator("strong")).toHaveText("Diverging");
+  await expect(status).toHaveText("Diverging");
   await sim.locator("select").selectOption("2");
   const plot = sim.locator("svg").first();
   const curve = plot.locator("polyline").first();
@@ -211,9 +214,73 @@ test("math, code, copy, contents and optimization dynamics", async ({
   await expect(plot.locator("g[clip-path] line")).toHaveCount(1);
   await expect(plot.locator("clipPath rect")).toHaveAttribute("height", "200");
   await sim.getByLabel(/Initial/).fill("1");
-  await expect(sim.locator("strong")).toHaveText("Converged");
+  await expect(status).toHaveText("Converged");
   await fits(page);
 });
+test("warning callout uses a distinct icon, edge and surface in each theme", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  const warning = page.locator(".callout.warning");
+  const icon = warning.locator(".callout-head svg");
+  await expect(icon).toBeVisible();
+  await expect(icon).toHaveAttribute("aria-hidden", "true");
+  await expect(warning.locator(".callout-head strong")).toHaveText(
+    "Check the neighborhood",
+  );
+  for (const theme of ["light", "dark"]) {
+    await page.selectOption("#theme", theme);
+    const colors = await warning.evaluate((el) => {
+      const probe = document.createElement("span");
+      el.append(probe);
+      const token = (name: string) => {
+        probe.style.color = "var(--" + name + ")";
+        return getComputedStyle(probe).color;
+      };
+      const result = {
+        edge: token("cue"),
+        tint: token("warning-bg"),
+        ink: token("ink"),
+      };
+      probe.remove();
+      return result;
+    });
+    await expect(warning).toHaveCSS("border-left-color", colors.edge);
+    await expect(icon).toHaveCSS("stroke", colors.edge);
+    await expect(warning).toHaveCSS("background-color", colors.tint);
+    await expect(warning).toHaveCSS("color", colors.ink);
+  }
+});
+
+test("figures reserve space and localize loading labels before hydration", async ({
+  page,
+}) => {
+  let resume!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route(/\/(Chart|MermaidDiagram)\.[^/]+\.js$/, async (route) => {
+    await pending;
+    await route.continue();
+  });
+  try {
+    await page.goto(training, { waitUntil: "domcontentloaded" });
+    const labels = page.locator(
+      ".figure-message[data-pagefind-ignore] span:visible",
+    );
+    await expect(labels).toHaveText(["Loading diagram…", "Loading chart…"]);
+    for (const selector of [".mermaid-view", ".chart"]) {
+      const graphic = page.locator(selector);
+      await expect(graphic).toHaveAttribute("aria-busy", "true");
+      expect((await graphic.boundingBox())!.height).toBeGreaterThanOrEqual(180);
+    }
+    await switchLanguage(page);
+    await expect(labels).toHaveText(["正在渲染图表…", "正在渲染图表…"]);
+  } finally {
+    resume();
+  }
+});
+
 for (const path of [training, "/articles/llm-inference/"]) {
   test(
     "responsive diagrams and theme persistence " + path,
@@ -228,6 +295,20 @@ for (const path of [training, "/articles/llm-inference/"]) {
       const chart = page.locator(".chart canvas");
       await page.locator(".chart").scrollIntoViewIfNeeded();
       await expect(chart).toBeVisible();
+      for (const selector of [".mermaid-view", ".chart"]) {
+        const graphic = page.locator(selector);
+        const caption = graphic.locator("..").locator("figcaption");
+        await expect(graphic).toHaveRole("img");
+        await expect(graphic).toHaveAttribute("aria-busy", "false");
+        await expect(graphic).toHaveAttribute(
+          "aria-describedby",
+          (await caption.getAttribute("id"))!,
+        );
+        await expect(graphic).toHaveAccessibleDescription(
+          await caption.innerText(),
+        );
+      }
+      await expect(page.locator(".figure-message")).toHaveCount(0);
       const theme = page.locator("#theme");
       await theme.selectOption("dark");
       await expect(mermaid).not.toHaveAttribute("id", id!);
@@ -300,6 +381,8 @@ test("Pagefind searches the published bodies only", async ({ page }) => {
   await page.mouse.click(4, 4);
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.locator("#open").click();
+  await search.fill("Loading");
+  await expect(page.getByRole("status")).toHaveText("No results");
   await search.fill("Speculative Decoding");
   await expect(page.getByRole("status")).toHaveText("No results");
   await expect(page.locator("#results a")).toHaveCount(0);

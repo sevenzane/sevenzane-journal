@@ -152,8 +152,7 @@ details.toc {
   border: 1px solid var(--border-control);
   min-width: 8rem;
 }
-.prose thead,
-.callout {
+.prose thead {
   background: var(--soft);
 }
 .panel {
@@ -165,10 +164,33 @@ details.toc {
   margin-bottom: 0;
 }
 .callout {
-  border-left: 4px solid var(--accent);
+  border-inline-start: 4px solid var(--callout-border);
+  background: var(--callout-bg);
 }
-.warning {
-  border-left-color: var(--cue);
+.callout.note {
+  --callout-border: var(--note-border);
+  --callout-bg: var(--note-bg);
+}
+.callout.tip {
+  --callout-border: var(--tip-border);
+  --callout-bg: var(--tip-bg);
+}
+.callout.warning {
+  --callout-border: var(--cue);
+  --callout-bg: var(--warning-bg);
+}
+.callout.concept {
+  --callout-border: var(--accent);
+  --callout-bg: var(--soft);
+}
+.callout-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.callout-head svg {
+  flex: none;
+  color: var(--callout-border);
 }
 figcaption,
 caption {
@@ -176,6 +198,21 @@ caption {
   font-size: 0.85rem;
   text-align: center;
   padding: 0.7rem 0;
+}
+.diagram-frame {
+  container-type: inline-size;
+}
+.mermaid-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-height: 180px;
+}
+/* Responsive flowcharts switch to top-down layout below 600px. */
+@container (width < 600px) {
+  .mermaid-view[data-responsive="true"] {
+    min-height: clamp(22rem, 140cqi, 32rem);
+  }
 }
 .mermaid-view svg {
   margin: auto;
@@ -185,7 +222,27 @@ caption {
   max-height: 36rem;
 }
 .chart {
+  position: relative;
   height: 255px;
+}
+.chart-canvas {
+  height: 100%;
+}
+.chart .figure-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.figure-message {
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+html[data-lang="zh"] .figure-message :lang(en),
+html:not([data-lang="zh"]) .figure-message :lang(zh) {
+  display: none;
 }
 .reader .simulator {
   font-size: calc(0.88rem * var(--font-scale));

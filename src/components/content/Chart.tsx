@@ -1,8 +1,9 @@
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useId, useState } from "react";
 import { init, use } from "echarts/core";
 import { LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
+import FigureMessage from "./FigureMessage";
 import { useTheme } from "./useTheme";
 use([LineChart, GridComponent, TooltipComponent, CanvasRenderer]);
 interface Props {
@@ -11,6 +12,8 @@ interface Props {
   caption: string;
 }
 export default function Chart({ labels, values, caption }: Props) {
+  const captionId = "chart-" + useId();
+  const [ready, setReady] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const theme = useTheme();
   useEffect(() => {
@@ -48,6 +51,7 @@ export default function Chart({ labels, values, caption }: Props) {
         },
       ],
     });
+    setReady(true);
     const observer = new ResizeObserver(() => chart.resize());
     observer.observe(node);
     return () => {
@@ -59,11 +63,15 @@ export default function Chart({ labels, values, caption }: Props) {
     <figure className="panel">
       <div
         className="chart"
-        ref={ref}
         role="img"
+        aria-busy={!ready}
+        aria-describedby={captionId}
         aria-label={labels.map((l, i) => l + " " + values[i]).join(", ")}
-      />
-      <figcaption>{caption}</figcaption>
+      >
+        <div className="chart-canvas" ref={ref} />
+        {!ready && <FigureMessage text="loadingChart" />}
+      </div>
+      <figcaption id={captionId}>{caption}</figcaption>
     </figure>
   );
 }

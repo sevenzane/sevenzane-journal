@@ -21,6 +21,11 @@
   --draft-bg: #f8efe9;
   --draft-border: #c98664;
   --cue: #b65020;
+  --note-border: #64748a;
+  --note-bg: #eff2f5;
+  --tip-border: #42776a;
+  --tip-bg: #edf5f1;
+  --warning-bg: #fcf0e9;
   --sans:
     "Inter Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
     "Source Han Sans SC", sans-serif;
@@ -49,6 +54,11 @@
   --draft-bg: #332524;
   --draft-border: #7f523e;
   --cue: #ffa46c;
+  --note-border: #a2b2c8;
+  --note-bg: #232934;
+  --tip-border: #8abfab;
+  --tip-bg: #1e2d2b;
+  --warning-bg: #332521;
 }
 
 :root,

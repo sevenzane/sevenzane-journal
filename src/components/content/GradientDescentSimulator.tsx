@@ -228,7 +228,9 @@ export default function GradientDescentSimulator() {
           {tLabel(playing ? "pause" : "play")}
         </button>
         <button onClick={() => reset()}>{tLabel("reset")}</button>
-        <strong>{tLabel(status)}</strong>
+        <strong role="status" aria-live="polite" aria-atomic="true">
+          {tLabel(status)}
+        </strong>
       </div>
     </section>
   );

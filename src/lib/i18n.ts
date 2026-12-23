@@ -105,6 +105,10 @@ export const ui = {
   copy: pair("Copy", "复制"),
   copied: pair("Copied", "已复制"),
   manual: pair("Select code to copy", "手动复制"),
+  loadingDiagram: pair("Loading diagram…", "正在渲染图表…"),
+  loadingChart: pair("Loading chart…", "正在渲染图表…"),
+  diagramUnavailable: pair("Diagram unavailable", "图表暂不可用"),
+  diagram: pair("Diagram", "示意图"),
   simulator: pair("Gradient descent simulator", "梯度下降模拟器"),
   trajectory: pair(
     "Objective, trajectory and local tangent",

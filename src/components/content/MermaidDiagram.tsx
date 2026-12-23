@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { translate } from "../../lib/i18n";
+import { useLocale } from "./useLocale";
+import FigureMessage from "./FigureMessage";
 import { useTheme } from "./useTheme";
 import mermaid from "mermaid";
 let serial = 0;
@@ -12,6 +15,8 @@ export default function MermaidDiagram({
   source: string;
   caption: string;
 }) {
+  const captionId = "diagram-" + useId();
+  const locale = useLocale();
   const theme = useTheme();
   const container = useRef<HTMLDivElement>(null);
   const [wide, setWide] = useState<boolean | undefined>();
@@ -23,7 +28,7 @@ export default function MermaidDiagram({
     observer.observe(container.current!);
     return () => observer.disconnect();
   }, [responsive]);
-  const [svg, setSvg] = useState("");
+  const [svg, setSvg] = useState<string | null>("");
   useEffect(() => {
     if (!theme || (responsive && wide === undefined)) return;
     const horizontal = responsive && wide;
@@ -63,20 +68,35 @@ export default function MermaidDiagram({
         if (active) setSvg(result.svg);
       })
       .catch(() => {
-        if (active) setSvg("Diagram unavailable");
+        if (active) setSvg(null);
       });
     return () => {
       active = false;
     };
   }, [theme, source, responsive, wide]);
   return (
-    <figure className="panel">
+    <figure className="panel diagram-frame">
       <div
         ref={container}
         className="mermaid-view"
-        dangerouslySetInnerHTML={{ __html: svg }}
-      />
-      <figcaption>{caption}</figcaption>
+        data-responsive={responsive}
+        role="img"
+        aria-label={translate(
+          locale,
+          svg === null ? "diagramUnavailable" : "diagram",
+        )}
+        aria-describedby={captionId}
+        aria-busy={svg === ""}
+      >
+        {svg ? (
+          <div dangerouslySetInnerHTML={{ __html: svg }} />
+        ) : (
+          <FigureMessage
+            text={svg === null ? "diagramUnavailable" : "loadingDiagram"}
+          />
+        )}
+      </div>
+      <figcaption id={captionId}>{caption}</figcaption>
     </figure>
   );
 }
