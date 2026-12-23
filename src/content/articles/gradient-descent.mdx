@@ -1,0 +1,75 @@
+---
+title: Gradient Descent, Learning Rates, and Momentum
+description: Follow a single parameter down a loss curve and see when a larger step causes oscillation or divergence.
+publishedAt: 2026-10-08
+category: Machine Learning
+tags: [Optimization, Python]
+series: neural-optimization
+seriesOrder: 1
+sample: true
+---
+
+import Callout from '../../components/content/Callout.astro'
+import ConceptCard from '../../components/content/ConceptCard.astro'
+import ComparisonTable from '../../components/content/ComparisonTable.astro'
+import GradientDescentSimulator from '../../components/content/GradientDescentSimulator'
+
+Start at $x_0=2$ on the curve $f(x)=x^2/2$. The slope is $2$. With a learning rate of $0.2$, the first step moves left by $0.4$, bringing the loss from $2$ down to $1.28$. What happens if we make that step ten times larger?
+
+## The update rule
+
+<ConceptCard term="Gradient descent" intuition="Move against the local slope, scaling the displacement by a learning rate." takeaway="The same rate can be gentle on one curve and unstable on another.">
+
+$$
+x_{t+1}=x_t-\eta f'(x_t)
+$$
+
+</ConceptCard>
+
+For the family $f(x)=ax^2/2$ with $a>0$, substitution gives $x_{t+1}=(1-\eta a)x_t$. Each step multiplies the distance to the origin by $|1-\eta a|$. Starting away from zero, convergence requires that multiplier to be strictly below one.
+
+<ComparisonTable caption="Behavior on a quadratic without momentum" headers={["Rate × curvature","Position","Loss"]} rows={[["0 < ηa < 1","Same side","Decreases"],["ηa = 1","Reaches zero","Zero in one step"],["1 < ηa < 2","Alternates","Decreases"],["ηa = 2","Alternates","Constant"],["ηa > 2","Alternates","Increases"]]}/>
+
+## Add momentum
+
+Keep the previous displacement $v_t=x_t-x_{t-1}$, starting with $v_0=0$. The heavy-ball update is
+
+$$
+v_{t+1}=\beta v_t-\eta f'(x_t),\qquad x_{t+1}=x_t+v_{t+1}.
+$$
+
+Here is a scalar implementation for the original quadratic. It returns the initial point as well as every subsequent iterate.
+
+```python
+def descend(x=2.0, rate=0.2, beta=0.0, steps=10):
+    velocity = 0.0
+    path = [x]
+    for _ in range(steps):
+        gradient = x
+        velocity = beta * velocity - rate * gradient
+        x += velocity
+        path.append(x)
+    return path
+
+print(descend(steps=2))  # [2.0, 1.6, 1.28]
+```
+
+With $\beta=0.8$, the first move stays the same. The second displacement becomes $0.8(-0.4)-0.2(1.6)=-0.64$, so the second position is $0.96$. The velocity carries information from the steeper part of the curve.
+
+## Experiment
+
+Choose the steep bowl, leave momentum at zero, and set the rate to **0.5**. Here $a=4$, so the multiplier is $-1$. Step twice. The position changes sign twice while the loss stays fixed. Increase the rate to **0.55** and watch the distance grow.
+
+<GradientDescentSimulator client:visible />
+
+The orange line is the tangent at the current position. The violet points mark past positions. Changing a control restarts the run. The simulator flags a sign change in the gradient as oscillation and stops beyond an absolute position of 12 or after 200 steps.
+
+## A stationary point can mislead
+
+<Callout type="warning" title="Check the neighborhood">
+
+Select the double well and start at zero. The gradient vanishes, so the simulator reports convergence immediately. But both nearby directions reduce the loss.
+
+</Callout>
+
+For $f(x)=(x^2-1)^2/4$, the derivative is $x(x^2-1)$. The stationary points are $-1$, $0$, and $1$. The second derivative $3x^2-1$ is negative at zero. Start again at $0.1$ and then $-0.1$ with a small learning rate to see how the initial sign selects a basin.

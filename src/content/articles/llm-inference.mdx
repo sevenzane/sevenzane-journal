@@ -1,0 +1,46 @@
+---
+title: Inside LLM Inference
+description: Why prefill and decode stress different parts of a system, and how to calculate the memory cost of the KV cache.
+publishedAt: 2025-09-12
+category: LLM Systems
+tags: [LLMs, Inference]
+sample: true
+---
+
+import ArchitectureDiagram from '../../components/content/ArchitectureDiagram.astro'
+import MermaidDiagram from '../../components/content/MermaidDiagram'
+import Chart from '../../components/content/Chart'
+
+A long prompt can take seconds to produce a first token, followed by a steady stream of text. The first delay and the gaps between tokens measure different work. To understand the difference, follow a single request through a causal transformer.
+
+## Prefill and decode
+
+<ArchitectureDiagram modules={["Prompt","Prefill","KV cache","Decode"]} caption="Prefill builds the attention state that subsequent decode steps reuse."/>
+
+During **prefill**, all prompt tokens are available together. Causal masking limits which earlier positions each query can attend to, but the model can still compute many queries in parallel. The logits at the last prompt position can produce the first generated token.
+
+During **decode**, the new token enters the model. At each layer its query attends to cached keys and values plus the current position. The next input depends on the sampled output, making ordinary generation sequential within a request.
+
+<MermaidDiagram client:visible responsive source={"flowchart TD\n P[Prefill prompt] --> S[Sample token]\n S --> Q{Stop condition?}\n Q -->|Yes| R[Release cache]\n Q -->|No| D[Process token and append KV]\n D --> S"} caption="A stop token or a generation limit ends the request."/>
+
+## Cache memory
+
+For $L$ layers, $H$ key-value heads, head dimension $d$, sequence length $S$, and $b$ bytes per scalar, the dense cache for one sequence occupies
+
+$$
+M=2LHdSb.
+$$
+
+The factor of two counts keys and values. In grouped-query attention use the number of **KV heads**, even when there are many more query heads.
+
+Take 32 layers, 8 KV heads, 128 dimensions per head, and two bytes per scalar. Each extra token consumes $131072$ bytes, or 128 KiB. At 8,192 tokens the cache alone occupies 1 GiB.
+
+<Chart client:visible labels={["0","2k","4k","6k","8k","10k","12k","14k","16k"]} values={[0,.25,.5,.75,1,1.25,1.5,1.75,2]} caption="Dense KV memory in GiB against sequence length, with k = 1,024 tokens. Weights and allocator overhead are excluded."/>
+
+## Find the bottleneck
+
+At low batch sizes, reading weights from device memory can dominate decode time. Batching amortizes those reads across requests. With long contexts, streaming each request's attention state adds a growing bandwidth cost even when the weights are shared.
+
+Measure time to first token separately from time per output token. Hold batch size and output length fixed while sweeping prompt length. Then repeat with larger batches. Record queue time independently so that a busy scheduler does not masquerade as a slower kernel.
+
+The formula assumes full attention and a dense cache. A sliding window bounds retained positions, while paged allocation can reserve more memory than the live token count suggests. Compare the estimate with allocated bytes before attributing the gap to model weights.

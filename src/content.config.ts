@@ -1,0 +1,33 @@
+import { defineCollection } from "astro:content";
+import { glob } from "astro/loaders";
+import { z } from "astro/zod";
+const label = z.string().trim().min(1);
+export const collections = {
+  articles: defineCollection({
+    loader: glob({ base: "./src/content/articles", pattern: "**/*.{md,mdx}" }),
+    schema: z
+      .object({
+        title: label,
+        description: label,
+        publishedAt: z.coerce.date(),
+        updatedAt: z.coerce.date().optional(),
+        category: label,
+        tags: z.array(label).default([]),
+        series: z
+          .string()
+          .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+          .optional(),
+        seriesOrder: z.number().int().positive().optional(),
+        draft: z.boolean().default(false),
+        featured: z.boolean().default(false),
+        sample: z.boolean().default(false),
+        cover: z
+          .object({ src: label, alt: label, caption: label.optional() })
+          .optional(),
+      })
+      .refine(
+        (d) => !!d.series === !!d.seriesOrder,
+        "Provide series and seriesOrder together",
+      ),
+  }),
+};

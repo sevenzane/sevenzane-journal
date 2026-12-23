@@ -1,0 +1,24 @@
+:root {
+  --paper: #fcfbf8;
+  --ink: #242330;
+  --muted: #625f6c;
+  --accent: #685098;
+  --soft: #f1eef8;
+  --line: #e2dfe5;
+  --cue: #b65020;
+  --sans: "Inter Variable", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --serif: "Source Serif 4 Variable", "Songti SC", "Noto Serif CJK SC", serif;
+  --gap: clamp(1.2rem, 4vw, 3.5rem);
+  --radius: 14px;
+  --small: 7px;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #1b1b23;
+  --ink: #f3f0eb;
+  --muted: #bbb8c6;
+  --accent: #c1abf2;
+  --soft: #2a2639;
+  --line: #403d4b;
+  --cue: #ffa46c;
+}

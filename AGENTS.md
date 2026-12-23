@@ -1,0 +1,58 @@
+# Sevenzane Journal authoring guide
+
+## Scope and workflow
+
+Read the article and related chapters before editing. Check Git status, preserve unrelated work and keep changes scoped to the request. Use English for navigation and interface copy. Preserve the intended article language. Avoid invented personal details, placeholder claims and editorial process notes in public pages.
+
+1. Create a stable kebab-case Markdown or MDX filename in `src/content/articles/`. Nested directories become part of the URL. Keep published paths stable.
+2. Start with the frontmatter example in [README.md](README.md) and keep drafts private. Development serves drafts, so keep the development server local.
+3. Preview using `pnpm dev`. Check statements, examples, citations, figures and headings in reading order. Confirm permission to publish before clearing a draft flag.
+4. Run the production checks below. Leave version control and deployment to the task's explicit authorization.
+
+## Metadata and publication
+
+The schema lives in `src/content.config.ts`. Use nonempty `title`, `description` and `category`, plus an ISO `publishedAt` date. Quote YAML strings containing colons or other special characters. Use `updatedAt` for substantive revisions. Choose established category and tag spellings from the Topics page. Distinct names must produce distinct slugs within each taxonomy.
+
+- `tags` defaults to an empty array. Use string labels.
+- `series` is a lowercase kebab-case ID. Pair it with a unique positive integer `seriesOrder`. Set both or neither. Optional series title and summary belong in the series metadata in `src/lib/content.ts`.
+- `draft`, `featured` and `sample` default to false. Featured articles have a dedicated Home section. Reserve `sample: true` for demonstration content. Keep the speculative decoding fixture in draft status.
+- An optional `cover` needs a `src` URL and descriptive `alt`. Add a `caption` when context or attribution helps. Use root-relative paths for files under `public/`. Public assets ship even when a referring article is a draft. Keep confidential assets outside the project.
+
+All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive slugs, reading time, archive groups, chapter counts and neighbors there. Keep draft-only labels out of generated navigation. Never hardcode chapter links into the series model.
+
+## Write and illustrate
+
+The layout supplies the H1. Use H2 for sections and H3 for subsections. Keep heading text descriptive and unique. Use language-tagged fenced code, readable tables, meaningful image alternatives, inline dollar math and double-dollar display equations. Define symbols and units. Check numerical results independently, state assumptions and label illustrative data. Cite primary sources for empirical or version-sensitive claims.
+
+Prefer Markdown for prose. MDX is executable project code, so review imports and expressions. Import components from `../../components/content/` in a top-level MDX article. Adjust the relative path for nested files. Use the `.astro` suffix for static imports and omit the extension for React imports.
+
+| Component | Usage |
+| --- | --- |
+| Callout | Wrap a short aside. Choose type note, tip, warning or concept and supply an optional title. |
+| ConceptCard | Supply term, intuition and takeaway strings. Put the formal definition or equation inside the slot. |
+| ComparisonTable | Provide caption, headers and rows. Each string array in rows should match the header length. |
+| ArchitectureDiagram | Pass an ordered modules array of short labels and a caption for a linear pipeline. |
+| MermaidDiagram | Pass a trusted Mermaid source string and caption for branching or cyclic flows. Add `responsive` to a `flowchart TD` to switch to left-to-right layout in wide columns. |
+| Chart | Pass equally sized labels and numeric values arrays. Include axes, units and provenance in the caption or adjacent prose. |
+| GradientDescentSimulator | Embed without props. Explain the initial conditions and give a prediction readers can test. |
+
+```mdx
+import Callout from '../../components/content/Callout.astro'
+import Chart from '../../components/content/Chart'
+
+<Callout type="tip" title="Read the axes">
+
+Each doubling of the token count doubles dense cache memory.
+
+</Callout>
+
+<Chart client:visible labels={["0", "1024", "2048"]} values={[0, 128, 256]} caption="Cache memory in MiB by token count at 128 KiB per token." />
+```
+
+Reuse these components whenever their data model fits. Add a component only for a distinct recurring need. Keep static markup in Astro. Use React with `client:visible` for the three interactive components. Keep critical explanations readable before hydration. Use `src/styles/tokens.css` for theme values and `prose.css` for article styling. Avoid external runtime assets.
+
+## Verification and extensions
+
+Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, then `pnpm test`. Search requires the production preview. Check the new title and a body phrase there. For drafts, verify absence from generated HTML, RSS, sitemaps and search results. Inspect both themes at 1440×900 and 390×844, including long equations, diagrams, copy controls, keyboard navigation and the mobile contents disclosure.
+
+Future authoring skills can automate source review, example checks or diagram selection. Read the live schema and component interfaces in each skill. Keep one publication filter and one test workflow. Document any new component here and cover it with a representative article and browser assertion.

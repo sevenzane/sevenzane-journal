@@ -1,0 +1,48 @@
+---
+title: Training Dynamics and Learning Rate Schedules
+description: Trace the update loop, build a cosine schedule, and distinguish a slow finish from a stalled optimizer.
+publishedAt: 2026-11-24
+category: Machine Learning
+tags: [Optimization, Deep Learning]
+series: neural-optimization
+seriesOrder: 2
+sample: true
+---
+
+import ArchitectureDiagram from '../../components/content/ArchitectureDiagram.astro'
+import MermaidDiagram from '../../components/content/MermaidDiagram'
+import Chart from '../../components/content/Chart'
+
+A flat training curve can hide two different runs. In one, noise pushes the parameters across a narrow valley on every update. In the other, the learning rate has already decayed so far that even a large gradient barely moves the model. Logging the update size separates these cases.
+
+## One optimizer step
+
+<ArchitectureDiagram modules={["Mini-batch","Model","Loss","Backward"]} caption="The backward pass computes gradients for the parameters used in the forward pass."/>
+
+Let $g_t$ be the average gradient of the batch loss. For plain stochastic gradient descent the update norm is $\eta_t\|g_t\|$. With momentum or adaptive scaling, record the actual parameter difference instead. The raw gradient alone no longer tells us how far the optimizer moved.
+
+<MermaidDiagram client:visible responsive source={"flowchart TD\n A[Compute gradients] --> B[Read current rate]\n B --> C[Update weights]\n C --> D[Advance schedule]\n D --> E{More batches?}\n E -->|Yes| A\n E -->|No| F[Evaluate]"} caption="Here the scheduler advances once per optimizer update."/>
+
+If you accumulate four micro-batches before applying gradients, a schedule stepped on each micro-batch runs four times as fast as intended. Count successful optimizer updates, including when mixed precision skips an update.
+
+## Cosine decay
+
+For a peak rate $\eta_0$ and horizon $T$, a cosine schedule with zero floor gives
+
+$$
+\eta_t=\frac{\eta_0}{2}\left(1+\cos\frac{\pi t}{T}\right),\quad 0\le t\le T.
+$$
+
+<Chart client:visible labels={["0","10","20","30","40","50","60","70","80","90","100"]} values={Array.from({length:11},(_,i)=>(1+Math.cos(Math.PI*i/10))/2)} caption="Learning rate as a fraction of its peak over 100 updates. The horizontal axis counts completed updates."/>
+
+At step 50 the rate is half the peak. At step 90 only about 2.45% remains. Clamp the step at the horizon if training continues. Evaluating the cosine beyond $T$ would eventually increase the rate again.
+
+## Diagnose a plateau
+
+Log the ratio $\|\Delta\theta_t\|/(\|\theta_t\|+\epsilon)$ per layer, using a small positive $\epsilon$ to avoid division by zero. Compare it with a smoothed training loss and a fixed validation set.
+
+- **Large updates and noisy loss.** Replay a short interval from the same checkpoint with half the rate and the same batches. Compare both loss and update norms.
+- **Tiny updates and large gradients.** Check the scheduler counter and clipping thresholds before extending training.
+- **Falling training loss and rising validation loss.** Inspect generalization and data splits. More optimizer steps may widen the gap.
+
+Keep the checkpoint's optimizer state and schedule counter together. Resuming with fresh momentum changes the first few updates, even if the restored weights and nominal learning rate match exactly.

@@ -1,0 +1,17 @@
+---
+import { type Post, date, minutes, topicUrl } from "../lib/content";
+interface Props {
+  post: Post;
+  detail?: boolean;
+}
+const { post, detail } = Astro.props;
+const d = post.data;
+---
+
+<div class="meta" data-pagefind-ignore>
+  <a href={topicUrl("categories", d.category)}>{d.category}</a>
+  <time datetime={d.publishedAt.toISOString()}>{date(d.publishedAt)}</time>
+  {detail && d.updatedAt && <span>Updated {date(d.updatedAt)}</span>}
+  <span>{minutes(post)} min read</span>
+  {d.sample && <small>Sample</small>}
+</div>

@@ -1,0 +1,31 @@
+---
+import { type Post, seriesTitle, topicUrl, url } from "../lib/content";
+import Meta from "./Meta.astro";
+interface Props {
+  posts: Post[];
+  compact?: boolean;
+}
+const { posts, compact } = Astro.props;
+---
+
+{posts.map((post) => (
+  <article class="row">
+    <Meta post={post} />
+    <h3>
+      <a href={url(post)}>{post.data.title}</a>
+    </h3>
+    <p>{post.data.description}</p>
+    {!compact && (
+      <div class="links">
+        {post.data.tags.map((tag) => (
+          <a href={topicUrl("tags", tag)}>#{tag}</a>
+        ))}
+        {post.data.series && (
+          <a href={"/series/" + post.data.series + "/"}>
+            {seriesTitle(post.data.series)} · Part {post.data.seriesOrder}
+          </a>
+        )}
+      </div>
+    )}
+  </article>
+))}

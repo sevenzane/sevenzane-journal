@@ -1,0 +1,71 @@
+---
+interface Props {
+  patternId: string;
+}
+const { patternId } = Astro.props;
+const range = (n: number) => Array.from({ length: n + 1 }, (_, i) => i / n);
+function point(u: number, v: number) {
+  const hill = (x: number, y: number, w: number) =>
+    Math.exp(-((u - x) ** 2 + (v - y) ** 2) * w);
+  const h =
+    122 * hill(0.57, 0.43, 19) +
+    57 * hill(0.18, 0.7, 32) +
+    50 * hill(0.88, 0.21, 40) -
+    33 * hill(0.37, 0.86, 27);
+  return [30 + 326 * u + 100 * v, 146 + 78 * v - 44 * u - h].map(
+    (n) => +n.toFixed(1),
+  );
+}
+const lines = range(32).flatMap((t) =>
+  [true, false].map((swap) =>
+    range(44)
+      .map((a) => (swap ? point(a, t) : point(t, a)))
+      .join(" "),
+  ),
+);
+---
+
+<svg
+  class="surface"
+  viewBox="0 0 486 250"
+  aria-hidden="true"
+  fill="none"
+  stroke="currentColor"
+>
+  <defs>
+    <pattern
+      id={patternId}
+      width="17"
+      height="17"
+      patternUnits="userSpaceOnUse"
+    >
+      <circle cx="2" cy="2" r=".85" fill="currentColor" stroke="none" />
+    </pattern>
+  </defs>
+  <rect
+    width="486"
+    height="250"
+    fill={`url(#${patternId})`}
+    stroke="none"
+    opacity=".28"
+  />
+  <g stroke-width=".75" opacity=".75">
+    {lines.map((points) => (
+      <polyline points={points} />
+    ))}
+  </g>
+  {[
+    [0.57, 0.43],
+    [0.18, 0.7],
+    [0.88, 0.21],
+  ].map(([u, v]) => {
+    const [x, y] = point(u, v);
+    return (
+      <g>
+        <path d={`M${x} ${y}v115`} stroke-dasharray="3 4" />
+        <circle cx={x} cy={y} r="9" stroke-opacity=".5" />
+        <circle cx={x} cy={y} r="4" fill="currentColor" />
+      </g>
+    );
+  })}
+</svg>

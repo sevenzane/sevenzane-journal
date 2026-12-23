@@ -1,0 +1,23 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { journal } from "../../lib/content";
+const { categories, tags } = await journal();
+---
+
+<Layout title="Topics">
+  <div class="narrow">
+    <h1>Topics</h1>
+    {[categories, tags].map((items, i) => (
+      <section>
+        <h2>{i ? "Tags" : "Categories"}</h2>
+        <div class="chips">
+          {items.map((t) => (
+            <a href={t.path}>
+              {t.name} <span>{t.posts.length}</span>
+            </a>
+          ))}
+        </div>
+      </section>
+    ))}
+  </div>
+</Layout>

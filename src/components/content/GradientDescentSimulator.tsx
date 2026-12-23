@@ -1,0 +1,228 @@
+import { useId, useState, useEffect } from "react";
+const objectives = [
+  {
+    name: "Quadratic · x²/2",
+    f: (x: number) => (x * x) / 2,
+    g: (x: number) => x,
+  },
+  {
+    name: "Steep bowl · 2x²",
+    f: (x: number) => 2 * x * x,
+    g: (x: number) => 4 * x,
+  },
+  {
+    name: "Double well · (x² − 1)²/4",
+    f: (x: number) => (x * x - 1) ** 2 / 4,
+    g: (x: number) => x * (x * x - 1),
+  },
+];
+const limit = 200;
+const format = (n: number) => Number(n.toPrecision(4)).toString();
+export default function GradientDescentSimulator() {
+  const clipId = useId();
+  const [index, setIndex] = useState(0);
+  const [rate, setRate] = useState(0.2);
+  const [beta, setBeta] = useState(0);
+  const [start, setStart] = useState(2);
+  const [path, setPath] = useState([start]);
+  const [playing, setPlaying] = useState(false);
+  const { f, g } = objectives[index];
+  const t = path.length - 1,
+    x = path[t],
+    dx = x - (path[t - 1] ?? x);
+  const diverged = Math.abs(x) > 12;
+  const stationary = Math.abs(g(x)) < 0.0001 && Math.abs(beta * dx) < 0.0001;
+  const status = diverged
+    ? "Diverging"
+    : stationary
+      ? "Converged"
+      : t >= limit
+        ? "Step limit"
+        : t && g(x) * g(path[t - 1]) < 0
+          ? "Oscillating"
+          : t
+            ? "Running"
+            : "Ready";
+  const done = diverged || stationary || t >= limit;
+  function step() {
+    setPath([...path, x - rate * g(x) + beta * dx]);
+  }
+  function reset(value = start) {
+    setPlaying(false);
+    setPath([value]);
+  }
+  useEffect(() => {
+    if (!playing) return;
+    if (done) {
+      setPlaying(false);
+      return;
+    }
+    const timer = setTimeout(step, 280);
+    return () => clearTimeout(timer);
+  }, [playing, path, done]);
+  const bound = Math.max(2.25, ...path.map(Math.abs)) * 1.08;
+  // Keep the active point in frame without letting the quartic tails flatten the wells.
+  const ceiling = index === 2 ? Math.max(0.75, f(x)) : f(bound);
+  const X = (v: number) => 260 + (232 * v) / bound,
+    Y = (v: number) => 210 - (182 * f(v)) / ceiling;
+  const point = (v: number) => X(v) + "," + Y(v);
+  const curve = Array.from({ length: 161 }, (_, i) =>
+    point(bound * (i / 80 - 1)),
+  );
+  const peak = Math.max(0.00001, ...path.map(f));
+  const tangent = (v: number) => Y(x) - (182 * g(x) * (v - x)) / ceiling;
+  const span = bound * 0.18;
+  return (
+    <section
+      className="panel simulator"
+      aria-label="Gradient descent simulator"
+      data-pagefind-ignore=""
+    >
+      <label>
+        Objective
+        <select
+          value={index}
+          onChange={(e) => {
+            setIndex(+e.target.value);
+            reset();
+          }}
+        >
+          {objectives.map((o, i) => (
+            <option key={o.name} value={i}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="controls">
+        {[
+          {
+            name: "Learning rate η",
+            value: rate,
+            min: 0.01,
+            max: 1,
+            step: 0.01,
+            set: setRate,
+          },
+          {
+            name: "Momentum β",
+            value: beta,
+            min: 0,
+            max: 0.95,
+            step: 0.05,
+            set: setBeta,
+          },
+          {
+            name: "Initial x₀",
+            value: start,
+            min: -2.5,
+            max: 2.5,
+            step: 0.1,
+            set: setStart,
+          },
+        ].map((c) => (
+          <label key={c.name}>
+            {c.name} <b>{c.value}</b>
+            <input
+              type="range"
+              min={c.min}
+              max={c.max}
+              step={c.step}
+              value={c.value}
+              onChange={(e) => {
+                const v = +e.target.value;
+                c.set(v);
+                reset(c.set === setStart ? v : start);
+              }}
+            />
+          </label>
+        ))}
+      </div>
+      <svg
+        viewBox="0 0 520 245"
+        role="img"
+        aria-label="Objective, trajectory and local tangent"
+        fill="none"
+        strokeWidth="2"
+      >
+        <path d="M20 210H500 M260 12V220" stroke="var(--line)" />
+        <defs>
+          <clipPath id={clipId}>
+            <rect x="20" y="10" width="480" height="200" />
+          </clipPath>
+        </defs>
+        <g clipPath={`url(#${clipId})`}>
+          <polyline points={curve.join(" ")} stroke="var(--muted)" />
+          <polyline
+            points={path.map(point).join(" ")}
+            stroke="var(--accent)"
+            strokeDasharray="5 3"
+          />
+          {path.map((v, i) => (
+            <circle key={i} cx={X(v)} cy={Y(v)} r="3" fill="var(--accent)" />
+          ))}
+          <line
+            x1={X(x - span)}
+            y1={tangent(x - span)}
+            x2={X(x + span)}
+            y2={tangent(x + span)}
+            stroke="var(--cue)"
+            strokeWidth="3"
+          />
+        </g>
+        <circle cx={X(x)} cy={Y(x)} r="6" fill="var(--cue)" />
+        <g fill="currentColor">
+          <text x="14" y="235">
+            −{format(bound)}
+          </text>
+          <text x="255" y="235">
+            0
+          </text>
+          <text x="500" y="235" textAnchor="end">
+            {format(bound)}
+          </text>
+        </g>
+      </svg>
+      <span>Loss by step · peak {format(peak)}</span>
+      <svg viewBox="0 0 520 96" role="img" aria-label="Loss history">
+        <path d="M10 5V86H510" fill="none" stroke="var(--line)" />
+        <circle
+          cx="10"
+          cy={86 - (76 * f(path[0])) / peak}
+          r="4"
+          fill="var(--accent)"
+        />
+        <polyline
+          points={path
+            .map((v, i) =>
+              [10 + (500 * i) / Math.max(10, t), 86 - (76 * f(v)) / peak].join(
+                ",",
+              ),
+            )
+            .join(" ")}
+          fill="none"
+          stroke="var(--accent)"
+          strokeWidth="3"
+        />
+      </svg>
+      <dl>
+        {["Step", "xₜ", "f(xₜ)", "Gradient"].map((label, i) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{format([t, x, f(x), g(x)][i])}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="actions">
+        <button disabled={done || playing} onClick={step}>
+          Step
+        </button>
+        <button disabled={done} onClick={() => setPlaying(!playing)}>
+          {playing ? "Pause" : "Play"}
+        </button>
+        <button onClick={() => reset()}>Reset</button>
+        <strong>{status}</strong>
+      </div>
+    </section>
+  );
+}

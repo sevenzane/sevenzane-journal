@@ -1,0 +1,118 @@
+---
+import { render } from "astro:content";
+import Layout from "../../layouts/Layout.astro";
+import Contents from "../../components/Contents.astro";
+import Meta from "../../components/Meta.astro";
+import { journal, url, topicUrl } from "../../lib/content";
+import "katex/dist/katex.min.css";
+import "../../styles/prose.css";
+export async function getStaticPaths() {
+  const { posts, series } = await journal();
+  return posts.map((post) => ({
+    params: { slug: post.id },
+    props: { post, group: series.find((s) => s.id === post.data.series) },
+  }));
+}
+const { post, group } = Astro.props;
+const { title, description, cover, tags } = post.data;
+const { Content, headings } = await render(post);
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const i = group?.chapters.findIndex((p) => p.id === post.id) ?? 0;
+const previous = group?.chapters[i - 1],
+  next = group?.chapters[i + 1];
+---
+
+<Layout title={title} description={description} post={post}>
+  <div class="reader">
+    <article data-pagefind-body>
+      <Meta post={post} detail />
+      <h1 data-pagefind-meta="title">{title}</h1>
+      <p class="summary">{description}</p>
+      <div class="links" data-pagefind-ignore>
+        {group && (
+          <a href={"/series/" + group.id + "/"}>
+            {group.title} · Part {post.data.seriesOrder}
+          </a>
+        )}
+        {tags.map((tag) => (
+          <a href={topicUrl("tags", tag)}>#{tag}</a>
+        ))}
+      </div>
+      {toc.length > 0 && (
+        <details class="toc" data-pagefind-ignore>
+          <summary>On this page</summary>
+          <Contents toc={toc} />
+        </details>
+      )}
+      {cover && (
+        <figure>
+          <img src={cover.src} alt={cover.alt} />
+          {cover.caption && <figcaption>{cover.caption}</figcaption>}
+        </figure>
+      )}
+      <div class="prose">
+        <Content />
+      </div>
+      {group && (
+        <nav aria-label="Chapters" class="chapters" data-pagefind-ignore>
+          {previous && (
+            <a rel="prev" href={url(previous)}>
+              ← Previous
+              <br />
+              {previous.data.title}
+            </a>
+          )}
+          {next && (
+            <a rel="next" href={url(next)}>
+              Next →<br />
+              {next.data.title}
+            </a>
+          )}
+        </nav>
+      )}
+    </article>
+    {toc.length > 0 && (
+      <aside class="toc">
+        <strong>On this page</strong>
+        <Contents toc={toc} />
+      </aside>
+    )}
+  </div>
+  <script>
+    const anchors = document.querySelectorAll<HTMLAnchorElement>("aside.toc a");
+    const update = () => {
+      let current = anchors[0];
+      for (const link of anchors) {
+        const heading = document.getElementById(
+          decodeURIComponent(link.hash.slice(1)),
+        );
+        if (heading && heading.getBoundingClientRect().top <= 100)
+          current = link;
+      }
+      for (const link of anchors)
+        link.classList.toggle("active", link === current);
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    for (const pre of document.querySelectorAll<HTMLPreElement>(
+      "pre.astro-code",
+    )) {
+      const bar = document.createElement("div"),
+        button = document.createElement("button");
+      bar.className = "codebar";
+      bar.textContent = pre.dataset.language || "Code";
+      button.textContent = "Copy";
+      button.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(pre.innerText);
+          button.textContent = "Copied";
+        } catch {
+          button.textContent = "Select code to copy";
+        }
+        setTimeout(() => (button.textContent = "Copy"), 1800);
+      };
+      bar.append(button);
+      pre.before(bar);
+    }
+  </script>
+</Layout>

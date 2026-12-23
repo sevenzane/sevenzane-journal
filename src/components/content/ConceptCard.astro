@@ -1,0 +1,17 @@
+---
+interface Props {
+  term: string;
+  intuition: string;
+  takeaway: string;
+}
+const { term, intuition, takeaway } = Astro.props;
+---
+
+<div class="panel">
+  <strong class="accent">{term}</strong>
+  <p>{intuition}</p>
+  <slot />
+  <p>
+    <b>Takeaway</b> · {takeaway}
+  </p>
+</div>

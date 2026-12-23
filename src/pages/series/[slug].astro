@@ -1,0 +1,35 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import { journal, url } from "../../lib/content";
+export async function getStaticPaths() {
+  return (await journal()).series.map((s) => ({
+    params: { slug: s.id },
+    props: s,
+  }));
+}
+const { title, description, chapters } = Astro.props;
+---
+
+<Layout title={title} description={description}>
+  <div class="narrow">
+    <a class="accent" href="/series/">
+      ← Series
+    </a>
+    <h1>{title}</h1>
+    <p>{description}</p>
+    <ol>
+      {chapters.map((p) => (
+        <li class="row">
+          <span class="accent">
+            Part {p.data.seriesOrder}
+            {p.data.sample ? " · Sample" : ""}
+          </span>
+          <h3>
+            <a href={url(p)}>{p.data.title}</a>
+          </h3>
+          <p>{p.data.description}</p>
+        </li>
+      ))}
+    </ol>
+  </div>
+</Layout>

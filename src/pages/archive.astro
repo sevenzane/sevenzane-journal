@@ -1,0 +1,26 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { journal, url } from "../lib/content";
+---
+
+<Layout title="Archive">
+  <div class="narrow">
+    <h1>Archive</h1>
+    {[...(await journal()).archive].map(([year, months]) => (
+      <section>
+        <h2>{year}</h2>
+        {[...months].map(([month, posts]) => (
+          <div class="row">
+            <h3>{month}</h3>
+            {posts.map((p) => (
+              <a class="block py-2" href={url(p)}>
+                {p.data.title}
+                {p.data.sample && <small>Sample</small>}
+              </a>
+            ))}
+          </div>
+        ))}
+      </section>
+    ))}
+  </div>
+</Layout>

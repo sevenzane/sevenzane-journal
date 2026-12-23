@@ -1,0 +1,22 @@
+---
+import Layout from "../../../layouts/Layout.astro";
+import List from "../../../components/List.astro";
+import { journal, slug } from "../../../lib/content";
+export async function getStaticPaths() {
+  const data = await journal();
+  return (["categories", "tags"] as const).flatMap((kind) =>
+    data[kind].map((t) => ({ params: { kind, slug: slug(t.name) }, props: t })),
+  );
+}
+const { name, posts } = Astro.props;
+---
+
+<Layout title={name}>
+  <div class="narrow">
+    <a class="accent" href="/topics/">
+      ← Topics
+    </a>
+    <h1>{name}</h1>
+    <List posts={posts} />
+  </div>
+</Layout>

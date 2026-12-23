@@ -1,0 +1,28 @@
+---
+import Layout from "../layouts/Layout.astro";
+import { site } from "../config/site";
+---
+
+<Layout title="About">
+  <div class="narrow">
+    <h1>About</h1>
+    <h2>Journal Focus</h2>
+    <p>{site.focus}</p>
+    <h2>Research Areas</h2>
+    <ul class="list-disc pl-5">
+      {site.areas.map((a) => (
+        <li>{a}</li>
+      ))}
+    </ul>
+    {[site.projects, site.links].map((items, i) => (
+      <section>
+        <h2>{i ? "Links" : "Projects"}</h2>
+        {items.map((link) => (
+          <a class="block accent" href={link.url}>
+            {link.title} →
+          </a>
+        ))}
+      </section>
+    ))}
+  </div>
+</Layout>

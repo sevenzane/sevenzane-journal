@@ -1,0 +1,72 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Icon from "../components/Icon.astro";
+import List from "../components/List.astro";
+import Meta from "../components/Meta.astro";
+import SeriesList from "../components/SeriesList.astro";
+import Surface from "../components/Surface.astro";
+import { site } from "../config/site";
+import { journal, url } from "../lib/content";
+const { posts, series, categories } = await journal();
+const featured = posts.filter((p) => p.data.featured);
+const latest = posts.filter((p) => !p.data.featured);
+---
+
+<Layout>
+  <div class="intro">
+    <h1>
+      {site.name}
+      <span>.</span>
+    </h1>
+    <p>{site.description}</p>
+  </div>
+  {featured.map((post, index) => (
+    <section class="feature">
+      <div>
+        <div class="eyebrow">
+          <Icon name="star" />
+          Featured article
+        </div>
+        <h2>
+          <a href={url(post)}>{post.data.title}</a>
+        </h2>
+        <p>{post.data.description}</p>
+        <Meta post={post} />
+      </div>
+      <Surface patternId={`dots-${index}`} />
+    </section>
+  ))}
+  <div class="columns">
+    <section>
+      <div class="sectionHead">
+        <h2>Latest Articles</h2>
+        <a href="/articles/">
+          View all <Icon name="arrow" />
+        </a>
+      </div>
+      <List posts={latest.slice(0, 5)} compact />
+    </section>
+    <aside>
+      <div class="sectionHead">
+        <h2>Topics</h2>
+        <a href="/topics/">
+          View all <Icon name="arrow" />
+        </a>
+      </div>
+      {categories.map(({ name, path, posts }, i) => (
+        <a class="topic" href={path}>
+          <Icon name={(["cube", "layers", "network"] as const)[i % 3]} />
+          {name}
+          <span>{posts.length}</span>
+        </a>
+      ))}
+      <div class="sectionHead mt-10">
+        <h2>Series</h2>
+        <a href="/series/">
+          View all <Icon name="arrow" />
+        </a>
+      </div>
+      <SeriesList series={series} />
+    </aside>
+  </div>
+</Layout>

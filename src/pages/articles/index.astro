@@ -1,0 +1,12 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import List from "../../components/List.astro";
+import { journal } from "../../lib/content";
+---
+
+<Layout title="Articles">
+  <div class="narrow">
+    <h1>Articles</h1>
+    <List posts={(await journal()).posts} />
+  </div>
+</Layout>

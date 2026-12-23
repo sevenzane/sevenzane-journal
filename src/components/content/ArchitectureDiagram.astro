@@ -1,0 +1,60 @@
+---
+interface Props {
+  modules: string[];
+  caption: string;
+}
+const { modules, caption } = Astro.props;
+---
+
+<figure class="panel">
+  {[false, true].map((vertical) => (
+    <svg
+      class:list={["architecture", { vertical }]}
+      viewBox={
+        vertical
+          ? `0 0 200 ${modules.length * 78}`
+          : `0 0 ${modules.length * 152} 80`
+      }
+      role="img"
+      aria-label={modules.join(" to ")}
+    >
+      {modules.map((label, i) => (
+        <g
+          transform={
+            vertical
+              ? `translate(39,${i * 78 + 3})`
+              : `translate(${152 * i + 14},12)`
+          }
+        >
+          <rect
+            width="122"
+            height="56"
+            rx="7"
+            fill="var(--soft)"
+            stroke="var(--accent)"
+          />
+          <text
+            x="61"
+            y="33"
+            text-anchor="middle"
+            fill="var(--ink)"
+            font-size="14"
+          >
+            {label}
+          </text>
+          {i < modules.length - 1 && (
+            <path
+              d={
+                vertical ? "M61 56v20m-6-6 6 6 6-6" : "M122 28h28m-7-6 7 6-7 6"
+              }
+              fill="none"
+              stroke="var(--accent)"
+              stroke-width="2"
+            />
+          )}
+        </g>
+      ))}
+    </svg>
+  ))}
+  <figcaption>{caption}</figcaption>
+</figure>
