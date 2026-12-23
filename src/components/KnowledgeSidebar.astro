@@ -141,6 +141,7 @@ const directMatches = [
 <script>
   import { bindSidebarResize } from "../lib/sidebar";
   import { setSelection } from "../lib/dropdown";
+  import { setNavOpen } from "../lib/navmenu";
   import { currentLocale, translate } from "../lib/i18n";
   import {
     filterCatalog,
@@ -229,8 +230,7 @@ const directMatches = [
       dock();
       return;
     }
-    document.getElementById("nav")!.classList.remove("expanded");
-    document.getElementById("menu")!.setAttribute("aria-expanded", "false");
+    setNavOpen(false);
     drawer.append(rail);
     rail.inert = false;
     drawer.showModal();

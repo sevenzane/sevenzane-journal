@@ -58,6 +58,16 @@ aside.toc {
 }
 details.toc {
   display: none;
+  /* Keep the inline contents above the math that follows it. */
+  position: relative;
+  z-index: 1;
+}
+/* Isolate the article body so its math cannot paint or hit-test over the
+   contents disclosure, without clipping any equation overflow. */
+.prose {
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
 }
 .prose p {
   color: inherit;

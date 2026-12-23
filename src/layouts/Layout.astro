@@ -141,6 +141,14 @@ const nav = [
           <img src="/mark.svg" alt="" width="32" height="32" />
           <span>Sevenzane</span>
         </a>
+        <button
+          id="menu"
+          {...aria("menu")}
+          aria-expanded="false"
+          aria-controls="nav"
+        >
+          <Icon name="menu" />
+        </button>
         <nav id="nav" {...aria("main")}>
           {nav.map(([label, href]) => (
             <a
@@ -170,14 +178,6 @@ const nav = [
             value: mode, text: mode, icon: mode,
           }))}
         />
-        <button
-          id="menu"
-          {...aria("menu")}
-          aria-expanded="false"
-          aria-controls="nav"
-        >
-          <Icon name="menu" />
-        </button>
       </div>
     </header>
     <div class="workspace">
@@ -205,6 +205,17 @@ const nav = [
             <a class="inline-flex items-center gap-1" href="/rss.xml" lang="en">
               <Icon name="rss" /> RSS
             </a>
+            <button
+              type="button"
+              id="back-to-top-footer"
+              data-pagefind-ignore
+              {...aria("backToTop")}
+              title={ui.backToTop.en}
+              data-zh-title={ui.backToTop.zh}
+            >
+              <Icon name="arrow-up" />
+              <Ui text="backToTop" />
+            </button>
           </nav>
         </footer>
       </div>
@@ -292,23 +303,83 @@ const nav = [
     </script>
     <script>
       import { bindSearch } from "../lib/search";
+      import { bindNavMenu } from "../lib/navmenu";
+      bindNavMenu();
       const back = document.querySelector<HTMLButtonElement>("#back-to-top")!;
-      const updateBack = () => {
-        back.hidden = window.scrollY <= 320;
-      };
-      updateBack();
-      window.addEventListener("scroll", updateBack, { passive: true });
-      back.onclick = () => {
-        document.getElementById("main-content")!.focus({ preventScroll: true });
+      const inFlow =
+        document.querySelector<HTMLButtonElement>("#back-to-top-footer")!;
+      const main = document.getElementById("main-content")!;
+      const toTop = () => {
+        main.focus({ preventScroll: true });
         window.scrollTo({ top: 0, behavior: "auto" });
       };
-      const menu = document.querySelector("#menu")!;
-      menu.addEventListener("click", () =>
-        menu.setAttribute(
-          "aria-expanded",
-          String(document.querySelector("#nav")!.classList.toggle("expanded")),
-        ),
-      );
+      back.onclick = toTop;
+      inFlow.onclick = toTop;
+      // The floating control may only sit in empty margin: never over text,
+      // media or another control. Elements that merely lay out children and
+      // paint nothing themselves do not count, so the footer copy takes over
+      // whenever the page column reaches the bottom-right corner.
+      // 44px control, its 1rem offset and 8px of clear gutter.
+      const footprint = 44 + 16 + 8;
+      const painted =
+        "a,button,input,select,textarea,summary,img,svg,canvas,video,label";
+      function paints(el: Element) {
+        if (el.matches(painted)) return true;
+        const style = getComputedStyle(el);
+        const border = ["top", "right", "bottom", "left"].reduce(
+          (sum, side) =>
+            sum + parseFloat(style.getPropertyValue("border-" + side + "-width")),
+          0,
+        );
+        return (
+          style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+          style.backgroundImage !== "none" ||
+          style.boxShadow !== "none" ||
+          border > 0 ||
+          Array.from(el.childNodes).some(
+            (node) => node.nodeType === 3 && node.textContent!.trim() !== "",
+          )
+        );
+      }
+      const footer = document.querySelector("footer")!;
+      function floats() {
+        if (window.innerWidth < 1280) return false;
+        const limit = window.innerWidth - footprint;
+        for (const root of [main, footer]) {
+          for (const el of root.querySelectorAll("*")) {
+            const box = el.getBoundingClientRect();
+            if (box.right <= limit || (!box.width && !box.height)) continue;
+            if (getComputedStyle(el).position === "fixed") continue;
+            if (paints(el)) return false;
+          }
+        }
+        return true;
+      }
+      let floating = false;
+      let frame = 0;
+      let stale = true;
+      function render() {
+        frame = 0;
+        if (stale) {
+          floating = floats();
+          stale = false;
+        }
+        back.hidden = !floating || window.scrollY <= 320;
+        inFlow.hidden = floating;
+      }
+      // Scrolling only toggles the float; layout changes remeasure it once per
+      // frame.
+      function schedule(remeasure = false) {
+        stale = stale || remeasure;
+        if (!frame) frame = requestAnimationFrame(render);
+      }
+      render();
+      window.addEventListener("scroll", () => schedule(), { passive: true });
+      window.addEventListener("resize", () => schedule(true));
+      const observer = new ResizeObserver(() => schedule(true));
+      observer.observe(main);
+      observer.observe(footer);
+      observer.observe(document.body);
       bindSearch();
     </script>
   </body>

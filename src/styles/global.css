@@ -596,6 +596,10 @@ small,
     border: none;
     color: inherit;
   }
+  /* #menu precedes #nav for keyboard order, so keep it visually last. */
+  .mast #menu {
+    order: 1;
+  }
   #open span,
   kbd,
   .mast nav {
@@ -607,11 +611,12 @@ small,
     left: 0;
     width: 100%;
     padding: 0.5rem var(--gap);
-    background: var(--paper);
+    background: var(--surface-elevated);
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0;
     border-bottom: 1px solid var(--line);
+    box-shadow: var(--shadow-popover);
   }
   .mast nav a {
     padding: 0.65rem;
@@ -848,6 +853,26 @@ html:has(#tree-drawer[open]) {
   color: var(--accent-hover);
   background: var(--soft);
 }
+/* The in-flow copy carries the control wherever the page column leaves no
+   free margin for the floating one. */
+#back-to-top-footer:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.4rem;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 550;
+}
+#back-to-top-footer svg {
+  width: 16px;
+  height: 16px;
+}
+#back-to-top-footer:hover {
+  color: var(--accent-hover);
+}
 
 @media print {
   @page {
@@ -884,6 +909,7 @@ html:has(#tree-drawer[open]) {
   #reading-panel,
   #reading-progress,
   #back-to-top,
+  #back-to-top-footer,
   .skip-link,
   .breadcrumb,
   .article-filters,

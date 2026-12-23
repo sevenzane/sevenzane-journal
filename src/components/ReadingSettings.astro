@@ -91,6 +91,7 @@ const adjustments = [
     widths,
     type ReadingPrefs,
   } from "../lib/prefs";
+  import { setNavOpen } from "../lib/navmenu";
   const root = document.documentElement;
   const toggle = document.querySelector<HTMLButtonElement>("#reading-toggle")!;
   const panel = document.querySelector<HTMLElement>("#reading-panel")!;
@@ -165,8 +166,7 @@ const adjustments = [
     panel.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
     if (open) {
-      document.querySelector("#nav")?.classList.remove("expanded");
-      document.querySelector("#menu")?.setAttribute("aria-expanded", "false");
+      setNavOpen(false);
       close.focus({ preventScroll: true });
     } else if (restore) toggle.focus({ preventScroll: true });
   }

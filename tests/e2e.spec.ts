@@ -2576,6 +2576,8 @@ test("article progress and global return to top respect both motion modes", asyn
 }) => {
   const progress = page.locator("#reading-progress");
   const back = page.locator("#back-to-top");
+  // Compact layouts keep the control in the footer instead of over the column.
+  const control = mobile(page) ? page.locator("#back-to-top-footer") : back;
   for (const motion of ["no-preference", "reduce"] as const) {
     await page.emulateMedia({ reducedMotion: motion });
     await page.goto(gradient);
@@ -2584,18 +2586,20 @@ test("article progress and global return to top respect both motion modes", asyn
     await page.evaluate(() =>
       window.scrollTo({ top: 700, behavior: "instant" }),
     );
-    await expect(back).toBeVisible();
+    await expect(control).toBeVisible();
     await expect(progress).toHaveAttribute("aria-valuenow", /^[1-9]\d?$/);
     await fits(page);
     await page.evaluate(() =>
       window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
     );
     await expect(progress).toHaveAttribute("aria-valuenow", "100");
-    const footerLinks = await page.locator("footer nav").boundingBox();
-    expect(footerLinks!.x + footerLinks!.width).toBeLessThan(
-      (await back.boundingBox())!.x,
-    );
-    await back.click();
+    if (!mobile(page)) {
+      const footerLinks = await page.locator("footer nav").boundingBox();
+      expect(footerLinks!.x + footerLinks!.width).toBeLessThan(
+        (await back.boundingBox())!.x,
+      );
+    }
+    await control.click();
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
     await expect(progress).toHaveAttribute("aria-valuenow", "0");
     await expect(back).toBeHidden();
@@ -2604,8 +2608,8 @@ test("article progress and global return to top respect both motion modes", asyn
   await expect(progress).toHaveCount(0);
   await switchLanguage(page);
   await page.evaluate(() => window.scrollTo(0, 500));
-  await expect(back).toBeVisible();
-  await expect(back).toHaveAccessibleName("返回顶部");
+  await expect(control).toBeVisible();
+  await expect(control).toHaveAccessibleName("返回顶部");
 });
 
 test("continue reading ranks shared tags before newer unrelated articles", async ({
@@ -2641,7 +2645,9 @@ test("print keeps the article and removes screen controls in either theme", asyn
 }) => {
   await page.goto(gradient);
   await page.locator(".simulator").scrollIntoViewIfNeeded();
-  await expect(page.locator("#back-to-top")).toBeVisible();
+  await expect(
+    page.locator(mobile(page) ? "#back-to-top-footer" : "#back-to-top"),
+  ).toBeVisible();
   await expect(page.locator(".codebar")).toBeVisible();
   const objective = page.locator(".simulator .select-trigger");
   await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
@@ -2668,6 +2674,7 @@ test("print keeps the article and removes screen controls in either theme", asyn
       "details.toc",
       "#reading-progress",
       "#back-to-top",
+      "#back-to-top-footer",
       ".codebar",
       ".heading-anchor",
       ".chapters",
@@ -2936,4 +2943,245 @@ test("both contents copies mark the active heading with aria-current", async ({
       ).toHaveCount(0);
     }
   }
+});
+
+test("compact navigation follows the keyboard and never exposes covered links", async ({
+  page,
+}) => {
+  const compact = [[390, 844], [900, 1024]] as const;
+  for (const [width, height] of compact) {
+    await page.setViewportSize({ width, height });
+    for (const chinese of [false, true]) {
+      const where = `${width}x${height} ${chinese ? "zh" : "en"}`;
+      await page.goto(gradient);
+      // The locale persists across routes, so align it with this pass.
+      if (
+        (await page.evaluate(() => document.documentElement.lang) === "zh-CN") !==
+        chinese
+      )
+        await switchLanguage(page);
+      const menu = page.locator("#menu");
+      const nav = page.locator("#nav");
+      const labels = chinese
+        ? ["首页", "文章", "主题", "系列", "归档", "关于"]
+        : ["Home", "Articles", "Topics", "Series", "Archive", "About"];
+      await expect(nav).toBeHidden();
+      await expect(menu).toHaveAttribute("aria-expanded", "false");
+
+      // Opening from the keyboard keeps focus on the trigger, so the next stop
+      // is the first link of the panel instead of the page underneath it.
+      await menu.focus();
+      await page.keyboard.press("Enter");
+      await expect(menu).toHaveAttribute("aria-expanded", "true");
+      await expect(nav).toBeVisible();
+      for (const label of labels) {
+        await page.keyboard.press("Tab");
+        expect(
+          await page.evaluate(() => {
+            const active = document.activeElement;
+            if (!active?.closest("#nav")) return null;
+            return active.textContent?.trim();
+          }),
+          where,
+        ).toBe(label);
+        expect(
+          await page.evaluate(() => !!document.activeElement?.closest("main")),
+          where,
+        ).toBe(false);
+      }
+
+      // Leaving the menu group collapses the panel before anything covered by
+      // it can take focus.
+      await page.keyboard.press("Tab");
+      await expect(page.locator("#open")).toBeFocused();
+      await expect(nav).toBeHidden();
+      await expect(menu).toHaveAttribute("aria-expanded", "false");
+
+      // Escape closes the panel and returns focus to the trigger.
+      await menu.focus();
+      await page.keyboard.press("Enter");
+      await expect(nav).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(nav).toBeHidden();
+      await expect(menu).toHaveAttribute("aria-expanded", "false");
+      await expect(menu).toBeFocused();
+
+      // A click outside the group collapses it too.
+      await page.keyboard.press("Enter");
+      await expect(nav).toBeVisible();
+      await page.mouse.click(width - 6, height - 6);
+      await expect(nav).toBeHidden();
+      await expect(menu).toHaveAttribute("aria-expanded", "false");
+    }
+  }
+});
+
+test("compact navigation dismisses sibling panels and resets across the breakpoint", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(gradient);
+  const menu = page.locator("#menu");
+  const nav = page.locator("#nav");
+  const reading = page.locator("#reading-panel");
+  const themes = await selectPanel(page.locator("#theme"));
+
+  await page.click("#reading-toggle");
+  await expect(reading).toBeVisible();
+  await menu.click();
+  await expect(nav).toBeVisible();
+  await expect(reading).toBeHidden();
+  await expect(page.locator("#reading-toggle")).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+
+  await page.locator("#theme").click();
+  await expect(themes).toBeVisible();
+  await menu.click();
+  await expect(nav).toBeVisible();
+  await expect(themes).toBeHidden();
+
+  // Crossing the breakpoint resets the compact disclosure state.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(nav).toBeVisible();
+  await expect(menu).toBeHidden();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(nav).not.toHaveClass(/expanded/);
+
+  // Wide layouts keep their own order: the hidden trigger never takes a stop.
+  await page.locator(".brand").focus();
+  await page.keyboard.press("Tab");
+  await expect(nav.locator("a").first()).toBeFocused();
+});
+
+test("return to top never covers the code copy control", async ({ page }) => {
+  for (const [width, height] of [
+    [390, 844],
+    [900, 1024],
+    [1440, 900],
+  ] as const) {
+    const where = `${width}x${height}`;
+    await page.setViewportSize({ width, height });
+    await page.goto(gradient);
+    const copy = page.locator(".codebar button").first();
+    for (const offset of [8, 20, 32, 44, 56]) {
+      const scan = await copy.evaluate(async (el, offset) => {
+        const target =
+          el.getBoundingClientRect().top + scrollY - (innerHeight - offset);
+        window.scrollTo({ top: target, behavior: "instant" });
+        await new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        );
+        const box = el.getBoundingClientRect();
+        const covered: string[] = [];
+        const top = Math.max(0, Math.ceil(box.top));
+        const bottom = Math.min(innerHeight - 2, Math.floor(box.bottom) - 1);
+        for (let y = top; y <= bottom; y += 1) {
+          for (let x = Math.ceil(box.left); x <= Math.floor(box.right) - 1; x += 1) {
+            const hit = document.elementFromPoint(x + 0.5, y + 0.5);
+            if (hit !== el && !el.contains(hit))
+              covered.push(`${x},${y} ${hit?.id || hit?.tagName || "none"}`);
+          }
+        }
+        return { covered, top: Math.round(box.top), scrollY: Math.round(scrollY) };
+      }, offset);
+      expect(scan.covered, `${where} at ${offset}px`).toEqual([]);
+      expect(scan.top, `${where} at ${offset}px`).toBeGreaterThan(
+        height - 60 - 1,
+      );
+    }
+
+    // The lowest position still copies and never jumps the reader to the top.
+    await copy.evaluate((el) =>
+      el.scrollIntoView({ block: "end", behavior: "instant" }),
+    );
+    const before = await page.evaluate(() => Math.round(scrollY));
+    expect(before).toBeGreaterThan(320);
+    await copy.click();
+    await expect(copy).toHaveText("Copied");
+    expect(await page.evaluate(() => Math.round(scrollY))).toBe(before);
+
+    // The control itself stays reachable with a full touch target.
+    const control = page.locator(
+      width < 1280 ? "#back-to-top-footer" : "#back-to-top",
+    );
+    await expect(control).toBeVisible();
+    if (width < 1280) await expect(page.locator("#back-to-top")).toBeHidden();
+    const box = (await control.boundingBox())!;
+    expect(box.width).toBeGreaterThanOrEqual(44);
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    await control.click();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  }
+});
+
+test("inline contents stay the hit target above the math that follows", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 1024 });
+  await page.goto(gradient);
+  const summary = page.locator("details.toc summary");
+  await expect(summary).toBeVisible();
+  const scan = await summary.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const blocked: string[] = [];
+    const probe = (x: number, y: number) => {
+      const hit = document.elementFromPoint(x, y);
+      if (!hit || !(hit === el || el.contains(hit)))
+        blocked.push(
+          `${x.toFixed(1)},${y.toFixed(1)} ${hit?.className?.toString() || hit?.tagName || "none"}`,
+        );
+    };
+    for (let y = box.top; y < box.bottom; y += 0.5)
+      for (let x = box.left; x < box.right; x += 1) probe(x + 0.5, y + 0.25);
+    probe(box.left + box.width / 2, box.top + box.height / 2);
+    const prose = document.querySelector(".prose")!;
+    const style = getComputedStyle(prose);
+    const toc = getComputedStyle(el.parentElement!);
+    return {
+      blocked,
+      prose: {
+        position: style.position,
+        isolation: style.isolation,
+        zIndex: style.zIndex,
+        overflow: style.overflow,
+      },
+      toc: { position: toc.position, zIndex: toc.zIndex },
+    };
+  });
+  expect(scan.blocked).toEqual([]);
+  expect(scan.prose).toEqual({
+    position: "relative",
+    isolation: "isolate",
+    zIndex: "0",
+    overflow: "visible",
+  });
+  expect(scan.toc).toEqual({ position: "relative", zIndex: "1" });
+
+  const box = (await summary.boundingBox())!;
+  for (const open of [true, false, true, false]) {
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.locator("details.toc")).toHaveJSProperty("open", open);
+  }
+
+  // The isolation must not clip or disable the math underneath.
+  const math = await page.evaluate(() => {
+    const display = document.querySelector<HTMLElement>(
+      ".prose .katex-display",
+    )!;
+    const range = document.createRange();
+    range.selectNodeContents(display.querySelector(".katex")!);
+    const selection = getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return {
+      selected: selection.toString().trim().length,
+      overflowX: getComputedStyle(display).overflowX,
+      clipped: display.scrollHeight > display.clientHeight,
+    };
+  });
+  expect(math.selected).toBeGreaterThan(0);
+  expect(math.overflowX).toBe("auto");
+  expect(math.clipped).toBe(false);
 });
