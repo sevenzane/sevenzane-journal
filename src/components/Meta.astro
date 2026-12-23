@@ -1,4 +1,5 @@
 ---
+import DraftBadge from "./DraftBadge.astro";
 import { dateCopy } from "../lib/i18n";
 import Ui from "../components/Ui.astro";
 import { type Post, minutes, topicUrl } from "../lib/content";
@@ -19,11 +20,7 @@ const d = post.data;
   </time>
   {detail && d.updatedAt && <Ui text={dateCopy(d.updatedAt, true)} />}
   <Ui text="reading" count={minutes(post)} />
-  {d.draft && (
-    <small class="draft" data-pagefind-ignore>
-      <Ui text="draft" />
-    </small>
-  )}
+  {d.draft && <DraftBadge />}
   {d.sample && (
     <small>
       <Ui text="sample" />

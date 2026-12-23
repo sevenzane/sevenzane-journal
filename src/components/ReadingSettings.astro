@@ -115,8 +115,10 @@ const adjustments = [
       "wheel",
       (event) => {
         if (!event.deltaY || event.ctrlKey) return;
+        const increase = event.deltaY < 0;
+        if (increase ? plus.disabled : minus.disabled) return;
         event.preventDefault();
-        adjust(event.deltaY < 0);
+        adjust(increase);
       },
       { passive: false },
     );
@@ -213,7 +215,6 @@ const adjustments = [
     width: min(324px, 100vw - 1.5rem);
     max-height: calc(100dvh - 100px);
     overflow: auto;
-    overscroll-behavior: contain;
     background: var(--paper);
     border: 1px solid var(--line);
     box-shadow: 0 12px 38px rgb(0 0 0 / 0.14);

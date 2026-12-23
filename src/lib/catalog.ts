@@ -17,7 +17,6 @@ export interface CatalogItem {
   updatedAt: number;
   minutes: number;
   sample: boolean;
-  draft: boolean;
 }
 
 export interface FilterState {

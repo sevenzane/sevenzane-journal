@@ -1,4 +1,5 @@
 ---
+import DraftBadge from "../../components/DraftBadge.astro";
 import Ui from "../../components/Ui.astro";
 import Layout from "../../layouts/Layout.astro";
 import { journal, url } from "../../lib/content";
@@ -23,11 +24,7 @@ const { title, description, chapters } = Astro.props;
         <li class="row">
           <span class="accent">
             <Ui text="part" count={p.data.seriesOrder} />
-            {p.data.draft && (
-              <small class="draft" data-pagefind-ignore>
-                <Ui text="draft" />
-              </small>
-            )}
+            {p.data.draft && <DraftBadge />}
             {p.data.sample && (
               <>
                 {" "}

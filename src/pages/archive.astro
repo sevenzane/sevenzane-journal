@@ -1,4 +1,5 @@
 ---
+import DraftBadge from "../components/DraftBadge.astro";
 import { ui, monthCopy } from "../lib/i18n";
 import Ui from "../components/Ui.astro";
 import Layout from "../layouts/Layout.astro";
@@ -21,11 +22,7 @@ import { journal, url } from "../lib/content";
             {posts.map((p) => (
               <a class="block py-2" href={url(p)}>
                 <span lang="en">{p.data.title}</span>
-                {p.data.draft && (
-                  <small class="draft" data-pagefind-ignore>
-                    <Ui text="draft" />
-                  </small>
-                )}
+                {p.data.draft && <DraftBadge />}
                 {p.data.sample && (
                   <small>
                     <Ui text="sample" />

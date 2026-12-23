@@ -47,7 +47,6 @@ export function catalogOf(posts: Post[]): CatalogItem[] {
       updatedAt: +(d.updatedAt ?? d.publishedAt),
       minutes: minutes(post),
       sample: d.sample,
-      draft: d.draft,
     };
   });
 }

@@ -13,7 +13,7 @@ Read the article and related chapters before editing. Check Git status, preserve
 
 - Add each UI key with `pair(en, zh)` in `src/lib/i18n.ts`. Render static labels with `<Ui text="latest" />`, use `aria("menu")` for control labels and pass a dictionary pair to Layout for translated page titles. Store journal descriptions and About copy as pairs in `src/config/site.ts`. Keep feed and SEO values plain English strings.
 - Keep routes independent of labels. Mark authored English headings and prose with `lang="en"` and keep article content, taxonomy names and authored component copy unchanged. Exclude interface controls from Pagefind.
-- Use `translate` with the current locale and stable state keys. Listen for `localechange` in dynamic Astro scripts and use `useLocale()` in React islands. Test both languages and themes at 320, 390, 931 and 1440 pixels. Keep Pagefind counts aligned with published articles when adding content.
+- Use `translate` with the current locale and stable state keys. Listen for `localechange` in dynamic Astro scripts and use `useLocale()` in React islands. Keep Pagefind counts aligned with published articles when adding content.
 
 ## Metadata and publication
 
@@ -24,7 +24,13 @@ The schema lives in `src/content.config.ts`. Use nonempty `title`, `description`
 - `draft`, `featured` and `sample` default to false. Featured articles have a dedicated Home section. Reserve `sample: true` for demonstration content. Keep the speculative decoding fixture in draft status.
 - An optional `cover` needs a `src` URL and descriptive `alt`. Add a `caption` when context or attribution helps. Use root-relative paths for files under `public/`. Public assets ship even when a referring article is a draft. Keep confidential assets outside the project.
 
-All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive slugs, reading time, archive groups, chapter counts and neighbors there. Keep draft-only labels out of generated navigation. Never hardcode chapter links into the series model.
+All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive slugs, reading time, archive groups, chapter counts and neighbors there. Never hardcode chapter links into the series model. Development may show drafts with a **Draft** badge in metadata, archives and chapter lists. Production must exclude draft content and draft-only taxonomy from navigation, filters and all publication outputs.
+
+## Catalog and reading preferences
+
+- Pass the posts returned by `journal()` to `catalogOf(posts)` in `src/lib/content.ts`. Both explorers read the same `#articles-catalog` JSON. Keep the browser payload free of publication flags such as `draft`. Preserve the `sample` marker.
+- Keep `src/lib/catalog.ts` independent of Astro. Reuse its filtering, sorting and URL helpers and the shared `CatalogSort.astro` selector. Match all selected tags, keep tree filters independent of the directory URL and preserve series chapter order.
+- Use `src/lib/prefs.ts` for reading defaults, limits, validation and pre-paint application of `reading-prefs`. Define width modes through `--wrap-max`, `--narrow-max` and `--reader-measure` in `src/styles/tokens.css`. Apply `--font-scale` and `--reading-leading` to reading content while keeping navigation and controls stable.
 
 ## Write and illustrate
 
@@ -59,6 +65,8 @@ Reuse these components whenever their data model fits. Add a component only for 
 
 ## Verification and extensions
 
-Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, then `pnpm test`. Search requires the production preview. Check the new title and a body phrase there. For drafts, verify absence from generated HTML, RSS, sitemaps and search results. Inspect both themes at 1440×900 and 390×844, including long equations, diagrams, copy controls, keyboard navigation and the mobile contents disclosure.
+Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, then `pnpm test`. Search requires the production preview. Check the new title and a body phrase there. For drafts, verify absence from generated HTML, catalog JSON, RSS, sitemaps and search results.
+
+Test both languages and themes at 320, 390, 931, 1280, 1440 and 1728 pixels across all three reading widths. Check horizontal overflow, drawer focus, sidebar collapse and the largest text size. Inspect long equations, diagrams, copy controls, keyboard navigation and the mobile contents disclosure at 1440×900 and 390×844.
 
 Future authoring skills can automate source review, example checks or diagram selection. Read the live schema and component interfaces in each skill. Keep one publication filter and one test workflow. Document any new component here and cover it with a representative article and browser assertion.

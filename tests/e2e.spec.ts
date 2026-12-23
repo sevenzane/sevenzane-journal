@@ -603,7 +603,8 @@ test("reading panel translates live and restores keyboard focus", async ({
   const toggle = page.locator("#reading-toggle");
   const panel = page.locator("#reading-panel");
   await toggle.click();
-  await expect(panel).toHaveAccessibleName("Reading settings");
+  await expect(toggle).toHaveAccessibleName("Reading settings (Aa)");
+  await expect(panel).toHaveAccessibleName("Reading settings (Aa)");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.click();
   await expect(panel).toBeHidden();
@@ -613,7 +614,8 @@ test("reading panel translates live and restores keyboard focus", async ({
   await toggle.click();
   await switchLanguage(page);
   await expect(panel).toBeVisible();
-  await expect(panel).toHaveAccessibleName("阅读设置");
+  await expect(toggle).toHaveAccessibleName("阅读设置 (Aa)");
+  await expect(panel).toHaveAccessibleName("阅读设置 (Aa)");
   await expect(panel.getByRole("slider")).toHaveCount(2);
   await expect(panel.locator("label")).toHaveText(["字号", "行距"]);
   await expect(panel.locator("[aria-pressed]")).toHaveText([
@@ -680,6 +682,27 @@ test("reading controls step, persist before paint and reset", async ({
     expect(line).toBeCloseTo(base * scale * height);
   };
   await page.click("#reading-toggle");
+  for (const slider of [font, leading]) {
+    for (const [key, deltaY] of [
+      ["Home", 100],
+      ["End", -100],
+    ] as const) {
+      await slider.press(key);
+      const passed = await slider.evaluate(
+        (el, deltaY) =>
+          el.dispatchEvent(
+            new WheelEvent("wheel", {
+              deltaY,
+              bubbles: true,
+              cancelable: true,
+            }),
+          ),
+        deltaY,
+      );
+      expect(passed).toBe(true);
+    }
+  }
+  await page.click("#reading-reset");
   await page.click('[data-mode-width="wide"]');
   await font.press("Home");
   await expect(output.first()).toHaveText("85%");
@@ -825,12 +848,16 @@ test.describe("static article directory", () => {
   }) => {
     await page.goto("/articles/?tags=python");
     await expect(page.locator("#article-filters")).toBeHidden();
+    await expect(page.locator("#sidebar-toggle")).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
     expect(await articleIds(page)).toEqual(newestIds);
     const catalog: import("../src/lib/catalog").CatalogItem[] = JSON.parse(
       (await page.locator("#articles-catalog").textContent())!,
     );
     expect(catalog.map((item) => item.id)).toEqual(newestIds);
-    expect(catalog.every((item) => !item.draft)).toBe(true);
+    expect(catalog.every((item) => !("draft" in item))).toBe(true);
     expect(catalog[0].updatedAt).toBe(Date.UTC(2026, 11, 19));
     expect(catalog[1].updatedAt).toBe(catalog[1].publishedAt);
     expect(await page.locator("main").innerHTML()).not.toMatch(
@@ -855,7 +882,13 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
   expect(await articleIds(page)).toEqual([...newestIds].reverse());
   await sort.selectOption("updated");
   expect(await articleIds(page)).toEqual(newestIds);
+  const pill = bar.locator('[data-tag="python"]');
+  await pill.hover();
+  await expect(pill).toHaveCSS("text-decoration-line", "none");
   await sort.selectOption("reading");
+  await expect(sort.locator("option:checked")).toHaveText(
+    "Shortest reading time",
+  );
   expect(await articleIds(page)).toEqual([...newestIds.slice(1), newestIds[0]]);
   const minutes = await page
     .locator("#article-list .meta > span")
@@ -1135,8 +1168,9 @@ test("tree filters and sorts independently of the article list and chapter order
     "No matching articles.",
   );
   await expect(tree.locator("details:visible")).toHaveCount(0);
-  if (mobile(page)) await tree.locator(".language").click();
-  else await switchLanguage(page);
+  if (mobile(page)) await page.locator("#tree-close").click();
+  await switchLanguage(page);
+  if (mobile(page)) await page.locator("#sidebar-toggle").click();
   await expect(tree).toHaveAccessibleName("知识目录");
   await expect(input).toHaveAttribute("placeholder", "筛选目录…");
   await expect(sort).toHaveValue("updated");
@@ -1171,6 +1205,20 @@ async function checkTreeDrawer(page: Page) {
   await toggle.click();
   await expect(page.locator("#nav")).toBeHidden();
   await expect(close).toBeFocused();
+  await expect(tree.locator(".language")).toHaveCount(0);
+  await expect(tree.locator('[data-group="series"] summary')).toBeInViewport({
+    ratio: 1,
+  });
+  const tags = tree.locator(".tree-tags");
+  expect(
+    await tags.evaluate(
+      (el) =>
+        el.scrollWidth > el.clientWidth && el.scrollHeight === el.clientHeight,
+    ),
+  ).toBe(true);
+  await tree.evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await tree.evaluate((el) => (el.scrollTop = 0));
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Tab");
   await expect(tree.getByRole("searchbox")).toBeFocused();

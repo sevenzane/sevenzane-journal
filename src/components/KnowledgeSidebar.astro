@@ -4,7 +4,6 @@ import { aria, ui } from "../lib/i18n";
 import CatalogSort from "./CatalogSort.astro";
 import Icon from "./Icon.astro";
 import Ui from "./Ui.astro";
-import Language from "./Language.astro";
 
 const { posts, categories, series, tags } = await journal();
 const catalog = JSON.stringify(catalogOf(posts)).replaceAll("<", "\\u003c");
@@ -40,12 +39,9 @@ const current = (path: string) =>
     <strong id="tree-title">
       <Ui text="knowledgeTree" />
     </strong>
-    <div class="mobile-controls">
-      <Language />
-      <button id="tree-close" {...aria("close")}>
-        <Icon name="close" />
-      </button>
-    </div>
+    <button id="tree-close" {...aria("close")}>
+      <Icon name="close" />
+    </button>
     <button id="tree-collapse" {...aria("collapseTree")}>
       <Icon name="sidebar" />
     </button>
@@ -276,13 +272,17 @@ const current = (path: string) =>
     background: var(--paper);
     color: var(--ink);
     font: 450 0.82rem/1.45 var(--sans);
-    padding: 0.8rem 1rem 1.8rem;
+    padding: 0 1rem 1.8rem;
+    scroll-padding-top: 4rem;
     overflow: auto;
     overscroll-behavior: contain;
     height: 100dvh;
     scrollbar-width: thin;
   }
   #tree-drawer {
+    position: fixed;
+    inset-block-start: 0;
+    inset-inline-start: 0;
     width: min(21rem, 100vw - 2.5rem);
     max-width: none;
     height: 100dvh;
@@ -294,7 +294,6 @@ const current = (path: string) =>
     color: var(--ink);
   }
   .tree-head,
-  .mobile-controls,
   .sort-line,
   .tree-tags,
   summary {
@@ -302,6 +301,11 @@ const current = (path: string) =>
     align-items: center;
   }
   .tree-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--paper);
+    padding-top: 0.8rem;
     justify-content: space-between;
     margin-bottom: 0.6rem;
   }
@@ -369,11 +373,13 @@ const current = (path: string) =>
     max-width: 100%;
     font-size: 0.74rem;
     background: var(--soft);
+    border: 1px solid var(--line);
     color: var(--muted);
     border-radius: var(--small);
     padding: 0.26rem 0.4rem;
   }
   .tree-tags button[aria-pressed="true"] {
+    border-color: var(--accent);
     background: var(--accent);
     color: var(--paper);
   }
@@ -461,7 +467,7 @@ const current = (path: string) =>
       border-right: 1px solid var(--line);
     }
     :global(html[data-sidebar="collapsed"]) #knowledge-sidebar,
-    .mobile-controls {
+    #tree-close {
       display: none;
     }
   }
@@ -483,12 +489,27 @@ const current = (path: string) =>
     .tree-tags button {
       min-height: 44px;
     }
+    .tree-tags {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      padding: 5px;
+      margin: -5px;
+    }
     .tree-tags button {
+      flex: none;
       padding-inline: 0.65rem;
       font-size: 0.82rem;
     }
+    h2 {
+      margin-top: 0.8rem;
+      padding-top: 0.6rem;
+    }
     .branches a {
-      padding-block: 0.8rem;
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding-block: 0.3rem;
     }
   }
 </style>

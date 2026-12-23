@@ -27,14 +27,27 @@ Astro generates static pages from one validated Markdown and MDX collection. The
 | `src/content/articles/` | Articles and series chapters |
 | `src/content.config.ts` | Glob loader and Zod schema |
 | `src/lib/content.ts` | Publication filter, reading time, taxonomy, archive, chapter order and series descriptions |
+| `src/lib/catalog.ts` | Browser-safe catalog types, filtering, sorting and URL parameters |
+| `src/lib/prefs.ts` | Reading defaults, bounds, validation and pre-paint initialization |
+| `src/lib/i18n.ts` | English and Simplified Chinese interface labels and UTC date formatting |
 | `src/config/site.ts` | Journal identity, About sections, projects and links |
 | `src/pages/` | Routes, custom 404 and RSS endpoint |
 | `src/layouts/Layout.astro` | Navigation, search dialog, theme preference and SEO |
 | `src/styles/` | Color and type tokens, Tailwind v4, layout and prose |
+| `src/components/ReadingSettings.astro` | Reading width, font size and line height controls |
+| `src/components/ArticleExplorer.astro` | Filterable list on `/articles/` with a static fallback |
+| `src/components/KnowledgeSidebar.astro` | Site-wide category and series tree, mobile drawer and shared catalog JSON |
+| `src/components/CatalogSort.astro` | Bilingual sort selector shared by both explorers |
 | `src/components/content/` | Reusable article visuals and React islands |
 | `tests/e2e.spec.ts` | Production browser and output checks |
 
 The search button and Cmd/Ctrl + K open a native dialog. Pagefind indexes article titles, summaries and bodies after the build. A single index uses Chinese segmentation for unspaced text alongside English terms. This trades English-specific stemming for shared bilingual results. System mode follows OS changes. Explicit light and dark choices persist across visits.
+
+## Reading and browsing
+
+- **Reading preferences** — Open **Aa** to choose Narrow, Medium or Wide, adjust text size from 85% to 130%, or set line height from 1.50 to 2.20. The browser saves these settings in `localStorage` under `reading-prefs` and applies them before first paint.
+- **Article Explorer** — On `/articles/`, combine a keyword (`q`), a category slug (`category`) and comma-separated tag slugs (`tags`). Articles must match every selected tag. Set `sort` to `newest` (default), `oldest`, `updated` or `reading` (shortest first). The URL preserves the selection for sharing, for example `/articles/?q=momentum&category=machine-learning&tags=optimization,python&sort=oldest`. Without JavaScript, the full list appears newest first.
+- **Knowledge Tree** — At 1280px and above, the sidebar docks on the left and remembers its collapsed state in `localStorage` under `sidebar-collapsed`. Smaller screens use a drawer that starts closed. Tree filters work independently of the article list. Sorting changes category results while series retain chapter order.
 
 ## Interface language
 
@@ -57,7 +70,7 @@ draft: true
 ---
 ```
 
-Preview the draft, verify the examples, then set `draft: false` when ready to publish. Dates determine sorting. Future dates do not schedule publication. Bundled examples carry a Sample label.
+In development, a **Draft** badge identifies unpublished entries. Production excludes drafts and their unique categories and tags from pages, navigation, the browser catalog, RSS, sitemaps and Pagefind. Preview the draft, verify the examples, then set `draft: false` when ready to publish. Dates determine sorting. Future dates do not schedule publication. Bundled examples carry a Sample label.
 
 Use Callout, ConceptCard, ComparisonTable and ArchitectureDiagram for static explanations. MermaidDiagram, Chart and GradientDescentSimulator hydrate when visible. See [AGENTS.md](AGENTS.md) for the component API, editorial rules and verification checklist.
 

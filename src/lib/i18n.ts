@@ -6,6 +6,9 @@ export const currentLocale = () =>
   normalizeLocale(document.documentElement.dataset.lang ?? "en");
 export const pair = (en: string, zh: string): Copy => ({ en, zh });
 
+// Only the server-rendered development badge needs this label.
+export const draftLabel = pair("Draft", "草稿");
+
 export const ui = {
   home: pair("Home", "首页"),
   articles: pair("Articles", "文章"),
@@ -22,7 +25,7 @@ export const ui = {
   newest: pair("Newest first", "最新发布"),
   oldest: pair("Oldest first", "最早发布"),
   recentlyUpdated: pair("Recently updated", "最近更新"),
-  shortest: pair("Shortest read", "阅读时长（短→长）"),
+  shortest: pair("Shortest reading time", "阅读时长（短→长）"),
   showing: pair("Showing {n} of {total}", "显示 {n} / {total} 篇"),
   clearFilters: pair("Clear filters", "清空筛选"),
   allCategories: pair("All", "全部"),
@@ -39,7 +42,7 @@ export const ui = {
   system: pair("System", "跟随系统"),
   light: pair("Light", "浅色"),
   dark: pair("Dark", "深色"),
-  readingSettings: pair("Reading settings", "阅读设置"),
+  readingSettings: pair("Reading settings (Aa)", "阅读设置 (Aa)"),
   pageWidth: pair("Page width", "版面宽度"),
   narrow: pair("Narrow", "窄"),
   medium: pair("Medium", "中"),
@@ -51,7 +54,6 @@ export const ui = {
   tighter: pair("Decrease line height", "减小行距"),
   looser: pair("Increase line height", "增大行距"),
   defaults: pair("Reset defaults", "恢复默认"),
-  draft: pair("Draft", "草稿"),
   language: pair("Switch language: 中文", "切换界面语言：EN"),
   switchTo: pair("中文", "EN"),
   searchArticles: pair("Search articles", "搜索文章"),

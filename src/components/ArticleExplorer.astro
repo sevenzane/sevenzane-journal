@@ -290,7 +290,8 @@ const { posts, categories, tags } = await journal();
   #reset-filters {
     color: var(--accent);
   }
-  button:enabled:hover {
+  .summary-line button:enabled:hover,
+  #reset-filters:enabled:hover {
     text-decoration: underline;
     text-underline-offset: 0.2em;
   }
