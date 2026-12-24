@@ -9,8 +9,10 @@
   --tree-indent: 1rem;
   --font-scale: 1;
   --reading-leading: 1.8;
-  --reader-width: 740px;
   --reader-measure: 740px;
+  --reader-width: var(--reader-measure);
+  --wrap-max: calc(var(--reader-measure) + 360px);
+  --narrow-max: min(1160px, calc(var(--reader-measure) + 40px));
   --paper: #fcfbf8;
   --ink: #242330;
   --muted: #625f6c;
@@ -87,30 +89,18 @@
 :root,
 :root[data-width="medium"],
 :root[data-width="custom"] {
-  --wrap-max: 1120px;
-  --reader-measure: 70ch;
-  --narrow-max: 780px;
   --layout-home: 1240px;
   --layout-collection: 1040px;
 }
 :root[data-width="narrow"] {
-  --wrap-max: 900px;
-  --reader-measure: 58ch;
-  --narrow-max: 680px;
   --layout-home: 1040px;
   --layout-collection: 900px;
 }
 :root[data-width="wide"] {
-  --wrap-max: 1580px;
-  --reader-measure: 1fr;
-  --narrow-max: 1160px;
   --layout-home: 1580px;
   --layout-collection: 1400px;
 }
 :root[data-width="full"] {
-  --wrap-max: 1580px;
-  --reader-measure: 1080px;
-  --narrow-max: 1160px;
   --layout-home: 1580px;
   --layout-collection: 1400px;
 }

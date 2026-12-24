@@ -8,6 +8,12 @@
   font-size: calc(19px * var(--font-scale));
   line-height: var(--reading-leading);
 }
+:root[data-focus="true"] .reader {
+  grid-template-columns: minmax(0, var(--reader-measure));
+}
+:root[data-focus="true"] .reader > aside.toc {
+  display: none;
+}
 .reader article {
   min-width: 0;
   position: relative;
@@ -33,6 +39,15 @@
 }
 .reader-edge[data-reader-edge="right"] {
   right: -22px;
+}
+/* Without the TOC, Full can leave only the 12px page gutters for handles. */
+@container page (max-width: 1124px) {
+  :root[data-focus="true"] .reader-edge[data-reader-edge="left"] {
+    left: -12px;
+  }
+  :root[data-focus="true"] .reader-edge[data-reader-edge="right"] {
+    right: -12px;
+  }
 }
 .reader-edge::before {
   content: "";

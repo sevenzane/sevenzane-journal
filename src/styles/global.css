@@ -881,7 +881,7 @@ small {
     color: inherit;
   }
   #open span,
-  kbd,
+  #open kbd,
   .mast nav {
     display: none;
   }

@@ -92,8 +92,6 @@ export function applyPrefs(prefs: ReadingPrefs) {
   root.style.setProperty("--reading-leading", String(prefs.leading));
   root.style.setProperty("--reader-width", prefs.measure + "px");
   root.style.setProperty("--reader-measure", prefs.measure + "px");
-  root.style.setProperty("--wrap-max", prefs.measure + 360 + "px");
-  root.style.setProperty("--narrow-max", Math.min(1160, prefs.measure + 40) + "px");
 }
 export const clampPrefs = (raw: unknown) => normalize(raw, rules);
 export const serializePrefs = (prefs: ReadingPrefs) =>
@@ -103,7 +101,7 @@ export const serializePrefs = (prefs: ReadingPrefs) =>
 // merge against what is on screen rather than a stale closure.
 export function currentPrefs(): ReadingPrefs {
   const root = document.documentElement;
-  const measure = parseFloat(root.style.getPropertyValue("--reader-width"));
+  const measure = parseFloat(root.style.getPropertyValue("--reader-measure"));
   return clampPrefs({
     width: root.dataset.width,
     measure: Number.isFinite(measure) ? measure : undefined,

@@ -33,30 +33,17 @@ export function initReaderResize(
   }
 
   function maxAvailable() {
-    const wrapMax = parseFloat(
-      getComputedStyle(root).getPropertyValue("--wrap-max"),
-    );
-    // Matches main.wrap[data-layout="reader"] calc(100% - 1.5rem) side gutters.
-    const columnLimit = Math.max(0, pageColumn.clientWidth - 24);
-    const mainLimit = Math.min(
-      columnLimit,
-      Number.isFinite(wrapMax) ? wrapMax : columnLimit,
-    );
-    const limit = Math.floor(mainLimit - tocReserve());
+    // Match the two 0.75rem reader gutters. The current wrap grows with the
+    // measure, so its rendered width is not a ceiling for outward gestures.
+    const limit = Math.floor(pageColumn.clientWidth - 24 - tocReserve());
     return Math.max(MEASURE_MIN, Math.min(MEASURE_MAX, limit));
   }
 
-  // Clamp a step or drag to the container, never moving opposite to intent:
-  // outward never shrinks below current, inward never grows above current.
-  function directionalClamp(desired: number, current: number) {
-    const outward = desired >= current;
-    const bounded = Math.min(
-      maxAvailable(),
-      Math.max(MEASURE_MIN, desired),
-    );
-    return outward
-      ? Math.max(current, Math.min(MEASURE_MAX, bounded))
-      : Math.min(current, bounded);
+  // A constrained column shrinks from its visible edge. Returning to the
+  // origin or dragging outward must preserve a wider stored preference.
+  function target(start: number, available: number, delta: number) {
+    if (delta < 0) return Math.min(start, available) + delta;
+    return Math.max(start, Math.min(start + delta, available));
   }
 
   const leftHandle = handles.find((h) => h.dataset.readerEdge === "left");
@@ -98,9 +85,19 @@ export function initReaderResize(
     syncGutterGuard();
   }
 
-  let drag:
-    | { edge: string; id: number; startX: number; startMeasure: number; pendingX: number }
-    | undefined;
+  type Drag = {
+    edge: string;
+    id: number;
+    startX: number;
+    startMeasure: number;
+    available: number;
+    pendingX: number;
+  };
+  function dragTarget(active: Drag, x: number) {
+    const delta = (active.edge === "left" ? -2 : 2) * (x - active.startX);
+    return target(active.startMeasure, active.available, delta);
+  }
+  let drag: Drag | undefined;
   let frame = 0;
 
   function stopVisualDrag() {
@@ -115,16 +112,11 @@ export function initReaderResize(
     drag = undefined;
     cancelAnimationFrame(frame);
     frame = 0;
-    const currentMeasure = currentPrefs().measure;
-    if (event && event.type === "pointerup") {
-      const desired = Math.round(
-        active.startMeasure +
-          (active.edge === "left" ? -2 : 2) * (event.clientX - active.startX),
-      );
-      updatePrefs({ measure: directionalClamp(desired, active.startMeasure) });
+    if (event?.type === "pointerup") {
+      updatePrefs({ measure: dragTarget(active, event.clientX) });
     } else {
       // Persist the last live position on cancel/lost capture.
-      updatePrefs({ measure: currentMeasure });
+      updatePrefs({ measure: currentPrefs().measure });
     }
     for (const h of handles) {
       if (h.hasPointerCapture(active.id)) {
@@ -159,6 +151,7 @@ export function initReaderResize(
           id: event.pointerId,
           startX: event.clientX,
           startMeasure: currentPrefs().measure,
+          available: maxAvailable(),
           pendingX: event.clientX,
         };
       },
@@ -175,11 +168,7 @@ export function initReaderResize(
         frame = requestAnimationFrame(() => {
           frame = 0;
           if (!drag) return;
-          const desired = Math.round(
-            drag.startMeasure +
-              (drag.edge === "left" ? -2 : 2) * (drag.pendingX - drag.startX),
-          );
-          const measure = directionalClamp(desired, drag.startMeasure);
+          const measure = dragTarget(drag, drag.pendingX);
           if (measure !== currentPrefs().measure)
             updatePrefs({ measure }, false);
           sync();
@@ -223,7 +212,7 @@ export function initReaderResize(
         else if (event.key === "End") next = MEASURE_MAX;
         if (next === undefined) return;
         event.preventDefault();
-        updatePrefs({ measure: directionalClamp(next, current) });
+        updatePrefs({ measure: target(current, maxAvailable(), next - current) });
       },
       { signal },
     );

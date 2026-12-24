@@ -10,6 +10,7 @@ import type { Post } from "../lib/content";
 import Ui from "../components/Ui.astro";
 import KnowledgeSidebar from "../components/KnowledgeSidebar.astro";
 import ReadingSettings from "../components/ReadingSettings.astro";
+import { focusScript } from "../lib/focus";
 import { preferenceScript } from "../lib/prefs";
 import Language from "../components/Language.astro";
 import { ui, aria, type Copy } from "../lib/i18n";
@@ -60,6 +61,9 @@ const nav = [
           root.style.setProperty("--sidebar-width", width + "px");
         }
       } catch {}
+    </script>
+    <script is:inline set:html={focusScript()} />
+    <script is:inline>
       function setLocale(locale) {
         root.lang = locale;
         root.dataset.lang = locale === "zh-CN" ? "zh" : "en";
@@ -392,6 +396,7 @@ const nav = [
           "lang",
           "data-width",
           "data-sidebar",
+          "data-focus",
           "data-floating-top",
         ]) {
           const value = from.getAttribute(name);
