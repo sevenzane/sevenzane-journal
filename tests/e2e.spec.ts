@@ -4624,3 +4624,99 @@ test.describe("Wave 3 command palette, soft filters and reading width", () => {
     );
   });
 });
+
+test("home featured card matches its illustration to the topic", async ({
+  page,
+}) => {
+  const feature = page.locator(".feature");
+  const illustration = feature.locator(".illustration");
+  for (const [width, height] of [
+    [1440, 900],
+    [931, 900],
+    [390, 844],
+    [320, 568],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await page.goto("/");
+    await expect(feature.locator("h2")).toHaveText(
+      "Building Reliable AI Agents",
+    );
+    await expect(illustration).toHaveAttribute("data-illustration", "agents");
+    // An agent article must never fall back to the optimization loss mesh.
+    await expect(illustration.locator(".surface")).toHaveCount(0);
+    await expect(illustration.locator("img")).toHaveCount(0);
+    await expect(illustration.locator("svg")).toHaveAttribute(
+      "aria-hidden",
+      "true",
+    );
+    const before = (await illustration.boundingBox())!;
+    expect(before.width).toBeGreaterThan(0);
+    expect(before.height).toBeGreaterThan(0);
+    for (const theme of ["light", "dark"]) {
+      await choose(page.locator("#theme"), theme);
+      await expect(illustration).toBeVisible();
+      // The reserved frame keeps the card from moving when the theme flips.
+      const after = (await illustration.boundingBox())!;
+      expect(Math.abs(after.height - before.height), theme).toBeLessThanOrEqual(
+        1,
+      );
+      expect(Math.abs(after.width - before.width), theme).toBeLessThanOrEqual(1);
+      await fits(page);
+    }
+  }
+});
+
+test("home topics carry stable icons and localized discovery notes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const expected = [
+    [
+      "/topics/categories/ai-agents/",
+      "network",
+      "AI Agents",
+      /tool contracts/i,
+      /工具契约/,
+    ],
+    [
+      "/topics/categories/llm-systems/",
+      "layers",
+      "LLM Systems",
+      /prefill/i,
+      /预填充/,
+    ],
+    [
+      "/topics/categories/machine-learning/",
+      "cube",
+      "Machine Learning",
+      /gradients/i,
+      /梯度/,
+    ],
+  ] as const;
+  const link = (href: string) => page.locator(`main .topic[href="${href}"]`);
+  for (const [href, icon, name, en] of expected) {
+    await expect(link(href)).toBeVisible();
+    await expect(link(href)).toHaveAttribute("data-icon", icon);
+    await expect(link(href).locator("strong")).toHaveText(name);
+    await expect(link(href).locator("svg")).toHaveCount(1);
+    await expect(link(href).locator(".topic-count")).toHaveText(/^\d+$/);
+    await expect(link(href).locator(".topic-note")).toHaveText(en);
+  }
+  // Icons come from the category, so no two categories share a glyph.
+  const glyphs = await page
+    .locator("main .topic svg path")
+    .evaluateAll((paths) => paths.map((path) => path.getAttribute("d")));
+  expect(glyphs).toHaveLength(expected.length);
+  expect(new Set(glyphs).size).toBe(glyphs.length);
+  // The authored name stays English while the note follows the interface.
+  await switchLanguage(page);
+  await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+  for (const [href, , name, , zh] of expected) {
+    await expect(link(href).locator("strong")).toHaveText(name);
+    await expect(link(href).locator(".topic-note")).toHaveText(zh);
+  }
+  await fits(page);
+  await switchLanguage(page);
+  for (const [href, , , en] of expected)
+    await expect(link(href).locator(".topic-note")).toHaveText(en);
+});

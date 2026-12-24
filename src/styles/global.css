@@ -685,9 +685,16 @@ footer {
 }
 .feature-secondary article {
   padding: 1rem 1.25rem;
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-control);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out);
+}
+.feature-secondary article:hover {
+  background: var(--surface-hover);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 .feature-secondary h2 {
   display: flex;
@@ -706,8 +713,37 @@ footer {
   border-color: color-mix(in srgb, var(--accent) 38%, transparent);
   box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 8%, transparent);
 }
-.feature > div {
+.feature > .feature-text {
   width: 56%;
+}
+/* One framing rule for the authored cover and every semantic wireframe, so
+   the illustration never shifts the card it belongs to. */
+.illustration {
+  position: absolute;
+  width: 44%;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  aspect-ratio: 486 / 250;
+  color: var(--accent);
+  z-index: -1;
+}
+.illustration > :is(svg, img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.illustration .surface {
+  position: static;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  z-index: auto;
+}
+.illustration-cover {
+  object-fit: cover;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
 }
 .surface {
   position: absolute;
@@ -784,7 +820,7 @@ footer {
   text-align: center;
 }
 small,
-.topic span {
+.topic-count {
   font: 12px var(--sans);
   color: var(--muted);
   border: 1px solid var(--line);
@@ -812,6 +848,7 @@ small,
   margin-top: 0.75rem;
 }
 .topic {
+  align-items: flex-start;
   gap: 0.85rem;
   padding: 0.95rem 0;
   border-bottom: 1px solid var(--line);
@@ -819,12 +856,36 @@ small,
   font-weight: 500;
 }
 .topic svg {
+  flex: none;
+  margin-top: 0.14rem;
   color: var(--accent);
 }
-.topic span {
+.topic-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+.topic-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.topic-head strong {
+  font-weight: 600;
+}
+.topic-count {
   margin-left: auto;
-  background: var(--soft);
+  background: var(--surface-subtle);
   border: none;
+  font-variant-numeric: tabular-nums;
+}
+.topic-note {
+  color: var(--muted);
+  font-size: 0.83rem;
+  font-weight: 400;
+  line-height: 1.5;
 }
 .narrow {
   max-width: var(--narrow-max);
@@ -909,11 +970,17 @@ small,
     margin: 1.6rem 0 2rem;
     padding: 1.25rem;
   }
-  .feature > div {
+  .feature > .feature-text {
     width: 100%;
   }
   .feature h2 {
     font-size: 1.8rem;
+  }
+  .illustration {
+    position: static;
+    transform: none;
+    width: 100%;
+    margin-top: 1.25rem;
   }
   .surface {
     position: static;

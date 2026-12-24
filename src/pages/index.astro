@@ -5,9 +5,9 @@ import Icon from "../components/Icon.astro";
 import List from "../components/List.astro";
 import Meta from "../components/Meta.astro";
 import SeriesList from "../components/SeriesList.astro";
-import Surface from "../components/Surface.astro";
+import TopicIllustration from "../components/TopicIllustration.astro";
 import { site } from "../config/site";
-import { journal, url } from "../lib/content";
+import { categoryMeta, journal, url } from "../lib/content";
 const { posts, series, categories } = await journal();
 const [primary, ...secondary] = posts.filter((p) => p.data.featured);
 const latest = posts.filter((p) => !p.data.featured);
@@ -25,7 +25,7 @@ const latest = posts.filter((p) => !p.data.featured);
   </div>
   {primary && (
     <section class="feature">
-      <div>
+      <div class="feature-text">
         <div class="eyebrow">
           <Icon name="star" />
           <Ui text="featured" />
@@ -36,7 +36,7 @@ const latest = posts.filter((p) => !p.data.featured);
         <p lang="en">{primary.data.description}</p>
         <Meta post={primary} />
       </div>
-      <Surface patternId="featured-dots" />
+      <TopicIllustration post={primary} />
     </section>
   )}
   {secondary.length > 0 && (
@@ -73,13 +73,25 @@ const latest = posts.filter((p) => !p.data.featured);
           <Ui text="all" /> <Icon name="arrow" />
         </a>
       </div>
-      {categories.map(({ name, path, posts }, i) => (
-        <a class="topic" lang="en" href={path}>
-          <Icon name={(["cube", "layers", "network"] as const)[i % 3]} />
-          {name}
-          <span>{posts.length}</span>
-        </a>
-      ))}
+      {categories.map(({ name, slug: categorySlug, path, posts: entries }) => {
+        const meta = categoryMeta(categorySlug);
+        return (
+          <a class="topic" href={path} data-icon={meta.icon}>
+            <Icon name={meta.icon} />
+            <span class="topic-body">
+              <span class="topic-head">
+                <strong lang="en">{name}</strong>
+                <span class="topic-count">{entries.length}</span>
+              </span>
+              {meta.description && (
+                <span class="topic-note">
+                  <Ui text={meta.description} />
+                </span>
+              )}
+            </span>
+          </a>
+        );
+      })}
       <div class="sectionHead mt-10">
         <h2>
           <Ui text="series" />

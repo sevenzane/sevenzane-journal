@@ -1,0 +1,203 @@
+---
+import { slug, type Post } from "../lib/content";
+import Surface from "./Surface.astro";
+
+interface Props {
+  post: Post;
+  patternId?: string;
+}
+
+const { post, patternId } = Astro.props;
+const { cover, category, subcategory, tags } = post.data;
+
+// Category and subcategory carry more meaning than a tag, so an agent article
+// that also mentions LLMs still resolves to the agent network. The first match
+// wins, which keeps the choice deterministic when a post matches several keys.
+const AGENT_KEYS = [
+  "ai-agents",
+  "agents",
+  "agent",
+  "tool-use",
+  "tool-contracts",
+];
+const TOKEN_KEYS = [
+  "llm-systems",
+  "llms",
+  "inference",
+  "inference-experiments",
+  "kv-cache",
+  "speculative-decoding",
+];
+const keys = [
+  slug(category),
+  subcategory ? slug(subcategory) : "",
+  ...tags.map(slug),
+];
+
+type Variant = "cover" | "agents" | "tokens" | "surface";
+const variant: Variant = cover
+  ? "cover"
+  : keys.some((key) => AGENT_KEYS.includes(key))
+    ? "agents"
+    : keys.some((key) => TOKEN_KEYS.includes(key))
+      ? "tokens"
+      : "surface";
+
+// Pattern ids live in the document, so they must stay unique per illustration.
+const dots = patternId ?? `illustration-${slug(post.id)}-dots`;
+
+// Agent hub: one central node and four tool contracts on elbow signal edges.
+const agentTools = [
+  { x: 61, y: 39 },
+  { x: 363, y: 39 },
+  { x: 61, y: 177 },
+  { x: 363, y: 177 },
+];
+const agentEdges = [
+  "M197 113H150V56H123",
+  "M197 137H150V194H123",
+  "M289 113H336V56H363",
+  "M289 137H336V194H363",
+];
+const agentPorts = [
+  [197, 113],
+  [197, 137],
+  [289, 113],
+  [289, 137],
+  [123, 56],
+  [123, 194],
+  [363, 56],
+  [363, 194],
+];
+
+// Token pipeline: five token chips feed cached (dashed) and verified (solid)
+// KV state blocks, so the illustration reads as generation plus verification.
+const tokens = [91, 167, 243, 319, 395].map((x, index) => ({
+  x,
+  label: "t" + (index + 1),
+  verified: index > 2,
+}));
+---
+
+<div class="illustration" data-illustration={variant}>
+  {cover ? (
+    <img
+      class="illustration-cover"
+      src={cover.src}
+      alt={cover.alt}
+      decoding="async"
+    />
+  ) : variant === "agents" ? (
+    <svg
+      class="illustration-svg"
+      viewBox="0 0 486 250"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+    >
+      <defs>
+        <pattern
+          id={dots}
+          width="17"
+          height="17"
+          patternUnits="userSpaceOnUse"
+        >
+          <circle cx="2" cy="2" r=".85" fill="currentColor" stroke="none" />
+        </pattern>
+      </defs>
+      <rect
+        width="486"
+        height="250"
+        fill={`url(#${dots})`}
+        stroke="none"
+        opacity=".28"
+      />
+      <g stroke-width=".9" stroke-dasharray="4 4" opacity=".7">
+        {agentEdges.map((d) => <path d={d} />)}
+      </g>
+      <g stroke-width="1">
+        <rect x="197" y="99" width="92" height="52" rx="12" />
+        <circle cx="243" cy="125" r="12" stroke-opacity=".5" />
+        <circle cx="243" cy="125" r="4.5" fill="currentColor" />
+        {agentTools.map(({ x, y }) => (
+          <g>
+            <rect x={x} y={y} width="62" height="34" rx="8" />
+            <path
+              d={`M${x + 12} ${y + 13}h38M${x + 12} ${y + 21}h24`}
+              stroke-width=".9"
+              opacity=".7"
+            />
+          </g>
+        ))}
+      </g>
+      <g fill="currentColor" stroke="none">
+        {agentPorts.map(([x, y]) => <circle cx={x} cy={y} r="2.6" />)}
+      </g>
+    </svg>
+  ) : variant === "tokens" ? (
+    <svg
+      class="illustration-svg"
+      viewBox="0 0 486 250"
+      aria-hidden="true"
+      fill="none"
+      stroke="currentColor"
+    >
+      <defs>
+        <pattern
+          id={dots}
+          width="17"
+          height="17"
+          patternUnits="userSpaceOnUse"
+        >
+          <circle cx="2" cy="2" r=".85" fill="currentColor" stroke="none" />
+        </pattern>
+      </defs>
+      <rect
+        width="486"
+        height="250"
+        fill={`url(#${dots})`}
+        stroke="none"
+        opacity=".28"
+      />
+      <g stroke-width=".9" opacity=".75">
+        {tokens.map(({ x, verified }) => (
+          <path
+            d={`M${x} 74V132`}
+            stroke-dasharray={verified ? undefined : "4 4"}
+          />
+        ))}
+      </g>
+      <g stroke-width="1">
+        {tokens.map(({ x, label }) => (
+          <g>
+            <rect x={x - 28} y="48" width="56" height="26" rx="7" />
+            <text x={x} y="65" text-anchor="middle">{label}</text>
+          </g>
+        ))}
+        <rect x="63" y="132" width="208" height="44" rx="9" stroke-dasharray="5 4" />
+        <rect x="291" y="132" width="132" height="44" rx="9" />
+        {tokens.map(({ x, verified }) => (
+          <g>
+            <rect x={x - 22} y="144" width="44" height="20" rx="5" stroke-width=".9" />
+            {verified && <path d={`M${x - 6} 154l4 4 8-8`} stroke-width="1.2" />}
+          </g>
+        ))}
+      </g>
+    </svg>
+  ) : (
+    <Surface patternId={dots} />
+  )}
+</div>
+
+<style>
+  .illustration-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  text {
+    font: 500 11px var(--sans);
+    fill: currentColor;
+    stroke: none;
+  }
+</style>

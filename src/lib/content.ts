@@ -1,4 +1,5 @@
 import type { CatalogItem } from "./catalog";
+import { pair, type Copy } from "./i18n";
 import { getCollection, type CollectionEntry } from "astro:content";
 export type Post = CollectionEntry<"articles">;
 export const url = (post: Post) => `/articles/${post.id}/`;
@@ -22,6 +23,40 @@ export const topicUrl = (kind: Kind, name: string) =>
 export const categoryUrl = (category: string, subcategory?: string) =>
   topicUrl("categories", category) +
   (subcategory ? slug(subcategory) + "/" : "");
+
+// Discovery metadata keyed by category slug, so reordering or adding categories
+// never changes an established icon. Unknown categories keep the folder icon
+// and omit the description instead of inventing one.
+type CategoryIcon = "network" | "layers" | "cube" | "folder";
+export interface CategoryMeta {
+  icon: CategoryIcon;
+  description?: Copy;
+}
+const categoryInfo: Record<string, CategoryMeta> = {
+  "ai-agents": {
+    icon: "network",
+    description: pair(
+      "Tool contracts, retries and the loops that keep agents reliable.",
+      "工具契约、重试策略，以及让智能体保持可靠的循环。",
+    ),
+  },
+  "llm-systems": {
+    icon: "layers",
+    description: pair(
+      "Prefill, decode and the memory cost of serving language models.",
+      "预填充、解码，以及服务语言模型的显存开销。",
+    ),
+  },
+  "machine-learning": {
+    icon: "cube",
+    description: pair(
+      "How networks learn: gradients, schedules and optimization.",
+      "网络如何学习：梯度、学习率调度与优化。",
+    ),
+  },
+};
+export const categoryMeta = (categorySlug: string): CategoryMeta =>
+  categoryInfo[categorySlug] ?? { icon: "folder" };
 const seriesInfo: Record<string, { title: string; description: string }> = {
   "neural-optimization": {
     title: "Neural Optimization",
