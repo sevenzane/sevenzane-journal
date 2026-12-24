@@ -6,6 +6,7 @@ import {
 } from "./navfocus";
 
 const limit = 10;
+const batchSize = 16;
 type Hit = {
   url: string;
   excerpt: string;
@@ -19,46 +20,149 @@ type Segment = { text: string; mark: boolean };
 const lead = 48;
 const trail = 112;
 const marks = /<mark>([\s\S]*?)<\/mark>/gi;
+const edgeLead = /^[\s\p{P}]+/u;
+const edgeTrail = /[\s\p{P}]+$/u;
+const entities: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
 const textOf = (segments: Segment[]) =>
   segments.map((segment) => segment.text).join("");
 
-// Pagefind marks its matches; everything else stays literal text.
+function decodeEntities(text: string) {
+  return text.replace(
+    /&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+));/gi,
+    (
+      match,
+      hex: string | undefined,
+      decimal: string | undefined,
+      name: string | undefined,
+    ) => {
+      if (hex !== undefined || decimal !== undefined) {
+        const code = parseInt(hex ?? decimal ?? "", hex !== undefined ? 16 : 10);
+        return code > 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : match;
+      }
+      return entities[name?.toLowerCase() ?? ""] ?? match;
+    },
+  );
+}
+
+function pushSegment(segments: Segment[], text: string, mark: boolean) {
+  if (!text) return;
+  const previous = segments[segments.length - 1];
+  if (previous && !mark && !previous.mark) previous.text += text;
+  else segments.push({ text, mark });
+}
+
+// Pagefind marks its matches; everything else stays literal text. Entities are
+// decoded as data, never assigned as HTML, and outer whitespace or punctuation
+// stays visible outside the highlighted range.
 function parseMarks(excerpt: string): Segment[] {
   const segments: Segment[] = [];
   let index = 0;
+  const push = (raw: string, mark: boolean) => {
+    const text = decodeEntities(raw);
+    if (!text) return;
+    if (!mark) {
+      pushSegment(segments, text, false);
+      return;
+    }
+    const lead = text.match(edgeLead)?.[0] ?? "";
+    const rest = text.slice(lead.length);
+    const trail = rest.match(edgeTrail)?.[0] ?? "";
+    const core = rest.slice(0, rest.length - trail.length);
+    pushSegment(segments, lead, false);
+    pushSegment(segments, core, true);
+    pushSegment(segments, trail, false);
+  };
   for (const match of excerpt.matchAll(marks)) {
     const at = match.index!;
-    if (at > index) segments.push({ text: excerpt.slice(index, at), mark: false });
-    segments.push({ text: match[1], mark: true });
+    if (at > index) push(excerpt.slice(index, at), false);
+    push(match[1], true);
     index = at + match[0].length;
   }
-  if (index < excerpt.length)
-    segments.push({ text: excerpt.slice(index), mark: false });
+  if (index < excerpt.length) push(excerpt.slice(index), false);
   return segments;
 }
 
-function highlight(text: string, query: string): Segment[] {
-  const tokens = [
+const markedTerms = (segments: Segment[]) =>
+  segments
+    .filter((segment) => segment.mark)
+    .map((segment) => segment.text.toLowerCase())
+    .filter(Boolean);
+
+function isQuotedPhrase(query: string) {
+  return /^".*"$/s.test(query.trim());
+}
+
+function queryTokens(query: string) {
+  return [
     ...new Set(
       query
+        .trim()
+        .replace(/^"+|"+$/g, "")
         .toLowerCase()
         .split(/\s+/)
+        .map((token) => token.replace(/^"+|"+$/g, ""))
         .filter(Boolean),
     ),
-  ].map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  ];
+}
+
+function commonPrefixLength(a: string, b: string) {
+  const max = Math.min(a.length, b.length);
+  let index = 0;
+  while (index < max && a[index] === b[index]) index++;
+  return index;
+}
+
+function plausibleHit(hit: Hit, tokens: string[]) {
+  const excerpt = hit.excerpt ?? "";
+  // A title-only match has no excerpt marks and stays valid.
+  if (!/<mark>[\s\S]*?<\/mark>/i.test(excerpt)) return true;
+  const terms = markedTerms(parseMarks(excerpt));
+  return terms.some((term) =>
+    tokens.some((token) => {
+      const threshold = Math.min(3, token.length);
+      return (
+        term === token ||
+        term.startsWith(token) ||
+        (term.length >= threshold &&
+          commonPrefixLength(term, token) >= threshold)
+      );
+    }),
+  );
+}
+
+function highlight(text: string, query: string): Segment[] {
+  const tokens = queryTokens(query).sort((a, b) => b.length - a.length);
   if (!tokens.length) return [{ text, mark: false }];
-  const pattern = new RegExp("(" + tokens.join("|") + ")", "gi");
+  const pattern = tokens
+    .map((token) => {
+      const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // ASCII terms match whole words; CJK and other scripts match substrings.
+      return /^[\x00-\x7f]+$/.test(token)
+        ? `(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`
+        : escaped;
+    })
+    .join("|");
+  const matcher = new RegExp(pattern, "giu");
   const segments: Segment[] = [];
   let index = 0;
-  for (const match of text.matchAll(pattern)) {
+  for (const match of text.matchAll(matcher)) {
     const at = match.index!;
-    if (at > index) segments.push({ text: text.slice(index, at), mark: false });
-    segments.push({ text: match[0], mark: true });
+    if (at > index) pushSegment(segments, text.slice(index, at), false);
+    pushSegment(segments, match[0], true);
     index = at + match[0].length;
   }
-  if (index < text.length)
-    segments.push({ text: text.slice(index), mark: false });
-  return segments;
+  if (index < text.length) pushSegment(segments, text.slice(index), false);
+  return segments.length ? segments : [{ text, mark: false }];
 }
 
 function slice(segments: Segment[], start: number, end: number): Segment[] {
@@ -147,7 +251,11 @@ function excerptSegments(
   return center(segments);
 }
 
-async function search(query: string, catalog: CatalogItem[]) {
+async function search(
+  query: string,
+  catalog: CatalogItem[],
+  isStale: () => boolean = () => false,
+) {
   if (import.meta.env.DEV) {
     const matches = filterCatalog(catalog, { ...DEFAULT_FILTER, query });
     return {
@@ -163,9 +271,22 @@ async function search(query: string, catalog: CatalogItem[]) {
   const engine = await import(/* @vite-ignore */ path);
   const { results }: { results: { data(): Promise<Hit> }[] } =
     await engine.search(query);
+  if (isStale()) return { total: 0, hits: [] };
+  const quoted = isQuotedPhrase(query);
+  const tokens = queryTokens(query);
+  const valid: Hit[] = [];
+  for (let start = 0; start < results.length; start += batchSize) {
+    if (isStale()) return { total: 0, hits: [] };
+    const batch = await Promise.all(
+      results.slice(start, start + batchSize).map((hit) => hit.data()),
+    );
+    if (isStale()) return { total: 0, hits: [] };
+    for (const hit of batch)
+      if (quoted || plausibleHit(hit, tokens)) valid.push(hit);
+  }
   return {
-    total: results.length,
-    hits: await Promise.all(results.slice(0, limit).map((hit) => hit.data())),
+    total: valid.length,
+    hits: valid.slice(0, limit),
   };
 }
 
@@ -202,6 +323,13 @@ export function bindSearch() {
 
   function syncClear() {
     clearButton.hidden = !input.value;
+  }
+
+  // Abandon pending work and any painted highlights without disturbing focus.
+  function invalidate() {
+    version++;
+    clearTimeout(timer);
+    CSS.highlights?.delete("search-match");
   }
 
   function refresh() {
@@ -285,7 +413,11 @@ export function bindSearch() {
     if (!query) return;
     timer = window.setTimeout(async () => {
       try {
-        const { hits, total } = await search(query, catalog);
+        const { hits, total } = await search(
+          query,
+          catalog,
+          () => request !== version,
+        );
         if (request !== version) return;
         const ranges: Range[] = [];
         results.replaceChildren(
@@ -336,6 +468,7 @@ export function bindSearch() {
       event.preventDefault();
       closeByNavigation = false;
       cancelContentFocus("search");
+      invalidate();
       dialog.close();
       return;
     }
@@ -370,17 +503,21 @@ export function bindSearch() {
     dialog.showModal();
     input.focus();
     input.select();
+    if (input.value.trim()) schedule();
   }
   trigger.onclick = show;
   dialog.querySelector<HTMLButtonElement>(".close")!.onclick = () => {
     closeByNavigation = false;
     cancelContentFocus("search");
+    invalidate();
     dialog.close();
   };
   dialog.addEventListener("close", () => {
+    invalidate();
     if (dialog.open || closeByNavigation) return;
     trigger.focus({ preventScroll: true });
   });
+  document.addEventListener("astro:before-swap", invalidate);
   dialog.addEventListener("click", (event) => {
     if (event.target !== dialog) return;
     const { left, right, top, bottom } = dialog.getBoundingClientRect();
@@ -392,6 +529,7 @@ export function bindSearch() {
     ) {
       closeByNavigation = false;
       cancelContentFocus("search");
+      invalidate();
       dialog.close();
     }
   });

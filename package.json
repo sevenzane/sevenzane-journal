@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "astro dev",
     "check": "astro check && tsc --noEmit",
-    "build": "astro build && pagefind --site dist --force-language zh --exclude-selectors .katex",
+    "build": "astro build && pagefind --site dist --exclude-selectors .katex",
     "preview": "astro preview",
     "test": "playwright test"
   },

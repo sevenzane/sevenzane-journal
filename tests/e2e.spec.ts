@@ -221,8 +221,8 @@ test("static routes, metadata, feed, sitemap and draft isolation", async ({
   const index = JSON.parse(
     readFileSync("dist/pagefind/pagefind-entry.json", "utf8"),
   );
-  expect(Object.keys(index.languages)).toHaveLength(1);
-  expect(index.languages.zh.page_count).toBe(4);
+  expect(Object.keys(index.languages)).toEqual(["en"]);
+  expect(index.languages.en.page_count).toBe(4);
   expect(readdirSync("dist/pagefind/fragment")).toHaveLength(4);
   expect(existsSync("dist/articles/speculative-decoding")).toBe(false);
   for (const file of files) {
@@ -546,7 +546,7 @@ test("Pagefind searches the published bodies only", async ({ page }) => {
   await expect(page.locator("#results a")).toContainText([
     "Building Reliable AI Agents",
   ]);
-  const snippet = page.locator("#results a span").first();
+  const snippet = page.locator("#results a .excerpt").first();
   await expect(snippet).toContainText(/deduplication/i);
   await expect(snippet.locator("*")).toHaveCount(0);
   await fits(page);
@@ -555,10 +555,16 @@ test("Pagefind searches the published bodies only", async ({ page }) => {
   await page.locator("#open").click();
   await search.fill("Loading");
   await expect(page.getByRole("status")).toHaveText("No results");
-  await search.fill("Speculative Decoding");
+  await search.fill("speculative");
+  await expect(page.getByRole("status")).toHaveText("No results");
+  await search.fill("draft");
+  await expect(page.getByRole("status")).toHaveText("No results");
+  await search.fill('"Speculative Decoding"');
   await expect(page.getByRole("status")).toHaveText("No results");
   await expect(page.locator("#results a")).toHaveCount(0);
-  await search.fill("Proposalverification");
+  await search.fill('"Proposalverification"');
+  await expect(page.getByRole("status")).toHaveText("No results");
+  await search.fill('"Acceptance and latency"');
   await expect(page.getByRole("status")).toHaveText("No results");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -1076,7 +1082,7 @@ test("open search preserves query, hits and IME composition", async ({
   );
   await query.dispatchEvent("keydown", { key: "Enter", isComposing: true });
   await expect(page.getByRole("dialog")).toBeVisible();
-  await query.fill("Proposalverification");
+  await query.fill('"Proposalverification"');
   await expect(page.getByRole("status")).toHaveText("未找到结果");
   await page.getByRole("button", { name: "关闭", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeHidden();
