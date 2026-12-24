@@ -14,6 +14,19 @@ const stored = (page: Page, key: string) =>
   page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), key);
 const rows = (page: Page) => page.locator(".article-list [data-article-id]:visible");
 
+async function switchLanguage(page: Page) {
+  const trigger = page.locator(".mast .language");
+  const current = await page.locator("html").getAttribute("lang");
+  await trigger.click();
+  await page
+    .locator(
+      `#language-options [role="option"][data-value="${
+        current === "zh-CN" ? "en" : "zh-CN"
+      }"]`,
+    )
+    .click();
+}
+
 async function seedPosition(page: Page, ratio = 0.47) {
   await page.addInitScript(({ key, id, ratio }) => {
     if (sessionStorage.getItem("seeded")) return;
@@ -126,7 +139,7 @@ test("bookmarks survive locale, reload and swaps and update other tabs", async (
   await page.goto(article);
   const save = page.locator("[data-bookmark]");
   await save.click();
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   await expect(save).toHaveText("已收藏");
   await page.reload();
   await expect(save).toHaveAttribute("aria-pressed", "true");
@@ -314,7 +327,7 @@ test("Markdown and both citations copy independently from canonical metadata", a
   await page.keyboard.press("Escape");
   await expect(cite).toBeFocused();
   await expect(page.locator(".citation-panel")).toBeHidden();
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   await copy.click();
   await expect(copy).toHaveText("已复制");
 });
@@ -377,7 +390,7 @@ test("reader tools fit the column and stay out of Pagefind and print", async ({ 
         }));
       expect(new Set(buttons.map((button) => button.top)).size).toBe(1);
       expect(buttons.every(({ width, height }) => width >= 44 && height >= 44)).toBe(true);
-      await page.locator(".mast .language").click();
+      await switchLanguage(page);
     }
   }
 

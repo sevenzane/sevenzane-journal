@@ -6,6 +6,19 @@ import { expect, test, type Page } from "@playwright/test";
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] as const;
 const mobile = (page: Page) => page.viewportSize()!.width < 930;
 
+async function switchLanguage(page: Page) {
+  const trigger = page.locator(".mast .language");
+  const current = await page.locator("html").getAttribute("lang");
+  await trigger.click();
+  await page
+    .locator(
+      `#language-options [role="option"][data-value="${
+        current === "zh-CN" ? "en" : "zh-CN"
+      }"]`,
+    )
+    .click();
+}
+
 const labelPages = [
   "/",
   "/articles/",
@@ -245,7 +258,7 @@ test("filter labels are the sole accessible names and sr-only hides their text",
   }
   await closeTree();
 
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   await expect(explorerInput).toHaveAccessibleName("筛选文章");
   await expect(explorerLabel.locator(".sr-only")).toHaveText("筛选文章");
   await expect(explorerInput).toHaveAttribute("placeholder", "筛选文章…");
@@ -254,7 +267,7 @@ test("filter labels are the sole accessible names and sr-only hides their text",
   await expect(treeLabel.locator(".sr-only")).toHaveText("筛选目录");
   await closeTree();
 
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   await expect(explorerInput).toHaveAccessibleName("Filter articles");
   await expect(explorerLabel.locator(".sr-only")).toHaveText("Filter articles");
   await openTree();

@@ -437,6 +437,12 @@ for (const post of posts) {
   if (d.subcategory !== undefined && !isNonEmptyString(d.subcategory)) {
     report(post.rel, 'Frontmatter: "subcategory" must be a nonempty string when present');
   }
+  if (
+    d.lang !== undefined &&
+    (!isNonEmptyString(d.lang) || !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(d.lang.trim()))
+  ) {
+    report(post.rel, `Frontmatter: "lang" must be a nonempty BCP-47 language tag, got ${JSON.stringify(d.lang)}`);
+  }
   if (!isValidDateValue(d.publishedAt)) {
     report(post.rel, `Frontmatter: "publishedAt" must be a valid calendar date in YYYY-MM-DD format, got ${JSON.stringify(d.publishedAt)}`);
   }

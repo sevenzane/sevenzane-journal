@@ -25,7 +25,18 @@ function watchErrors(page: Page) {
   return errors;
 }
 
-const switchLanguage = (page: Page) => page.locator(".mast .language").click();
+async function switchLanguage(page: Page) {
+  const trigger = page.locator(".mast .language");
+  const current = await page.locator("html").getAttribute("lang");
+  await trigger.click();
+  await page
+    .locator(
+      `#language-options [role="option"][data-value="${
+        current === "zh-CN" ? "en" : "zh-CN"
+      }"]`,
+    )
+    .click();
+}
 
 async function fits(page: Page) {
   await page.evaluate(() => document.fonts.ready);

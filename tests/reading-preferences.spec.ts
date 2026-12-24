@@ -20,6 +20,19 @@ const defaults = {
 const savedSidebar = (page: Page) =>
   page.evaluate(() => localStorage.getItem("sidebar-collapsed"));
 
+async function switchLanguage(page: Page) {
+  const trigger = page.locator(".mast .language");
+  const current = await page.locator("html").getAttribute("lang");
+  await trigger.click();
+  await page
+    .locator(
+      `#language-options [role="option"][data-value="${
+        current === "zh-CN" ? "en" : "zh-CN"
+      }"]`,
+    )
+    .click();
+}
+
 test("storage validators accept nested post IDs and kebab-case series only", () => {
   expect(validPostId("notes/part-2")).toBe(true);
   expect(validSeriesId("notes/part-2")).toBe(false);
@@ -329,7 +342,7 @@ test("range fill and preview respond to keyboard changes in both languages and t
           document.documentElement.scrollWidth <= document.documentElement.clientWidth &&
           [...el.querySelectorAll(".stepper button")].every((b) => b.clientWidth >= 44 && b.clientHeight >= 44),
         )).toBe(true);
-        await page.click(".mast .language");
+        await switchLanguage(page);
       }
       await page.keyboard.press("Escape");
       await expect(page.locator("#reading-toggle")).toBeFocused();
@@ -358,7 +371,7 @@ test("panel context follows the current scope, page swaps and locale", async ({ 
   await expect(page.locator("#reading-reset-scope")).toHaveText("Reset this width");
   await expect(page.locator("#reading-reset")).toHaveText("Reset all defaults");
 
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   await expect(panel).toBeVisible();
   await expect(title).toHaveText("阅读设置");
   await expect(toggle).toHaveAttribute("aria-label", "阅读设置 (Aa)");
@@ -366,7 +379,7 @@ test("panel context follows the current scope, page swaps and locale", async ({ 
   await expect(panel.locator(".scope-badge")).toHaveText("所有文章");
   await expect(page.locator("#reading-reset-scope")).toHaveText("恢复文章默认宽度");
   await expect(page.locator("#reading-reset")).toHaveText("恢复全部默认设置");
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   await expect(title).toHaveText("Reading settings");
 
   // ClientRouter swap via the persisted masthead brand updates context without reload.
@@ -391,7 +404,7 @@ test("panel context follows the current scope, page swaps and locale", async ({ 
   await expect(page.locator("#fontScale")).toBeVisible();
   await expect(page.locator("#reading-reset-scope")).toHaveText("Reset section width");
 
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   await expect(title).toHaveText("显示设置");
   await expect(toggle).toHaveAttribute("aria-label", "显示设置 (Aa)");
   await expect(panel.locator(".scope-badge")).toHaveText("首页");
@@ -405,7 +418,7 @@ test("panel context follows the current scope, page swaps and locale", async ({ 
     ["/archive/", "Archive", "560", "1400"],
     ["/about/", "About", "560", "1280"],
   ] as const;
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   for (const [path, badge, min, max] of groups) {
     await page.goto(path);
     await expect(toggle).toHaveAttribute("aria-label", "Display settings (Aa)");
@@ -489,7 +502,7 @@ test("width readout shows Full, preferred and rendered px across resize and loca
   expect(renderedEn).toBeLessThan(1000);
   await expect(slider).toHaveAttribute("aria-valuetext", `1000px · Rendered ${renderedEn}px`);
 
-  await page.locator(".mast .language").click();
+  await switchLanguage(page);
   await expect(hint).toHaveText(new RegExp(`^实际 ${renderedEn}px$`));
 
   await page.click('[data-mode-width="full"]');

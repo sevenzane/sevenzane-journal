@@ -327,7 +327,7 @@ const adjustments = [
     toggle.onclick = () => { if ("popover" in HTMLElement.prototype && themes.matches(":popover-open")) themes.hidePopover(); setOpen(!!panel.hidden); };
     close.onclick = () => setOpen(false, true);
     document.addEventListener("keydown", event => { if (!panel.hidden && event.key === "Escape" && !event.isComposing) setOpen(false, true); if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") setOpen(false); });
-    document.addEventListener("click", event => { const target=event.target; if (!panel.hidden && target instanceof Element && !panel.contains(target) && !target.closest("#reading-toggle,.mast .language")) setOpen(false); });
+    document.addEventListener("click", event => { const target=event.target; if (!panel.hidden && target instanceof Element && !panel.contains(target) && !target.closest("#reading-toggle,.mast .language,.language-panel")) setOpen(false); });
   }
 </script>
 <style>

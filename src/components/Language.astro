@@ -1,16 +1,76 @@
 ---
 import { aria, ui } from "../lib/i18n";
+import Icon from "./Icon.astro";
+import Ui from "./Ui.astro";
+interface Props {
+  id: string;
+}
+const { id } = Astro.props;
+const panel = id + "-options";
 ---
 
 <button
   type="button"
-  class="language"
+  id={id}
+  class="select-trigger language"
+  data-language-trigger
+  value="en"
+  popovertarget={panel}
+  aria-haspopup="listbox"
+  aria-controls={panel}
+  aria-expanded="false"
   {...aria("language")}
   title={ui.language.en}
   data-zh-title={ui.language.zh}
   data-pagefind-ignore
 >
-  <span lang="zh-CN" data-zh={ui.switchTo.zh}>
-    {ui.switchTo.en}
+  <span
+    class="language-current"
+    lang="en"
+    data-zh={ui.languageCurrent.zh}
+  >
+    {ui.languageCurrent.en}
   </span>
+  <span class="select-chevron"><Icon name="chevron" /></span>
 </button>
+<div
+  id={panel}
+  popover="auto"
+  role="listbox"
+  class="select-panel language-panel"
+  {...aria("languageLabel")}
+  data-pagefind-ignore
+>
+  <div class="select-header" role="presentation">
+    <Ui text="languageLabel" />
+  </div>
+  <div role="option" tabindex="-1" data-value="en" aria-selected="true">
+    <span lang="en">English</span>
+    <span class="select-check"><Icon name="check" /></span>
+  </div>
+  <div role="option" tabindex="-1" data-value="zh-CN" aria-selected="false">
+    <span lang="zh-CN">简体中文</span>
+    <span class="select-check"><Icon name="check" /></span>
+  </div>
+</div>
+<script>
+  import { bindDropdown } from "../lib/dropdown";
+
+  const bound = new WeakSet<HTMLButtonElement>();
+  function bindLanguages() {
+    for (const trigger of document.querySelectorAll<HTMLButtonElement>(
+      "[data-language-trigger]",
+    )) {
+      if (bound.has(trigger)) continue;
+      bound.add(trigger);
+      bindDropdown(trigger, (value) => {
+        document.dispatchEvent(
+          new CustomEvent("languagechange", { detail: { locale: value } }),
+        );
+      });
+    }
+  }
+  bindLanguages();
+  document.addEventListener("astro:after-swap", bindLanguages);
+  document.addEventListener("astro:page-load", bindLanguages);
+</script>

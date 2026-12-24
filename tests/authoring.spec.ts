@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 const DEV_ORIGIN = "http://127.0.0.1:4438";
 const PREVIEW_ORIGIN = "http://127.0.0.1:4437";
@@ -8,6 +8,19 @@ const PUBLISHED_SLUGS = [
   "reliable-agents",
   "training-dynamics",
 ];
+
+async function switchLanguage(page: Page) {
+  const trigger = page.locator(".mast .language");
+  const current = await page.locator("html").getAttribute("lang");
+  await trigger.click();
+  await page
+    .locator(
+      `#language-options [role="option"][data-value="${
+        current === "zh-CN" ? "en" : "zh-CN"
+      }"]`,
+    )
+    .click();
+}
 
 test.describe("development component showcase", () => {
   test("serves /dev/components/ only in development with noindex and every component", async ({
@@ -236,7 +249,7 @@ test.describe("KnowledgeCheck", () => {
     await first.locator(".kc-check").click();
     await expect(first.locator(".kc-status")).toHaveText("Correct! Well done.");
 
-    await page.locator(".mast-tools .language").click();
+    await switchLanguage(page);
     await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
     await expect(first.locator('input[type="radio"]').nth(1)).toBeChecked();
     await expect(first.locator(".kc-question")).toHaveAttribute("lang", "en");
@@ -250,7 +263,7 @@ test.describe("KnowledgeCheck", () => {
     // Selection also survives a check in the new locale and switching back.
     await first.locator(".kc-check").click();
     await expect(first.locator(".kc-status")).toHaveText("回答正确，很好！");
-    await page.locator(".mast-tools .language").click();
+    await switchLanguage(page);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(first.locator('input[type="radio"]').nth(1)).toBeChecked();
     await expect(first.locator(".kc-status")).toHaveText("Correct! Well done.");

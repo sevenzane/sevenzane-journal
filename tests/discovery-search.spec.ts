@@ -23,6 +23,19 @@ async function open(page: Page) {
   await expect(input(page)).toBeFocused();
 }
 
+async function switchLanguage(page: Page) {
+  const trigger = palette(page).locator(".language");
+  const current = await page.locator("html").getAttribute("lang");
+  await trigger.click();
+  await palette(page)
+    .locator(
+      `#search-language-options [role="option"][data-value="${
+        current === "zh-CN" ? "en" : "zh-CN"
+      }"]`,
+    )
+    .click();
+}
+
 test("discovery ranks token prefixes and deduplicates suggestions and the six latest known IDs", () => {
   const catalog = Array.from(
     { length: 8 },
@@ -130,7 +143,7 @@ test("empty All lists clean live headings, recent articles and localized quick l
   await expect(kind(page, "recent").first().locator(".result-kind")).toHaveText(
     "Recently Viewed",
   );
-  await palette(page).locator(".language").click();
+  await switchLanguage(page);
   await expect(kind(page, "quick").locator("strong")).toHaveText([
     "文章",
     "主题",
@@ -342,7 +355,7 @@ test("Bookmarks searches saved metadata independently when Pagefind cannot load"
   await expect(page.locator("#search-suggestions button")).toHaveCount(0);
   await saved.click();
   await expect(kind(page, "article")).toHaveAttribute("href", gradient);
-  await palette(page).locator(".language").click();
+  await switchLanguage(page);
   await expect(saved).toHaveAttribute("aria-pressed", "true");
   await expect(input(page)).toHaveAccessibleName("搜索收藏文章的元数据");
   await expect(input(page)).toHaveValue("optimization");
@@ -437,12 +450,16 @@ test("mixed keyboard navigation and the language footer preserve a single active
     "↵",
     "Esc",
   ]);
-  await expect(footer.getByText("Language", { exact: true })).toBeVisible();
+  await expect(
+    footer.locator(".search-language > span"),
+  ).toHaveText("Interface language");
   await input(page).dispatchEvent("compositionstart");
-  await footer.locator(".language").click();
-  await expect(footer.getByText("界面语言", { exact: true })).toBeVisible();
+  await switchLanguage(page);
+  await expect(footer.locator(".search-language > span")).toHaveText(
+    "界面语言",
+  );
   await expect(footer.locator(".language")).toHaveAccessibleName(
-    "切换界面语言：EN",
+    "界面语言：中文",
   );
   await expect(input(page)).toHaveValue("optimization");
   await expect(palette(page).locator('[data-scope="all"]')).toHaveAttribute(

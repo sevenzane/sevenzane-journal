@@ -36,6 +36,7 @@ export async function getStaticPaths() {
 }
 const { post, group, related } = Astro.props;
 const { title, description, cover, tags } = post.data;
+const articleLang = post.data.lang;
 const { Content, headings } = await render(post);
 const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
 const i = group?.chapters.findIndex((p) => p.id === post.id) ?? 0;
@@ -102,10 +103,10 @@ const previous = group?.chapters[i - 1],
         ]}
       />
       <Meta post={post} detail showTaxonomy={false} />
-      <h1 lang="en" data-pagefind-meta="title">
+      <h1 lang={articleLang} data-pagefind-meta="title">
         {title}
       </h1>
-      <p lang="en" class="summary">
+      <p lang={articleLang} class="summary">
         {description}
       </p>
       <div class="links" data-pagefind-ignore>
@@ -131,12 +132,12 @@ const previous = group?.chapters[i - 1],
         </details>
       )}
       {cover && (
-        <figure lang="en">
+        <figure lang={articleLang}>
           <img src={cover.src} alt={cover.alt} />
           {cover.caption && <figcaption>{cover.caption}</figcaption>}
         </figure>
       )}
-      <div class="prose" lang="en">
+      <div class="prose" lang={articleLang}>
         <Content />
       </div>
       <References references={post.data.references} />
@@ -146,14 +147,14 @@ const previous = group?.chapters[i - 1],
             <a rel="prev" href={url(previous)}>
               <Ui text="previous" />
               <br />
-              <span lang="en">{previous.data.title}</span>
+              <span lang={previous.data.lang}>{previous.data.title}</span>
             </a>
           )}
           {next && (
             <a rel="next" href={url(next)}>
               <Ui text="next" />
               <br />
-              <span lang="en">{next.data.title}</span>
+              <span lang={next.data.lang}>{next.data.title}</span>
             </a>
           )}
         </nav>
@@ -170,7 +171,7 @@ const previous = group?.chapters[i - 1],
           </div>
           {related.map((other) => (
             <a href={url(other)}>
-              <strong lang="en">{other.data.title}</strong>
+              <strong lang={other.data.lang}>{other.data.title}</strong>
               <span>
                 <span lang="en">{other.data.category}</span> ·{" "}
                 <Ui text="reading" count={minutes(other)} />

@@ -606,7 +606,31 @@ test("both table formats fill the column and scroll locally", async ({
   }
 });
 
-const switchLanguage = (page: Page) => page.locator(".mast .language").click();
+async function switchLanguage(page: Page) {
+  const trigger = page.locator(".mast .language");
+  const current = await page.locator("html").getAttribute("lang");
+  await trigger.click();
+  await page
+    .locator(
+      `#language-options [role="option"][data-value="${
+        current === "zh-CN" ? "en" : "zh-CN"
+      }"]`,
+    )
+    .click();
+}
+
+async function switchDialogLanguage(page: Page) {
+  const trigger = page.locator("#site-search .language");
+  const current = await page.locator("html").getAttribute("lang");
+  await trigger.click();
+  await page
+    .locator(
+      `#search-language-options [role="option"][data-value="${
+        current === "zh-CN" ? "en" : "zh-CN"
+      }"]`,
+    )
+    .click();
+}
 
 const sortMenu = {
   path: "/articles/",
@@ -873,7 +897,7 @@ test("locale changes chrome in place and persists across routes", async ({
 }) => {
   await page.goto("/");
   await expect(page.locator(".mast .language")).toHaveAccessibleName(
-    "Switch language: 中文",
+    "Interface language: EN",
   );
   await switchLanguage(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
@@ -890,7 +914,7 @@ test("locale changes chrome in place and persists across routes", async ({
     "关于",
   ]);
   await expect(page.locator(".mast .language")).toHaveAccessibleName(
-    "切换界面语言：EN",
+    "界面语言：中文",
   );
   await expect(
     (await selectPanel(page.locator("#theme"))).locator('[role="option"]'),
@@ -1078,10 +1102,12 @@ test("open search preserves query, hits and IME composition", async ({
     /\d+ min read/,
   );
   const toggle = page.locator("dialog .language");
-  await expect(toggle).toHaveAttribute("title", "Switch language: 中文");
-  await toggle.click();
-  await expect(toggle).toHaveAttribute("title", "切换界面语言：EN");
-  await expect(toggle).toHaveAccessibleName("切换界面语言：EN");
+  await expect(toggle).toHaveAttribute("title", "Interface language: EN");
+  await expect(toggle).toHaveAccessibleName("Interface language: EN");
+  await switchDialogLanguage(page);
+  await expect(toggle).toHaveAttribute("title", "界面语言：中文");
+  await expect(toggle).toHaveAccessibleName("界面语言：中文");
+  await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("status")).toHaveText("找到 2 条结果");
   await expect(query).toHaveAttribute("placeholder", "搜索文章、主题和标题…");
   await expect(query).toHaveValue("momentum");
@@ -2889,7 +2915,7 @@ test("command search shows compact metadata, text-only excerpts and localized ch
   await expect(dialog.locator(".search-hints")).toContainText("Navigate");
   await expect(page.getByRole("status")).toHaveText("2 found");
 
-  await dialog.locator(".language").click();
+  await switchDialogLanguage(page);
   await expect(page.getByRole("status")).toHaveText("找到 2 条结果");
   await expect(dialog.locator(".search-hints")).toContainText("切换");
   await expect(first.locator("[data-minutes]")).toHaveText(/分钟阅读$/);
@@ -3963,7 +3989,7 @@ test.describe("sticky workspace shell and ClientRouter", () => {
 
     // Dark mode and Chinese interface locale must persist without flashing.
     await choose(page.locator("#theme"), "dark");
-    await page.locator(".mast .language").click();
+    await switchLanguage(page);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await expect(page.locator("html")).toHaveAttribute("data-lang", "zh");
     await expect(page.locator("#tree-title")).toHaveText("知识目录");
@@ -4131,7 +4157,7 @@ test.describe("sticky workspace shell and ClientRouter", () => {
     );
 
     // Switching back to English restores English title and placeholders.
-    await page.locator(".mast .language").click();
+    await switchLanguage(page);
     await expect(page.locator("html")).toHaveAttribute("data-lang", "en");
     expect(await page.title()).toContain("Training Dynamics");
 

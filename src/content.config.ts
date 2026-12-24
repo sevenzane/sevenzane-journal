@@ -9,6 +9,11 @@ export const collections = {
       .object({
         title: label,
         description: label,
+        lang: z
+          .string()
+          .trim()
+          .regex(/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/)
+          .default("en"),
         publishedAt: z.coerce.date(),
         updatedAt: z.coerce.date().optional(),
         category: label,

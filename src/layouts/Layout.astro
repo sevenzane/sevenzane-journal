@@ -191,7 +191,7 @@ const nav = [
             <kbd aria-hidden="true">⌘ K</kbd>
           </button>
           <ReadingSettings />
-          <Language />
+          <Language id="language" />
           <SelectMenu
             id="theme"
             label="theme"
@@ -349,7 +349,7 @@ const nav = [
         </div>
         <div class="search-language">
           <Ui text="languageLabel" />
-          <Language />
+          <Language id="search-language" />
         </div>
       </div>
     </dialog>
@@ -385,19 +385,31 @@ const nav = [
             else el.textContent = value;
           }
         }
-        for (const label of document.querySelectorAll(".language span"))
-          label.lang = chinese ? "en" : "zh-CN";
+        const locale = chinese ? "zh-CN" : "en";
+        for (const current of document.querySelectorAll(".language-current"))
+          current.lang = locale;
+        for (const trigger of document.querySelectorAll(
+          "[data-language-trigger]",
+        )) {
+          trigger.value = locale;
+          const panel = document.getElementById(
+            trigger.getAttribute("aria-controls") || "",
+          );
+          if (!panel) continue;
+          for (const option of panel.querySelectorAll('[role="option"]'))
+            option.setAttribute(
+              "aria-selected",
+              String(option.dataset.value === locale),
+            );
+        }
         document.dispatchEvent(new Event("localechange"));
       }
-      document.addEventListener("click", (event) => {
-        const button =
-          event.target instanceof Element
-            ? event.target.closest(".language")
-            : null;
-        if (!button) return;
-        setLocale(root.lang === "en" ? "zh-CN" : "en");
+      document.addEventListener("languagechange", (event) => {
+        const locale = event.detail && event.detail.locale;
+        if (locale !== "en" && locale !== "zh-CN") return;
+        setLocale(locale);
         try {
-          localStorage.setItem("locale", root.lang);
+          localStorage.setItem("locale", locale);
         } catch {}
         syncLocale();
       });
