@@ -17,7 +17,7 @@
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 20px;
+  width: 12px;
   z-index: 3;
   cursor: col-resize;
   opacity: 0;
@@ -25,11 +25,14 @@
   user-select: none;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
+.reader-edge[hidden] {
+  display: none !important;
+}
 .reader-edge[data-reader-edge="left"] {
-  left: -32px;
+  left: -16px;
 }
 .reader-edge[data-reader-edge="right"] {
-  right: -32px;
+  right: -22px;
 }
 .reader-edge::before {
   content: "";

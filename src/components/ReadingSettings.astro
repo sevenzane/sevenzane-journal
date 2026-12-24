@@ -110,7 +110,7 @@ const adjustments = [
     presetMeasure,
     updatePrefs,
     type ReadingPrefs,
-    type WidthMode,
+    type PresetWidth,
   } from "../lib/prefs";
   import { setNavOpen } from "../lib/navmenu";
   const panel = document.querySelector<HTMLElement>("#reading-panel")!;
@@ -210,7 +210,7 @@ const adjustments = [
     });
     segments.forEach((button) => {
       button.onclick = () => {
-        const key = button.dataset.modeWidth as WidthMode;
+        const key = button.dataset.modeWidth as PresetWidth;
         save({ width: key, measure: presetMeasure[key] });
       };
     });

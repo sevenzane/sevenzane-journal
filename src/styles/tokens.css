@@ -17,7 +17,7 @@
   --accent: #685098;
   --soft: #f1eef8;
   --line: #e2dfe5;
-  --border-control: #8b8597;
+  --border-control: #837d8f;
   --surface-elevated: #ffffff;
   --accent-hover: #533e7e;
   --shadow-popover: 0 12px 32px rgb(24 20 40 / 0.12);
@@ -85,7 +85,8 @@
 }
 
 :root,
-:root[data-width="medium"] {
+:root[data-width="medium"],
+:root[data-width="custom"] {
   --wrap-max: 1120px;
   --reader-measure: 70ch;
   --narrow-max: 780px;

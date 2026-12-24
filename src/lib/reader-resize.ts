@@ -28,22 +28,64 @@ export function initReaderResize(
   function tocReserve() {
     const aside = reader.querySelector<HTMLElement>(":scope > aside.toc");
     if (!aside || getComputedStyle(aside).display === "none") return 0;
-    // Match the TOC track's 225px grid maximum so drag limits never lag behind.
-    return 225 + columnGap();
+    // Use the rendered TOC track width (180px on mid containers, up to 225px wide).
+    return Math.ceil(aside.getBoundingClientRect().width) + columnGap();
   }
 
   function maxAvailable() {
-    // main.wrap[data-layout="reader"] keeps at least 1rem side gutters inside the
-    // page column, so capping to its content box prevents any horizontal overflow.
-    const availableMain = pageColumn.clientWidth - 32;
-    const limit = Math.floor(availableMain - tocReserve());
+    const wrapMax = parseFloat(
+      getComputedStyle(root).getPropertyValue("--wrap-max"),
+    );
+    // Matches main.wrap[data-layout="reader"] calc(100% - 1.5rem) side gutters.
+    const columnLimit = Math.max(0, pageColumn.clientWidth - 24);
+    const mainLimit = Math.min(
+      columnLimit,
+      Number.isFinite(wrapMax) ? wrapMax : columnLimit,
+    );
+    const limit = Math.floor(mainLimit - tocReserve());
     return Math.max(MEASURE_MIN, Math.min(MEASURE_MAX, limit));
   }
 
+  // Clamp a step or drag to the container, never moving opposite to intent:
+  // outward never shrinks below current, inward never grows above current.
+  function directionalClamp(desired: number, current: number) {
+    const outward = desired >= current;
+    const bounded = Math.min(
+      maxAvailable(),
+      Math.max(MEASURE_MIN, desired),
+    );
+    return outward
+      ? Math.max(current, Math.min(MEASURE_MAX, bounded))
+      : Math.min(current, bounded);
+  }
+
+  const leftHandle = handles.find((h) => h.dataset.readerEdge === "left");
+  function syncGutterGuard() {
+    if (!leftHandle) return;
+    const splitter = document.getElementById("sidebar-resize");
+    if (!splitter || getComputedStyle(splitter).display === "none") {
+      leftHandle.hidden = false;
+      leftHandle.tabIndex = 0;
+      return;
+    }
+    // The 12px left handle sits at [articleLeft-16, articleLeft-4];
+    // require >=4px clearance from splitterBox.right (total >=20px) so they never overlap.
+    // Measure the parent <article> so a currently hidden handle never latches.
+    const articleLeft =
+      leftHandle.parentElement!.getBoundingClientRect().left;
+    const splitterBox = splitter.getBoundingClientRect();
+    const clear = articleLeft - splitterBox.right >= 20;
+    leftHandle.hidden = !clear;
+    leftHandle.tabIndex = clear ? 0 : -1;
+  }
+
   function canUseHandles() {
+    syncGutterGuard();
     return (
       window.innerWidth > 930 &&
-      handles.some((h) => getComputedStyle(h).display !== "none")
+      handles.some(
+        (h) => !h.hidden && getComputedStyle(h).display !== "none",
+      )
     );
   }
 
@@ -53,6 +95,7 @@ export function initReaderResize(
       handle.setAttribute("aria-valuenow", String(measure));
       handle.setAttribute("aria-valuetext", measure + "px");
     }
+    syncGutterGuard();
   }
 
   let drag:
@@ -78,7 +121,7 @@ export function initReaderResize(
         active.startMeasure +
           (active.edge === "left" ? -2 : 2) * (event.clientX - active.startX),
       );
-      updatePrefs({ measure: Math.min(maxAvailable(), Math.max(MEASURE_MIN, desired)) });
+      updatePrefs({ measure: directionalClamp(desired, currentMeasure) });
     } else {
       // Persist the last live position on cancel/lost capture.
       updatePrefs({ measure: currentMeasure });
@@ -180,9 +223,7 @@ export function initReaderResize(
         else if (event.key === "End") next = MEASURE_MAX;
         if (next === undefined) return;
         event.preventDefault();
-        updatePrefs({
-          measure: Math.min(maxAvailable(), Math.max(MEASURE_MIN, next)),
-        });
+        updatePrefs({ measure: directionalClamp(next, current) });
       },
       { signal },
     );

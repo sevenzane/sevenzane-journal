@@ -2408,6 +2408,8 @@ test("control boundaries and badge text meet contrast thresholds", async ({
         badge: contrast("draft-ink", "draft-bg"),
         rail: contrast("border-control", "surface-sidebar"),
         control: contrast("border-control", "surface-subtle"),
+        hover: contrast("border-control", "surface-hover"),
+        focusBar: contrast("accent", "surface-elevated"),
         railText: contrast("muted", "surface-sidebar"),
         pillText: contrast("muted", "surface-subtle"),
         selected: contrast("accent", "surface-selected"),
@@ -2422,6 +2424,8 @@ test("control boundaries and badge text meet contrast thresholds", async ({
     // The refined workspace surfaces keep the same non-text and text floors.
     expect(ratios.rail, theme).toBeGreaterThanOrEqual(3);
     expect(ratios.control, theme).toBeGreaterThanOrEqual(3);
+    expect(ratios.hover, theme).toBeGreaterThanOrEqual(3);
+    expect(ratios.focusBar, theme).toBeGreaterThanOrEqual(5);
     expect(ratios.railText, theme).toBeGreaterThanOrEqual(4.5);
     expect(ratios.pillText, theme).toBeGreaterThanOrEqual(4.5);
     expect(ratios.selected, theme).toBeGreaterThanOrEqual(4.5);
@@ -4719,4 +4723,172 @@ test("home topics carry stable icons and localized discovery notes", async ({
   await switchLanguage(page);
   for (const [href, , , en] of expected)
     await expect(link(href).locator(".topic-note")).toHaveText(en);
+});
+
+test.describe("Wave 4 audit P1/P2 regression fixes", () => {
+  test("sidebar splitter hit target never overlaps reader handles", async ({
+    page,
+  }) => {
+    await page.goto(gradient);
+    for (const width of [1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const mode of ["medium", "wide", "full"]) {
+        if (
+          (await page.locator("html").getAttribute("data-sidebar")) !== "open"
+        ) {
+          await page.locator("#sidebar-toggle").click();
+        }
+        await page.locator(`[data-mode-width="${mode}"]`).evaluate((el: HTMLButtonElement) => el.click());
+        await page.waitForTimeout(250);
+        await expect(page.locator("html")).toHaveAttribute("data-width", mode);
+        const check = await page.evaluate(() => {
+          const splitter = document.getElementById("sidebar-resize")!;
+          const r = splitter.getBoundingClientRect();
+          const points = [0.3, 0.5, 0.7].map((f) => [
+            r.left + r.width / 2,
+            r.top + r.height * f,
+          ]);
+          const hits = points.map(([x, y]) => {
+            const el = document.elementFromPoint(x, y);
+            return el?.id === "sidebar-resize";
+          });
+          const overlaps = Array.from(
+            document.querySelectorAll<HTMLElement>(".reader-edge"),
+          )
+            .filter(
+              (h) =>
+                !h.hidden && getComputedStyle(h).display !== "none",
+            )
+            .some((h) => {
+              const b = h.getBoundingClientRect();
+              return b.left < r.right && b.right > r.left;
+            });
+          const articleBox = document
+            .querySelector<HTMLElement>(".reader article")!
+            .getBoundingClientRect();
+          const coversProse = Array.from(
+            document.querySelectorAll<HTMLElement>(".reader-edge"),
+          )
+            .filter(
+              (h) =>
+                !h.hidden && getComputedStyle(h).display !== "none",
+            )
+            .some((h) => {
+              const b = h.getBoundingClientRect();
+              return b.left < articleBox.right - 0.5 && b.right > articleBox.left + 0.5;
+            });
+          return { hits, overlaps, coversProse };
+        });
+        expect(check.hits, `${width}/${mode}`).toEqual([true, true, true]);
+        expect(check.overlaps, `${width}/${mode}`).toBe(false);
+        expect(check.coversProse, `${width}/${mode}`).toBe(false);
+        await fits(page);
+      }
+    }
+  });
+
+  test("1280 ArrowRight never shrinks and custom measure clears presets", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(gradient);
+    await expect(page.locator("html")).toHaveAttribute("data-sidebar", "open");
+    const right = page.locator('[data-reader-edge="right"]');
+    await expect(right).toHaveAttribute("aria-valuenow", "740");
+    await right.focus();
+    await page.keyboard.press("ArrowRight");
+    const afterArrow = Number(await right.getAttribute("aria-valuenow"));
+    expect(afterArrow).toBeGreaterThanOrEqual(740);
+    expect(afterArrow).toBeGreaterThan(740);
+    await right.press("End");
+    const afterEnd = Number(await right.getAttribute("aria-valuenow"));
+    expect(afterEnd).toBeGreaterThanOrEqual(afterArrow);
+
+    // Off-preset custom width from Full leaves all 4 presets unpressed, persists.
+    await page.click("#reading-toggle");
+    await page.locator('[data-mode-width="full"]').click();
+    await page.locator("#readerMeasure").evaluate((el: HTMLInputElement) => {
+      el.value = "800";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    const pressedNow = await page
+      .locator("[data-mode-width]")
+      .evaluateAll((els) => els.map((e) => e.getAttribute("aria-pressed")));
+    expect(pressedNow).toEqual(["false", "false", "false", "false"]);
+    await expect(page.locator("html")).toHaveAttribute("data-width", "custom");
+    expect(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("reading-prefs")!).width,
+      ),
+    ).toBe("custom");
+
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-width", "custom");
+    await page.click("#reading-toggle");
+    await expect(page.locator("#readerMeasure")).toHaveValue("800");
+    expect(
+      await page
+        .locator("[data-mode-width]")
+        .evaluateAll((els) => els.map((e) => e.getAttribute("aria-pressed"))),
+    ).toEqual(["false", "false", "false", "false"]);
+  });
+
+  test("immediate Cmd/Ctrl+K then Esc after search navigation focuses #open", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await page.locator("#open").click();
+    const input = page.locator("#site-search input");
+    await input.fill("momentum");
+    await expect(page.locator("#results a").first()).toBeVisible();
+    await page.locator("#results a").first().click();
+    await expect(page.locator("#main-content")).toBeFocused();
+
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(page.locator("#site-search")).toBeVisible();
+    await expect(input).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#site-search")).toBeHidden();
+    await expect(page.locator("#open")).toBeFocused();
+  });
+
+  test("palette clean styles, >=16px input and crisp focus bar without legacy overrides", async ({
+    page,
+  }) => {
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto("/");
+      await page.locator("#open").click();
+      const dialog = page.locator("#site-search");
+      const input = dialog.locator("input");
+      await expect(input).toBeFocused();
+      expect(
+        await input.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
+      ).toBeGreaterThanOrEqual(16);
+      await expect(input).toHaveCSS("border-top-width", "0px");
+      await input.fill("momentum");
+      await expect(dialog.locator("#results a").first()).toBeVisible();
+      const activeBg = await dialog.locator("#results a.active").evaluate((el) => {
+        const probe = document.createElement("span");
+        probe.style.background = "var(--surface-selected)";
+        document.body.append(probe);
+        const expected = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return {
+          bg: getComputedStyle(el).backgroundColor,
+          expected,
+          borderTop: getComputedStyle(el).borderTopWidth,
+        };
+      });
+      expect(activeBg.bg).toBe(activeBg.expected);
+      expect(activeBg.borderTop).toBe("0px");
+      const focusStyle = await dialog.locator(".search-row").evaluate((el) => {
+        const css = getComputedStyle(el);
+        return { shadow: css.boxShadow, bg: css.backgroundColor };
+      });
+      expect(focusStyle.shadow).toContain("-2px");
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  });
 });

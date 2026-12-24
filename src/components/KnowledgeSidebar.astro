@@ -311,7 +311,7 @@ const directMatches = [
         event.target instanceof Element &&
         event.target.closest("a[href]")
       ) {
-        requestContentFocus();
+        requestContentFocus("drawer");
       }
     });
     drawer.onkeydown = (event) => {
@@ -332,7 +332,7 @@ const directMatches = [
         !event.relatedTarget &&
         !desktop.matches &&
         !drawer.open &&
-        !suppressTriggerFocus()
+        !suppressTriggerFocus("drawer")
       ) {
         focusToggle();
       }
@@ -753,6 +753,7 @@ const directMatches = [
     .sidebar-shell {
       position: sticky;
       top: var(--mast-h);
+      z-index: 10;
       align-self: start;
       min-width: 0;
       height: calc(100dvh - var(--mast-h));
@@ -796,6 +797,7 @@ const directMatches = [
       position: absolute;
       inset-block: 0;
       right: -4px;
+      z-index: 10;
       width: 9px;
       cursor: col-resize;
       touch-action: none;

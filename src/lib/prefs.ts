@@ -1,4 +1,5 @@
-export type WidthMode = "narrow" | "medium" | "wide" | "full";
+export type PresetWidth = "narrow" | "medium" | "wide" | "full";
+export type WidthMode = PresetWidth | "custom";
 export interface ReadingPrefs {
   width: WidthMode;
   measure: number;
@@ -22,7 +23,7 @@ export const LEADING_MIN = 1.5,
   LEADING_MAX = 2.2,
   LEADING_STEP = 0.05;
 export const widths = ["narrow", "medium", "wide", "full"] as const;
-export const presetMeasure: Record<WidthMode, number> = {
+export const presetMeasure: Record<PresetWidth, number> = {
   narrow: 620,
   medium: 740,
   wide: 900,
@@ -55,19 +56,27 @@ function normalize(raw: unknown, config: typeof rules): ReadingPrefs {
       ),
     );
   }
-  const validWidth = prefs.width && config.widths.includes(prefs.width)
-    ? (prefs.width as ReadingPrefs["width"])
+  const validPreset = prefs.width && config.widths.includes(prefs.width as PresetWidth)
+    ? (prefs.width as PresetWidth)
     : undefined;
-  const width = validWidth ?? config.defaults.width;
   let measure: number;
   if (typeof prefs.measure === "number" && Number.isFinite(prefs.measure)) {
     const { min, max, step } = config.ranges.measure;
     const bounded = Math.min(max, Math.max(min, prefs.measure));
     measure = min + Math.round((bounded - min) / step) * step;
-  } else if (validWidth) {
-    measure = config.presetMeasure[validWidth];
+  } else if (validPreset) {
+    measure = config.presetMeasure[validPreset];
   } else {
     measure = config.defaults.measure;
+  }
+  // Width mode and measure never disagree: off-preset measures are "custom",
+  // and exact preset measures always adopt their preset identity.
+  let width: WidthMode = "custom";
+  for (const key of config.widths) {
+    if (config.presetMeasure[key as PresetWidth] === measure) {
+      width = key as PresetWidth;
+      break;
+    }
   }
   return {
     width,
@@ -105,7 +114,7 @@ export function currentPrefs(): ReadingPrefs {
 
 export function presetForMeasure(
   measure: number,
-): WidthMode | undefined {
+): PresetWidth | undefined {
   return (["narrow", "medium", "wide", "full"] as const).find(
     (key) => presetMeasure[key] === measure,
   );
@@ -116,10 +125,6 @@ export function updatePrefs(
   persist = true,
 ): ReadingPrefs {
   const merged = clampPrefs({ ...currentPrefs(), ...next });
-  const autoWidth = next.width === undefined
-    ? presetForMeasure(merged.measure)
-    : undefined;
-  if (autoWidth) merged.width = autoWidth;
   applyPrefs(merged);
   if (persist) {
     try {

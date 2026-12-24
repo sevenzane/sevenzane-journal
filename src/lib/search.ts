@@ -1,6 +1,9 @@
 import { DEFAULT_FILTER, filterCatalog, type CatalogItem } from "./catalog";
 import { currentLocale, translate } from "./i18n";
-import { requestContentFocus, suppressTriggerFocus } from "./navfocus";
+import {
+  cancelContentFocus,
+  requestContentFocus,
+} from "./navfocus";
 
 const limit = 10;
 type Hit = {
@@ -313,14 +316,26 @@ export function bindSearch() {
     const target = event.target;
     if (target instanceof Element && target.closest("a")) {
       closeByNavigation = true;
-      requestContentFocus();
+      requestContentFocus("search");
     }
+  });
+  // An aborted route load must not leave suppression on the current session.
+  document.addEventListener("astro:before-preparation", (event) => {
+    (event as Event & { signal?: AbortSignal }).signal?.addEventListener(
+      "abort",
+      () => {
+        closeByNavigation = false;
+      },
+      { once: true },
+    );
   });
   input.addEventListener("keydown", (event) => {
     if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey)
       return;
     if (event.key === "Escape") {
       event.preventDefault();
+      closeByNavigation = false;
+      cancelContentFocus("search");
       dialog.close();
       return;
     }
@@ -350,19 +365,20 @@ export function bindSearch() {
   function show() {
     document.querySelector<HTMLDialogElement>("#tree-drawer[open]")?.close();
     closeByNavigation = false;
+    cancelContentFocus("search");
     syncClear();
     dialog.showModal();
     input.focus();
     input.select();
   }
   trigger.onclick = show;
-  dialog.querySelector<HTMLButtonElement>(".close")!.onclick = () =>
+  dialog.querySelector<HTMLButtonElement>(".close")!.onclick = () => {
+    closeByNavigation = false;
+    cancelContentFocus("search");
     dialog.close();
+  };
   dialog.addEventListener("close", () => {
-    if (closeByNavigation || suppressTriggerFocus()) {
-      closeByNavigation = false;
-      return;
-    }
+    if (dialog.open || closeByNavigation) return;
     trigger.focus({ preventScroll: true });
   });
   dialog.addEventListener("click", (event) => {
@@ -373,8 +389,11 @@ export function bindSearch() {
       event.clientX > right ||
       event.clientY < top ||
       event.clientY > bottom
-    )
+    ) {
+      closeByNavigation = false;
+      cancelContentFocus("search");
       dialog.close();
+    }
   });
   document.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
