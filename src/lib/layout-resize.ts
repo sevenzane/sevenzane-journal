@@ -5,6 +5,7 @@ import {
   resetScopePref,
   SCOPE_CONFIGS,
   updateLayoutPref,
+  type LayoutWidthPref,
 } from "./prefs";
 
 export function initLayoutResize(container: HTMLElement, signal: AbortSignal): void {
@@ -74,6 +75,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
     startMeasure: number;
     pendingX: number;
     startedFull: boolean;
+    startPref: LayoutWidthPref;
   };
   let drag: Drag | undefined;
   let frame = 0;
@@ -108,6 +110,10 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
     if (moved) {
       const delta = (active.edge === "left" ? -2 : 2) * (event!.clientX - active.startX);
       applyDrag(active, delta, true);
+    } else {
+      // A return to the origin (or a cancelled rAF before pointerup) must not
+      // leave non-persisted intermediate drag values in livePrefs or on :root.
+      updateLayoutPref(scope, active.startPref, event?.type === "pointerup");
     }
     for (const handle of handles) {
       if (handle.hasPointerCapture(active.id)) {
@@ -146,6 +152,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
         startMeasure: pref.width === "full" ? effectiveMeasure(scope) ?? pref.measure : pref.measure,
         pendingX: event.clientX,
         startedFull: pref.width === "full",
+        startPref: { width: pref.width, measure: pref.measure },
       };
     }, { signal });
 

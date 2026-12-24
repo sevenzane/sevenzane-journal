@@ -178,6 +178,8 @@ for (const collapsed of [false, true]) {
     await expect(tree).toHaveAttribute("aria-expanded", String(desktop && !collapsed));
     expect(await savedSidebar(page)).toBe(String(collapsed));
 
+    // The Focus Mode button is reader-only; open it from an article page.
+    await page.goto(article);
     await page.click("#reading-toggle");
     await button.click();
     await tree.click();
@@ -333,4 +335,171 @@ test("range fill and preview respond to keyboard changes in both languages and t
       await expect(page.locator("#reading-toggle")).toBeFocused();
     }
   }
+});
+
+test("panel context follows the current scope, page swaps and locale", async ({ page }) => {
+  const panel = page.locator("#reading-panel");
+  const title = page.locator("#reading-title");
+  const toggle = page.locator("#reading-toggle");
+  await page.goto(article);
+  await toggle.click();
+  await expect(panel).toHaveAttribute("data-mode", "reader");
+  await expect(title).toHaveText("Reading settings");
+  await expect(toggle).toHaveAttribute("aria-label", "Reading settings (Aa)");
+  await expect(toggle).toHaveAttribute("title", "Reading settings (Aa)");
+  await expect(panel.locator(".scope-badge")).toHaveText("All articles");
+  await expect(panel.locator(".width-scope-text")).toHaveText("Applies to all article pages.");
+  await expect(page.locator("#leading")).toBeVisible();
+  await expect(panel.locator(".reading-preview")).toBeVisible();
+  await expect(page.locator("#reading-focus")).toBeVisible();
+  await expect(panel.getByRole("slider")).toHaveCount(3);
+  await expect(page.locator("#readerMeasure")).toHaveAttribute("min", "560");
+  await expect(page.locator("#readerMeasure")).toHaveAttribute("max", "1080");
+  await expect(page.locator("#reading-reset-scope")).toHaveText("Reset this width");
+  await expect(page.locator("#reading-reset")).toHaveText("Reset all defaults");
+
+  await page.locator(".mast .language").click();
+  await expect(panel).toBeVisible();
+  await expect(title).toHaveText("阅读设置");
+  await expect(toggle).toHaveAttribute("aria-label", "阅读设置 (Aa)");
+  await expect(toggle).toHaveAttribute("title", "阅读设置 (Aa)");
+  await expect(panel.locator(".scope-badge")).toHaveText("所有文章");
+  await expect(page.locator("#reading-reset-scope")).toHaveText("恢复文章默认宽度");
+  await expect(page.locator("#reading-reset")).toHaveText("恢复全部默认设置");
+  await page.locator(".mast .language").click();
+  await expect(title).toHaveText("Reading settings");
+
+  // ClientRouter swap via the persisted masthead brand updates context without reload.
+  await page.locator(".mast .brand").click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(toggle).toHaveAttribute("aria-label", "Display settings (Aa)");
+  await expect(panel).toHaveAttribute("data-mode", "display");
+  await toggle.click();
+  await expect(title).toHaveText("Display settings");
+  await expect(panel.locator(".scope-badge")).toHaveText("Home");
+  await expect(panel.locator(".width-scope-text")).toHaveText("Saved independently for this section.");
+  await expect(page.locator("#readerMeasure")).toHaveAttribute("min", "720");
+  await expect(page.locator("#readerMeasure")).toHaveAttribute("max", "1600");
+  await expect(panel.locator('.adjustment[data-setting="leading"]')).toHaveAttribute("hidden", "");
+  for (const selector of ["#leading", ".reading-preview", "#reading-focus"]) {
+    await expect(page.locator(selector)).toBeHidden();
+  }
+  await expect(panel.locator(".reading-preview")).toHaveAttribute("hidden", "");
+  await expect(page.locator("#reading-focus")).toHaveAttribute("hidden", "");
+  await expect(page.getByRole("slider", { name: "Line height" })).toHaveCount(0);
+  await expect(panel.getByRole("slider")).toHaveCount(2);
+  await expect(page.locator("#fontScale")).toBeVisible();
+  await expect(page.locator("#reading-reset-scope")).toHaveText("Reset section width");
+
+  await page.locator(".mast .language").click();
+  await expect(title).toHaveText("显示设置");
+  await expect(toggle).toHaveAttribute("aria-label", "显示设置 (Aa)");
+  await expect(panel.locator(".scope-badge")).toHaveText("首页");
+  await expect(panel.locator(".width-scope-text")).toHaveText("仅影响当前页面组并独立保存。");
+  await expect(page.locator("#reading-reset-scope")).toHaveText("恢复当前页面组默认宽度");
+
+  const groups = [
+    ["/articles/", "Articles", "620", "1600"],
+    ["/topics/", "Topics", "620", "1600"],
+    ["/series/", "Series", "620", "1600"],
+    ["/archive/", "Archive", "560", "1400"],
+    ["/about/", "About", "560", "1280"],
+  ] as const;
+  await page.locator(".mast .language").click();
+  for (const [path, badge, min, max] of groups) {
+    await page.goto(path);
+    await expect(toggle).toHaveAttribute("aria-label", "Display settings (Aa)");
+    await toggle.click();
+    await expect(title).toHaveText("Display settings");
+    await expect(panel.locator(".scope-badge")).toHaveText(badge);
+    await expect(page.locator("#readerMeasure")).toHaveAttribute("min", min);
+    await expect(page.locator("#readerMeasure")).toHaveAttribute("max", max);
+    await expect(page.locator("#leading")).toBeHidden();
+    await page.keyboard.press("Escape");
+  }
+});
+
+test("section width reset and global defaults reset stay separate", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!localStorage.getItem("sz:user-prefs:v1")) {
+      localStorage.setItem("sz:user-prefs:v1", JSON.stringify({
+        version: 1,
+        fontScale: 1.15,
+        leading: 1.95,
+        layouts: { home: { width: "narrow", measure: 960 }, reader: { width: "wide", measure: 900 } },
+      }));
+    }
+  });
+  await page.goto(article);
+  await page.click("#reading-toggle");
+  await page.click("#reading-reset-scope");
+  let saved = JSON.parse(await page.evaluate(() => localStorage.getItem("sz:user-prefs:v1")!));
+  expect(saved.layouts.reader).toEqual({ width: "medium", measure: 740 });
+  expect(saved.layouts.home).toEqual({ width: "narrow", measure: 960 });
+  expect(saved.fontScale).toBe(1.15);
+  expect(saved.leading).toBe(1.95);
+  await expect(page.locator("#reading-panel output")).toHaveText(["115%", "1.95"]);
+  await expect(page.locator("html")).toHaveAttribute("data-width", "medium");
+
+  // Change reader width again, then reset only home's width from home.
+  await page.click('[data-mode-width="wide"]');
+  await page.keyboard.press("Escape");
+  await page.goto("/");
+  await page.click("#reading-toggle");
+  await page.click('[data-mode-width="narrow"]');
+  await expect(page.locator("html")).toHaveAttribute("data-width", "narrow");
+  await page.click("#reading-reset-scope");
+  saved = JSON.parse(await page.evaluate(() => localStorage.getItem("sz:user-prefs:v1")!));
+  expect(saved.layouts.home).toEqual({ width: "medium", measure: 1240 });
+  expect(saved.layouts.reader).toEqual({ width: "wide", measure: 900 });
+  expect(saved.fontScale).toBe(1.15);
+  expect(saved.leading).toBe(1.95);
+  await expect(page.locator("html")).toHaveAttribute("data-width", "medium");
+
+  await page.click("#reading-reset");
+  saved = JSON.parse(await page.evaluate(() => localStorage.getItem("sz:user-prefs:v1")!));
+  expect(saved).toEqual(defaults);
+  await expect(page.locator("#reading-panel output")).toHaveText(["100%", "1.80"]);
+});
+
+test("width readout shows Full, preferred and rendered px across resize and locale", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("sidebar-collapsed", "true");
+    localStorage.setItem("sz:user-prefs:v1", JSON.stringify({
+      version: 1,
+      fontScale: 1,
+      leading: 1.8,
+      layouts: { reader: { width: "custom", measure: 1000 } },
+    }));
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(article);
+  await page.click("#reading-toggle");
+  const value = page.locator(".measure-value");
+  const hint = page.locator(".measure-hint");
+  const slider = page.locator("#readerMeasure");
+  await expect(value).toHaveText("1000px");
+  await expect(hint).toBeHidden();
+
+  await page.setViewportSize({ width: 960, height: 900 });
+  await expect(hint).toBeVisible();
+  await expect(hint).toHaveText(/^Rendered \d+px$/);
+  await expect(value).toHaveText("1000px");
+  const renderedEn = Number((await hint.textContent())!.match(/\d+/)![0]);
+  expect(renderedEn).toBeLessThan(1000);
+  await expect(slider).toHaveAttribute("aria-valuetext", `1000px · Rendered ${renderedEn}px`);
+
+  await page.locator(".mast .language").click();
+  await expect(hint).toHaveText(new RegExp(`^实际 ${renderedEn}px$`));
+
+  await page.click('[data-mode-width="full"]');
+  await expect(page.locator(".full-tag")).toBeVisible();
+  await expect(page.locator(".full-tag")).toHaveText("铺满");
+  await expect(value).toHaveText("1080px");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect.poll(async () => {
+    const text = await slider.getAttribute("aria-valuetext") || "";
+    const px = Number(text.match(/(\d+)px/)?.[1] || 0);
+    return px > renderedEn;
+  }).toBe(true);
 });

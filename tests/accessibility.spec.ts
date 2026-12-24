@@ -322,7 +322,21 @@ for (const { preferences, label } of stateCombos) {
     await page.goto("/");
     await page.locator("#reading-toggle").click();
     await expect(page.locator("#reading-panel")).toBeVisible();
+    await expect(page.locator("#reading-title")).toHaveText(
+      preferences.locale === "en" ? "Display settings" : "显示设置",
+    );
     await expectNoAxeViolations(page, `${label} reading settings open`);
+  });
+
+  test(`axe: article reading settings open passes in ${label}`, async ({ page }) => {
+    await prepare(page, preferences);
+    await page.goto("/articles/gradient-descent/");
+    await page.locator("#reading-toggle").click();
+    await expect(page.locator("#reading-panel")).toBeVisible();
+    await expect(page.locator("#reading-title")).toHaveText(
+      preferences.locale === "en" ? "Reading settings" : "阅读设置",
+    );
+    await expectNoAxeViolations(page, `${label} article reading settings open`);
   });
 
   test(`axe: mobile navigation open passes in ${label}`, async ({ page }) => {

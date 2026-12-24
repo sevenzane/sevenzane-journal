@@ -1172,8 +1172,8 @@ test("reading panel translates live and restores keyboard focus", async ({
   const toggle = page.locator("#reading-toggle");
   const panel = page.locator("#reading-panel");
   await toggle.click();
-  await expect(toggle).toHaveAccessibleName("Reading settings (Aa)");
-  await expect(panel).toHaveAccessibleName("Reading settings (Aa)");
+  await expect(toggle).toHaveAccessibleName("Display settings (Aa)");
+  await expect(panel).toHaveAccessibleName("Display settings");
   await expect(panel.getByRole("slider", { name: "Content width" })).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
   await toggle.click();
@@ -1184,13 +1184,12 @@ test("reading panel translates live and restores keyboard focus", async ({
   await toggle.click();
   await switchLanguage(page);
   await expect(panel).toBeVisible();
-  await expect(toggle).toHaveAccessibleName("阅读设置 (Aa)");
-  await expect(panel).toHaveAccessibleName("阅读设置 (Aa)");
-  await expect(panel.getByRole("slider")).toHaveCount(3);
-  await expect(panel.locator("label")).toHaveText([
+  await expect(toggle).toHaveAccessibleName("显示设置 (Aa)");
+  await expect(panel).toHaveAccessibleName("显示设置");
+  await expect(panel.getByRole("slider")).toHaveCount(2);
+  await expect(panel.locator("label:visible")).toHaveText([
     "内容宽度",
     "字号",
-    "行距",
   ]);
   await expect(panel.locator("[data-mode-width]")).toHaveText([
     "窄",
@@ -1198,7 +1197,7 @@ test("reading panel translates live and restores keyboard focus", async ({
     "宽",
     "铺满",
   ]);
-  await expect(page.locator("#reading-reset")).toHaveText("恢复默认");
+  await expect(page.locator("#reading-reset")).toHaveText("恢复全部默认设置");
   await switchLanguage(page);
   await panel.getByRole("slider", { name: "Font size" }).focus();
   await page.keyboard.press("Escape");

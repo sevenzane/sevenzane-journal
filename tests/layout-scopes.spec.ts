@@ -237,3 +237,41 @@ test.describe("scoped layout preferences", () => {
     });
   });
 });
+
+  test("returning a drag to its origin restores the pre-drag preference in livePrefs", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(routes.reader);
+    await page.evaluate(() => {
+      localStorage.setItem("sidebar-collapsed", "true");
+      localStorage.setItem("sz:user-prefs:v1", JSON.stringify({
+        version: 1,
+        fontScale: 1,
+        leading: 1.8,
+        layouts: { reader: { width: "custom", measure: 840 } },
+      }));
+    });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-width", "custom");
+    await page.click("#reading-toggle");
+    await expect(page.locator("#readerMeasure")).toHaveValue("840");
+
+    await page.evaluate(async () => {
+      const handle = document.querySelector<HTMLElement>('.reader-edge[data-reader-edge="right"]')!;
+      handle.setPointerCapture = () => {};
+      handle.releasePointerCapture = () => {};
+      handle.hasPointerCapture = () => true;
+      const send = (type: string, clientX: number) =>
+        handle.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX, bubbles: true, cancelable: true, isPrimary: true, button: 0 }));
+      send("pointerdown", 600);
+      send("pointermove", 610);
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      // Return to origin and release in the same turn so the return rAF is cancelled.
+      send("pointermove", 600);
+      send("pointerup", 600);
+    });
+
+    expect((await prefs(page)).layouts.reader).toEqual({ width: "custom", measure: 840 });
+    await expect(page.locator("#readerMeasure")).toHaveValue("840");
+    await expect(page.locator(".measure-value")).toHaveText("840px");
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--reader-measure"))).toBe("840px");
+  });

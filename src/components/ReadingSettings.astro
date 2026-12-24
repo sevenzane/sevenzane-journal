@@ -32,9 +32,7 @@ const adjustments = [
   data-pagefind-ignore
 >
   <div class="settings-head">
-    <strong id="reading-title">
-      <Ui text="readingSettings" />
-    </strong>
+    <strong id="reading-title">{ui.readingSettingsTitle.en}</strong>
     <button type="button" id="reading-close" {...aria("close")}>
       <Icon name="close" />
     </button>
@@ -42,13 +40,22 @@ const adjustments = [
   {adjustments.map(({ key, label, minus, plus }) => {
     const id = key === "measure" ? "readerMeasure" : key;
     return (
-      <div class="adjustment">
+      <div class="adjustment" data-setting={key}>
         <div class="setting-label">
-          <label for={id} id={id + "-label"}><Ui text={label} /></label>
           {key === "measure" ? (
-            <span class="measure-value" aria-live="polite">{DEFAULT_PREFS.measure}px</span>
+            <>
+              <div class="label-group">
+                <label for={id} id={id + "-label"}><Ui text={label} /></label>
+                <span class="scope-badge">{ui.allArticlesScope.en}</span>
+              </div>
+              <span class="measure-readout">
+                <span class="full-tag" hidden><Ui text="full" /></span>
+                <span class="measure-value" aria-live="polite">{DEFAULT_PREFS.measure}px</span>
+              </span>
+            </>
           ) : (
             <>
+              <label for={id} id={id + "-label"}><Ui text={label} /></label>
               <span class="setting-hint" aria-hidden="true">
                 {key === "fontScale" ? (
                   <><small>A</small>A</>
@@ -60,6 +67,9 @@ const adjustments = [
             </>
           )}
         </div>
+        {key === "measure" && (
+          <small class="measure-hint" hidden></small>
+        )}
         {key === "measure" && (
           <div class="segments" role="group" aria-labelledby={id + "-label"}>
             {widths.map((width) => (
@@ -76,15 +86,24 @@ const adjustments = [
         <div class="stepper">
           <button type="button" {...aria(minus)}><Icon name="minus" /></button>
           <span class="range">
-            <input id={id} type="range" {...ranges[key]} value={DEFAULT_PREFS[key]} />
+            <input id={id} type="range" {...ranges[key]} value={key === "measure" ? DEFAULT_PREFS.measure : DEFAULT_PREFS[key]} />
           </span>
           <button type="button" {...aria(plus)}><Icon name="plus" /></button>
         </div>
+        {key === "measure" && (
+          <p class="scope-caption"><span class="width-scope-text">{ui.readerWidthScope.en}</span></p>
+        )}
+        {key === "fontScale" && (
+          <p class="scope-caption"><Ui text="globalFontScope" /></p>
+        )}
+        {key === "leading" && (
+          <p class="scope-caption"><Ui text="readerLeadingScope" /></p>
+        )}
       </div>
     );
   })}
   <div class="reading-preview">
-    <Ui text="readingPreview" />
+    <span class="preview-label"><Ui text="readingPreview" /></span>
     <p><Ui text="previewText" /></p>
   </div>
   <button type="button" id="reading-focus" aria-pressed="false" aria-keyshortcuts="Alt+Shift+F">
@@ -92,42 +111,136 @@ const adjustments = [
     <Ui text="focusMode" />
     <kbd aria-hidden="true">Alt+Shift+F</kbd>
   </button>
-  <button type="button" id="reading-reset">
-    <Ui text="defaults" />
-  </button>
+  <div class="reset-group">
+    <button type="button" id="reading-reset-scope">
+      <span class="reset-scope-label">{ui.resetReaderWidth.en}</span>
+    </button>
+    <button type="button" id="reading-reset" title={ui.resetAllHint.en}>
+      <Ui text="resetAllDefaults" />
+    </button>
+  </div>
 </section>
 <script>
-  import { currentPrefs, currentScope, SCOPE_CONFIGS, updateGlobalPref, updateLayoutPref, resetAllPrefs, type UserPrefs } from "../lib/prefs";
+  import { translate, currentLocale, ui, type Key } from "../lib/i18n";
+  import {
+    currentPrefs,
+    currentScope,
+    effectiveMeasure,
+    readUserPrefs,
+    SCOPE_CONFIGS,
+    updateGlobalPref,
+    updateLayoutPref,
+    resetScopePref,
+    resetAllPrefs,
+    type LayoutScope,
+    type UserPrefs,
+  } from "../lib/prefs";
   import { bindFocusMode, inFocusMode, toggleFocusMode } from "../lib/focus";
   import { setNavOpen } from "../lib/navmenu";
+
   const panel = document.querySelector<HTMLElement>("#reading-panel")!;
   if (!panel.dataset.bound) {
     panel.dataset.bound = "true";
     const toggle = document.querySelector<HTMLButtonElement>("#reading-toggle")!;
     const close = panel.querySelector<HTMLButtonElement>("#reading-close")!;
+    const title = panel.querySelector<HTMLElement>("#reading-title")!;
     const segments = panel.querySelectorAll<HTMLButtonElement>("[data-mode-width]");
     const focus = panel.querySelector<HTMLButtonElement>("#reading-focus")!;
+    const leadingRow = panel.querySelector<HTMLElement>('.adjustment[data-setting="leading"]')!;
+    const previewBox = panel.querySelector<HTMLElement>(".reading-preview")!;
     const measureInput = panel.querySelector<HTMLInputElement>("#readerMeasure")!;
     const measureRow = measureInput.closest<HTMLElement>(".adjustment")!;
     const measureReadout = measureRow.querySelector<HTMLElement>(".measure-value")!;
+    const fullTag = measureRow.querySelector<HTMLElement>(".full-tag")!;
+    const measureHint = measureRow.querySelector<HTMLElement>(".measure-hint")!;
+    const scopeBadge = measureRow.querySelector<HTMLElement>(".scope-badge")!;
+    const widthScopeText = measureRow.querySelector<HTMLElement>(".width-scope-text")!;
     const measureTrack = measureRow.querySelector<HTMLElement>(".range")!;
     const measureButtons = measureRow.querySelectorAll<HTMLButtonElement>(".stepper button");
+    const resetScope = panel.querySelector<HTMLButtonElement>("#reading-reset-scope")!;
+    const resetScopeLabel = resetScope.querySelector<HTMLElement>(".reset-scope-label")!;
+    const resetAll = panel.querySelector<HTMLButtonElement>("#reading-reset")!;
+
+    const badgeKeys: Record<LayoutScope, Key> = {
+      reader: "allArticlesScope",
+      home: "home",
+      articles: "articles",
+      topics: "topics",
+      series: "series",
+      archive: "archive",
+      about: "about",
+    };
+
     function scope() { return currentScope(); }
     function renderFocus() { focus.setAttribute("aria-pressed", String(inFocusMode())); }
-    function render(prefs = currentPrefs()) {
-      const c = SCOPE_CONFIGS[prefs.scope];
-      measureInput.min = String(c.min); measureInput.max = String(c.max); measureInput.step = String(c.step);
-      measureInput.value = String(prefs.measure);
-      measureReadout.textContent = prefs.measure + "px";
-      measureInput.setAttribute("aria-valuetext", measureReadout.textContent);
-      measureTrack.style.setProperty("--fill", ((prefs.measure - c.min) / (c.max - c.min)) * 100 + "%");
-      measureButtons[0].disabled = prefs.measure <= c.min; measureButtons[1].disabled = prefs.measure >= c.max;
-      segments.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.modeWidth === prefs.width)));
+
+    function syncContext() {
+      const s = scope();
+      const reader = s === "reader";
+      const loc = currentLocale();
+      const t = (key: Key, value?: number | string) => translate(loc, key, value);
+      panel.dataset.scope = s;
+      panel.dataset.mode = reader ? "reader" : "display";
+
+      title.textContent = t(reader ? "readingSettingsTitle" : "displaySettings");
+      const triggerCopy = ui[reader ? "readingSettings" : "displaySettingsTrigger"];
+      const triggerLabel = loc === "en" ? triggerCopy.en : triggerCopy.zh;
+      toggle.setAttribute("aria-label", triggerLabel);
+      toggle.title = triggerLabel;
+      toggle.dataset.zhAria = triggerCopy.zh;
+      toggle.dataset.zhTitle = triggerCopy.zh;
+
+      scopeBadge.textContent = t(badgeKeys[s]);
+      widthScopeText.textContent = t(reader ? "readerWidthScope" : "sectionWidthScope");
+      leadingRow.hidden = !reader;
+      previewBox.hidden = !reader;
+      focus.hidden = !reader;
+
+      resetScopeLabel.textContent = t(reader ? "resetReaderWidth" : "resetSectionWidth");
+      resetScope.title = t("resetWidthHint");
+      resetAll.title = t("resetAllHint");
+    }
+
+    function render(prefs: UserPrefs = readUserPrefs(), activeScope: LayoutScope = scope()) {
+      const layout = prefs.layouts[activeScope] ?? currentPrefs();
+      const c = SCOPE_CONFIGS[activeScope];
+      const loc = currentLocale();
+      measureInput.min = String(c.min);
+      measureInput.max = String(c.max);
+      measureInput.step = String(c.step);
+      measureInput.value = String(layout.measure);
+
+      const effective = effectiveMeasure(activeScope);
+      const constrained = layout.width !== "full" && effective < layout.measure;
+      fullTag.hidden = layout.width !== "full";
+      const measureText = layout.measure + "px";
+      if (measureReadout.textContent !== measureText) measureReadout.textContent = measureText;
+      let hintText = "";
+      if (layout.width === "full" && effective > 0 && effective < layout.measure) {
+        hintText = translate(loc, "renderedWidth", effective);
+      } else if (constrained) {
+        hintText = translate(loc, "renderedWidth", effective);
+      }
+      measureHint.hidden = !hintText;
+      if (measureHint.textContent !== hintText) measureHint.textContent = hintText;
+
+      const valueText = layout.width === "full"
+        ? translate(loc, "widthFullValue", effective)
+        : constrained
+          ? `${layout.measure}px · ${translate(loc, "renderedWidth", effective)}`
+          : measureText;
+      measureInput.setAttribute("aria-valuetext", valueText);
+      measureTrack.style.setProperty("--fill", ((layout.measure - c.min) / (c.max - c.min)) * 100 + "%");
+      measureButtons[0].disabled = layout.measure <= c.min;
+      measureButtons[1].disabled = layout.measure >= c.max;
+      segments.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.modeWidth === layout.width)));
+
       for (const key of ["fontScale", "leading"] as const) {
         const input = panel.querySelector<HTMLInputElement>("#" + key)!;
         const row = input.closest<HTMLElement>(".adjustment")!;
         const [minus, plus] = row.querySelectorAll<HTMLButtonElement>(".stepper button");
-        const value = prefs[key]; input.value = String(value);
+        const value = prefs[key];
+        input.value = String(value);
         const output = row.querySelector<HTMLElement>("output")!;
         output.textContent = key === "fontScale" ? Math.round(value * 100) + "%" : value.toFixed(2);
         input.setAttribute("aria-valuetext", output.textContent);
@@ -136,11 +249,18 @@ const adjustments = [
         minus.disabled = value <= min; plus.disabled = value >= max;
       }
     }
-    bindFocusMode(); focus.onclick = toggleFocusMode; window.addEventListener("focusmodechange", renderFocus); renderFocus(); render();
+
+    function syncAll() { syncContext(); render(); renderFocus(); }
+
+    bindFocusMode(); focus.onclick = toggleFocusMode;
+    window.addEventListener("focusmodechange", renderFocus);
+    syncAll();
+
     measureInput.addEventListener("input", () => updateLayoutPref(scope(), { measure: measureInput.valueAsNumber }));
     measureButtons[0].onclick = () => { measureInput.stepDown(); measureInput.dispatchEvent(new Event("input")); };
     measureButtons[1].onclick = () => { measureInput.stepUp(); measureInput.dispatchEvent(new Event("input")); };
     segments.forEach(button => button.onclick = () => updateLayoutPref(scope(), { width: button.dataset.modeWidth as any }));
+
     for (const key of ["fontScale", "leading"] as const) {
       const input = panel.querySelector<HTMLInputElement>("#" + key)!;
       const row = input.closest<HTMLElement>(".adjustment")!;
@@ -150,6 +270,7 @@ const adjustments = [
       minus.onclick = () => { input.stepDown(); update(); };
       plus.onclick = () => { input.stepUp(); update(); };
     }
+
     panel.querySelectorAll<HTMLElement>(".adjustment").forEach((row) => {
       row.addEventListener("wheel", (event) => {
         if (!event.deltaY || event.ctrlKey || (event.target instanceof Element && event.target.closest(".segments"))) return;
@@ -160,14 +281,47 @@ const adjustments = [
         button?.click();
       }, { passive: false });
     });
+
     window.addEventListener("readingprefschange", (event) => {
-      const detail = (event as CustomEvent<{ prefs: UserPrefs; scope: ReturnType<typeof currentScope>; layout: UserPrefs["layouts"][ReturnType<typeof currentScope>] }>).detail;
-      if (!detail?.prefs || !detail.layout) return;
-      render({ ...detail.layout, scope: detail.scope, fontScale: detail.prefs.fontScale, leading: detail.prefs.leading });
+      const detail = (event as CustomEvent<{ prefs: UserPrefs; scope: LayoutScope }>).detail;
+      render(detail?.prefs ?? readUserPrefs(), scope());
     });
-    document.addEventListener("astro:page-load", () => { render(); renderFocus(); });
-    panel.querySelector<HTMLButtonElement>("#reading-reset")!.onclick = () => resetAllPrefs();
-    function setOpen(open: boolean, restore = false) { panel.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); if (open) { panel.scrollTop=0; render(); setNavOpen(false); close.focus({preventScroll:true}); } else if (restore) toggle.focus({preventScroll:true}); }
+
+    resetScope.onclick = () => { resetScopePref(scope()); };
+    resetAll.onclick = () => { resetAllPrefs(); };
+
+    document.addEventListener("localechange", syncAll);
+    document.addEventListener("astro:page-load", () => { syncAll(); watchMain(); });
+    document.addEventListener("astro:after-swap", () => { syncAll(); watchMain(); });
+
+    let resizeFrame = 0;
+    window.addEventListener("resize", () => {
+      if (resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; syncAll(); });
+    });
+
+    const mainObserver = typeof ResizeObserver === "undefined"
+      ? undefined
+      : new ResizeObserver(() => render());
+    function watchMain() {
+      if (!mainObserver) return;
+      mainObserver.disconnect();
+      const main = document.querySelector("main[data-layout-scope]");
+      if (main) mainObserver.observe(main);
+    }
+    watchMain();
+
+    function setOpen(open: boolean, restore = false) {
+      panel.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+      if (open) {
+        panel.scrollTop = 0;
+        syncAll();
+        setNavOpen(false);
+        close.focus({ preventScroll: true });
+      } else if (restore) toggle.focus({ preventScroll: true });
+    }
+
     const themes = document.getElementById("theme-options")!;
     themes.addEventListener("beforetoggle", event => { if ((event as ToggleEvent).newState === "open") setOpen(false); });
     toggle.onclick = () => { if ("popover" in HTMLElement.prototype && themes.matches(":popover-open")) themes.hidePopover(); setOpen(!!panel.hidden); };
@@ -208,6 +362,9 @@ const adjustments = [
     overscroll-behavior: contain;
     font: 500 0.89rem/1.5 var(--sans);
   }
+  #reading-panel [hidden] {
+    display: none !important;
+  }
   #reading-panel:not([hidden]) {
     animation: reading-reveal var(--dur-fast) var(--ease-out);
   }
@@ -219,6 +376,8 @@ const adjustments = [
   }
   .settings-head,
   .setting-label,
+  .label-group,
+  .measure-readout,
   .stepper {
     display: flex;
     align-items: center;
@@ -238,10 +397,59 @@ const adjustments = [
   .adjustment {
     margin-top: 0.65rem;
   }
+  .setting-label label {
+    white-space: nowrap;
+    flex: none;
+  }
+  .label-group {
+    flex: none;
+    justify-content: flex-start;
+    gap: 0.45rem;
+  }
+  .scope-badge {
+    font-size: 0.7rem;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    color: var(--muted);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    padding: 0 0.38rem;
+  }
+  .measure-readout {
+    flex: none;
+    margin-left: auto;
+    justify-content: flex-end;
+    gap: 0.38rem;
+    white-space: nowrap;
+  }
+  .full-tag {
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: var(--accent);
+  }
+  .measure-hint {
+    display: block;
+    margin-top: 0.05rem;
+    font-size: 0.72rem;
+    line-height: 1.3;
+    font-weight: 500;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .scope-caption {
+    margin: 0.05rem 0 0;
+    font-size: 0.73rem;
+    line-height: 1.35;
+    color: var(--muted);
+  }
   .setting-hint {
     display: inline-flex;
     align-items: baseline;
     gap: 0.25rem;
+    margin-left: auto;
     color: var(--muted);
     font: 500 1.1rem/1 var(--serif);
   }
@@ -268,10 +476,12 @@ const adjustments = [
   }
   output,
   .measure-value {
-    margin-left: auto;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
     color: var(--accent);
+  }
+  output {
+    margin-left: auto;
   }
   .stepper {
     margin-inline: -0.5rem;
@@ -279,6 +489,7 @@ const adjustments = [
   }
   .stepper button {
     width: 44px;
+    flex: none;
     color: var(--accent);
   }
   .stepper button:disabled {
@@ -354,10 +565,26 @@ const adjustments = [
   #reading-focus kbd {
     margin-left: auto;
   }
+  .reset-group {
+    margin-top: 0.45rem;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.15rem;
+  }
+  #reading-reset-scope,
   #reading-reset {
     width: 100%;
+    font-size: 0.84rem;
+  }
+  #reading-reset-scope {
+    color: var(--accent);
+    font-weight: 600;
+  }
+  #reading-reset {
     color: var(--muted);
-    font-size: 0.85rem;
+    font-size: 0.8rem;
   }
   @media (max-width: 930px) {
     #reading-panel {
@@ -377,16 +604,38 @@ const adjustments = [
     .adjustment {
       margin-top: 0.125rem;
     }
-    .segments,
-    .reading-preview {
-      margin-block: 0.125rem 0;
+    .scope-caption {
+      display: none;
+    }
+    .segments {
+      margin-block: 0;
+      padding: 2px;
     }
     .reading-preview {
-      padding-block: 0.125rem;
+      margin-block: 0;
+      padding-block: 0.0625rem;
+    }
+    .preview-label {
+      display: none;
     }
     .reading-preview p {
       margin-top: 0;
       font-size: calc(0.85rem * var(--font-scale));
+    }
+    #reading-focus {
+      margin-top: 0;
+    }
+    .reset-group {
+      grid-template-columns: 1fr 1fr;
+      gap: 0.2rem;
+      margin-top: 0.125rem;
+      padding-top: 0;
+    }
+    #reading-reset-scope,
+    #reading-reset {
+      font-size: 0.72rem;
+      line-height: 1.2;
+      padding-inline: 0.15rem;
     }
   }
   /* The toolbar now spans the workspace, so the panel keeps the header gutter. */
