@@ -62,10 +62,14 @@ test("production search rejects implausible prefixes and keeps real stems, plura
   ];
   for (const item of cases) {
     const status = await runQuery(page, item.query);
+    const mixed = item.query === "optimization" || item.query === "optimi";
     await expect(status, item.query).toHaveText(
-      item.count ? `${item.count} found` : "No results",
+      mixed ? "1 article · 3 topics" : item.count ? `${item.count} found` : "No results",
     );
-    await expect(page.locator("#results a"), item.query).toHaveCount(item.count);
+    await expect(page.locator('#results a[data-kind="article"]'), item.query)
+      .toHaveCount(item.count);
+    await expect(page.locator("#results a"), item.query)
+      .toHaveCount(item.count + (mixed ? 3 : 0));
     const marks = await excerptMarks(page);
     if (item.count) {
       expect(marks.length, item.query).toBeGreaterThan(0);
@@ -83,7 +87,7 @@ test("production search rejects implausible prefixes and keeps real stems, plura
       ).toBe(false);
     }
     if (item.query === "optimization") {
-      const hit = page.locator("#results a");
+      const hit = page.locator('#results a[data-kind="article"]');
       await expect(hit).toHaveAttribute("href", "/articles/training-dynamics/");
       await expect(hit.locator("strong")).toHaveText(
         "Training Dynamics and Learning Rate Schedules",
@@ -273,8 +277,10 @@ for (const locale of ["en", "zh-CN"] as const) {
       "optimization",
       zh ? "搜索中…" : "Searching…",
     );
-    await expect(status).toHaveText(zh ? "找到 1 条结果" : "1 found");
-    const hit = page.locator("#results a");
+    await expect(status).toHaveText(
+      zh ? "1 篇文章 · 3 个主题" : "1 article · 3 topics",
+    );
+    const hit = page.locator('#results a[data-kind="article"]');
     await expect(hit).toHaveCount(1);
     await expect(hit).toHaveAttribute("href", "/articles/training-dynamics/");
     await expect(hit.locator("strong")).toHaveText(

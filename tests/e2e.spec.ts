@@ -248,6 +248,15 @@ test("static routes, metadata, feed, sitemap and draft isolation", async ({
     await expect(
       page.locator("#articles-catalog[data-pagefind-ignore]"),
     ).toHaveCount(1);
+    const discovery = page.locator("#discovery-catalog[data-pagefind-ignore]");
+    await expect(discovery).toHaveCount(1);
+    const taxonomy = (await discovery.textContent())!;
+    expect(taxonomy, path).not.toMatch(
+      /draft|speculative[- ]decoding|proposalverification|inference[- ]experiments/i,
+    );
+    expect(JSON.parse(taxonomy), path).toContainEqual(
+      expect.objectContaining({ kind: "series", url: seriesPath, count: 2 }),
+    );
     await expect(
       page.locator("#knowledge-sidebar[data-pagefind-ignore]"),
     ).toHaveCount(1);
@@ -543,29 +552,34 @@ test("Pagefind searches the published bodies only", async ({ page }) => {
   const search = page.locator("#site-search").getByRole("searchbox");
   await expect(search).toBeFocused();
   await search.fill("deduplication");
-  await expect(page.locator("#results a")).toContainText([
+  const articles = page.locator('#results a[data-kind="article"]');
+  await expect(articles).toContainText([
     "Building Reliable AI Agents",
   ]);
-  const snippet = page.locator("#results a .excerpt").first();
+  const snippet = articles.locator(".excerpt").first();
   await expect(snippet).toContainText(/deduplication/i);
   await expect(snippet.locator("*")).toHaveCount(0);
   await fits(page);
   await page.mouse.click(4, 4);
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.locator("#open").click();
-  await search.fill("Loading");
-  await expect(page.getByRole("status")).toHaveText("No results");
-  await search.fill("speculative");
-  await expect(page.getByRole("status")).toHaveText("No results");
-  await search.fill("draft");
-  await expect(page.getByRole("status")).toHaveText("No results");
-  await search.fill('"Speculative Decoding"');
-  await expect(page.getByRole("status")).toHaveText("No results");
-  await expect(page.locator("#results a")).toHaveCount(0);
-  await search.fill('"Proposalverification"');
-  await expect(page.getByRole("status")).toHaveText("No results");
-  await search.fill('"Acceptance and latency"');
-  await expect(page.getByRole("status")).toHaveText("No results");
+  for (const query of [
+    "Loading", "art", "article", "speculative", "draft",
+    '"Speculative Decoding"', '"Proposalverification"', '"Acceptance and latency"',
+  ]) {
+    await search.fill(query);
+    await expect(page.getByRole("status"), query).toHaveText("No results");
+    await expect(articles, query).toHaveCount(0);
+    await expect(page.locator("#results a"), query).toHaveCount(0);
+  }
+  for (const [query, count] of [
+    ["optimization", 1], ["optimi", 1], ["rates", 2],
+    ["gradient", 2], ["momentum", 2],
+  ] as const) {
+    await search.fill(query);
+    await expect(articles, query).toHaveCount(count);
+    await expect(articles.locator(".excerpt"), query).toHaveCount(count);
+  }
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
   await page.locator("#open").click();
@@ -1069,7 +1083,7 @@ test("open search preserves query, hits and IME composition", async ({
   await expect(toggle).toHaveAttribute("title", "切换界面语言：EN");
   await expect(toggle).toHaveAccessibleName("切换界面语言：EN");
   await expect(page.getByRole("status")).toHaveText("找到 2 条结果");
-  await expect(query).toHaveAttribute("placeholder", "搜索文章…");
+  await expect(query).toHaveAttribute("placeholder", "搜索文章、主题和标题…");
   await expect(query).toHaveValue("momentum");
   expect(
     await page
@@ -2774,15 +2788,25 @@ test("development search uses the local catalog including draft metadata", async
   await page.locator("#open").click();
   const dialog = page.locator("#site-search");
   const input = dialog.getByRole("searchbox");
-  const hits = dialog.getByRole("option");
+  const hits = dialog.locator('#results a[data-kind="article"]');
   await input.fill("Proposalverification");
+  await expect(dialog.getByRole("option")).toHaveCount(2);
+  await expect(dialog.locator('a[data-kind="tag"]')).toHaveAttribute(
+    "href", "/topics/tags/proposalverification/",
+  );
   await expect(hits).toHaveCount(1);
   await expect(hits).toHaveAttribute("href", "/articles/speculative-decoding/");
   await expect(hits.locator(".result-category")).toHaveText("Inference Experiments");
   await expect(hits.locator(".excerpt")).toContainText("draft model");
   await expect(hits.locator(".excerpt *")).toHaveCount(0);
   await input.fill("Neural Optimization");
+  await expect(dialog.getByRole("option")).toHaveCount(3);
+  await expect(dialog.locator('a[data-kind="series"]')).toHaveAttribute("href", seriesPath);
   await expect(hits).toHaveCount(2);
+  await expect(hits.locator("strong")).toHaveText([
+    "Training Dynamics and Learning Rate Schedules",
+    "Gradient Descent, Learning Rates, and Momentum",
+  ]);
   await expect(hits.locator(".result-category")).toHaveText([
     "Machine Learning / Optimization",
     "Machine Learning / Optimization",
@@ -2840,7 +2864,7 @@ test("command search navigates hits with the keyboard", async ({ page }) => {
   await expect(page).toHaveURL(new RegExp(href!.replace(/\//g, "\\/") + "$"));
 });
 
-test("command search shows badges, text-only excerpts and localized chrome", async ({
+test("command search shows compact metadata, text-only excerpts and localized chrome", async ({
   page,
 }) => {
   await page.goto("/");
@@ -4324,17 +4348,11 @@ test.describe("Wave 3 command palette, soft filters and reading width", () => {
     await expect(closePill).toBeVisible();
     await expect(closePill).toHaveAccessibleName("Close");
     await expect(closePill).toContainText("Esc");
-    await expect(dialog.locator(".search-footer")).toHaveCSS(
-      "background-color",
-      await page.evaluate(() => {
-        const probe = document.createElement("span");
-        probe.style.background = "var(--surface-sidebar)";
-        document.body.append(probe);
-        const color = getComputedStyle(probe).backgroundColor;
-        probe.remove();
-        return color;
-      }),
-    );
+    const footer = dialog.locator(".search-footer");
+    await expect(footer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(footer).toHaveCSS("border-top-width", "1px");
+    await expect(footer).toHaveCSS("border-top-style", "solid");
+    await expect(footer.locator(".language")).toBeVisible();
 
     await input.fill("momentum");
     await expect(clear).toBeVisible();
@@ -4864,7 +4882,7 @@ test.describe("Wave 4 audit P1/P2 regression fixes", () => {
     await expect(page.locator("#open")).toBeFocused();
   });
 
-  test("palette clean styles, >=16px input and crisp focus bar without legacy overrides", async ({
+  test("palette clean styles, >=16px input and visible focus boundary without legacy overrides", async ({
     page,
   }) => {
     for (const width of [1440, 390]) {
@@ -4894,11 +4912,21 @@ test.describe("Wave 4 audit P1/P2 regression fixes", () => {
       });
       expect(activeBg.bg).toBe(activeBg.expected);
       expect(activeBg.borderTop).toBe("0px");
-      const focusStyle = await dialog.locator(".search-row").evaluate((el) => {
-        const css = getComputedStyle(el);
-        return { shadow: css.boxShadow, bg: css.backgroundColor };
+      const row = dialog.locator(".search-row");
+      await expect(row).toHaveCSS("box-shadow", "none");
+      await expect(row).toHaveCSS("border-bottom-style", "solid");
+      await expect(row).toHaveCSS("border-bottom-width", "1px");
+      const accent = await row.locator("svg").first().evaluate((el) => {
+        const probe = document.createElement("span");
+        probe.style.color = "var(--accent)";
+        el.parentElement!.append(probe);
+        const color = getComputedStyle(probe).color;
+        probe.remove();
+        return color;
       });
-      expect(focusStyle.shadow).toContain("-2px");
+      await expect(row).toHaveCSS("border-bottom-color", accent);
+      await dialog.locator('[data-scope="all"]').focus();
+      await expect(row).not.toHaveCSS("border-bottom-color", accent);
       await page.keyboard.press("Escape");
       await expect(dialog).toBeHidden();
     }

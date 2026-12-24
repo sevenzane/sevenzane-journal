@@ -253,13 +253,14 @@ const nav = [
     <dialog
       id="site-search"
       transition:persist="site-search"
-      {...aria("searchArticles")}
+      {...aria("search")}
       data-pagefind-ignore
     >
-      <div class="search-row">
+      <div class="search-row" data-pagefind-ignore>
         <Icon name="search" />
         <input
           type="search"
+          data-pagefind-ignore
           aria-controls="results"
           aria-autocomplete="list"
           {...aria("searchArticles")}
@@ -269,6 +270,7 @@ const nav = [
         />
         <button
           type="button"
+          data-pagefind-ignore
           class="search-clear"
           {...aria("clear")}
           title={ui.clear.en}
@@ -279,6 +281,7 @@ const nav = [
         </button>
         <button
           type="button"
+          data-pagefind-ignore
           class="close search-esc"
           {...aria("close")}
           title={ui.close.en}
@@ -287,9 +290,19 @@ const nav = [
           <kbd aria-hidden="true">Esc</kbd>
         </button>
       </div>
+      <div class="search-scopes" role="group" {...aria("scope")} data-pagefind-ignore>
+        <button type="button" data-pagefind-ignore data-scope="all" aria-pressed="true">
+          <Ui text="allCategories" />
+        </button>
+        <button type="button" data-pagefind-ignore data-scope="bookmarks" aria-pressed="false">
+          <Ui text="bookmarks" />
+        </button>
+      </div>
       <p role="status"></p>
-      <div id="results" role="listbox" {...aria("searchArticles")}></div>
-      <div class="search-footer">
+      <div id="results" role="listbox" {...aria("search")} data-pagefind-ignore></div>
+      <div id="search-suggestions" class="query-suggestions" role="group"
+        {...aria("suggestions")} data-pagefind-ignore hidden></div>
+      <div class="search-footer" data-pagefind-ignore>
         <div class="search-hints">
           <span class="hint">
             <kbd>↑↓</kbd>
@@ -304,7 +317,10 @@ const nav = [
             <Ui text="hintClose" />
           </span>
         </div>
-        <Language />
+        <div class="search-language">
+          <Ui text="languageLabel" />
+          <Language />
+        </div>
       </div>
     </dialog>
     <script is:inline>

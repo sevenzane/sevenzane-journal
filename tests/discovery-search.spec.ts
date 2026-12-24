@@ -1,0 +1,522 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import {
+  emptyResults,
+  matchTaxonomy,
+  suggestions,
+  type DiscoveryItem,
+} from "../src/lib/discovery";
+import type { CatalogItem } from "../src/lib/catalog";
+
+const gradient = "/articles/gradient-descent/";
+const training = "/articles/training-dynamics/";
+const mixedStatus = "1 article · 3 topics";
+const palette = (page: Page) => page.locator("#site-search");
+const input = (page: Page) => palette(page).getByRole("searchbox");
+const status = (page: Page) => palette(page).getByRole("status");
+const kind = (page: Page, name: string) =>
+  page.locator(`#results > a[role="option"][data-kind="${name}"]`);
+const hrefs = (links: Locator) =>
+  links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
+
+async function open(page: Page) {
+  await page.locator("#open").click();
+  await expect(input(page)).toBeFocused();
+}
+
+test("discovery ranks token prefixes and deduplicates suggestions and the six latest known IDs", () => {
+  const catalog = Array.from(
+    { length: 8 },
+    (_, i) =>
+      ({
+        id: "p-" + i,
+        url: "/p-" + i,
+        title: "Article " + i,
+      }) as CatalogItem,
+  );
+  const ids = catalog.map((item) => item.id);
+  const rows = emptyResults([], catalog, ["missing", ids[2], ids[2], ...ids]);
+  expect(
+    rows.filter((row) => row.kind === "recent").map((row) => row.url),
+  ).toEqual(["/p-2", "/p-0", "/p-1", "/p-3", "/p-4", "/p-5"]);
+  const item = (title: string, count: number): DiscoveryItem => ({
+    title,
+    count,
+    kind: "tag",
+    label: "matchTag",
+    url: "/tags/" + title,
+  });
+  const topics = [
+    item("   ", 10),
+    item("AI", 4),
+    item("Neural Optimization", 1),
+    item("Optimization", 2),
+    item(" optimization ", 1),
+    item("Data", 3),
+  ];
+  expect(suggestions(topics, "neural missing")).toEqual([
+    "Neural Optimization",
+    "AI",
+    "Data",
+    "Optimization",
+  ]);
+  expect(matchTaxonomy(topics, "OpTi Neu")).toEqual([topics[2]]);
+  expect(matchTaxonomy(topics, "ization")).toEqual([]);
+});
+
+test("empty All lists clean live headings, recent articles and localized quick links", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await page
+    .locator("#experiment .heading-anchor")
+    .waitFor({ state: "attached" });
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "sz:recent:v1",
+      JSON.stringify([
+        "gradient-descent",
+        "gone",
+        "training-dynamics",
+        "gradient-descent",
+        "speculative-decoding",
+      ]),
+    );
+    const sub = document.createElement("h3");
+    sub.id = "extra-section";
+    sub.textContent = "Nested section";
+    const button = document.createElement("button");
+    button.className = "heading-anchor";
+    button.textContent = "✓";
+    sub.append(button);
+    document.querySelector(".prose")!.append(sub);
+  });
+  await open(page);
+  await expect(
+    palette(page).getByRole("group", { name: "Search scope" }),
+  ).toBeVisible();
+  await expect(palette(page).locator('[data-scope="all"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(kind(page, "heading").locator("strong")).toHaveText([
+    "The update rule",
+    "Add momentum",
+    "Experiment",
+    "A stationary point can mislead",
+    "Nested section",
+  ]);
+  await expect(kind(page, "heading").last()).toHaveAttribute("data-level", "3");
+  expect(await hrefs(kind(page, "recent"))).toEqual([gradient, training]);
+  expect(await hrefs(kind(page, "quick"))).toEqual([
+    "/articles/",
+    "/topics/",
+    "/series/",
+    "/archive/",
+  ]);
+  await expect(kind(page, "quick").locator("strong")).toHaveText([
+    "Articles",
+    "Topics",
+    "Series",
+    "Archive",
+  ]);
+  await expect(kind(page, "recent").first().locator(".result-kind")).toHaveText(
+    "Recently Viewed",
+  );
+  await palette(page).locator(".language").click();
+  await expect(kind(page, "quick").locator("strong")).toHaveText([
+    "文章",
+    "主题",
+    "系列",
+    "归档",
+  ]);
+  await expect(kind(page, "recent").first().locator(".result-kind")).toHaveText(
+    "最近浏览",
+  );
+});
+
+test("All separates full-text counts from topic counts and links to each destination", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const [query, name, path] of [
+    [
+      "optimization",
+      "subcategory",
+      "/topics/categories/machine-learning/optimization/",
+    ],
+    ["optimization", "tag", "/topics/tags/optimization/"],
+    ["optimization", "series", "/series/neural-optimization/"],
+    ["machine learning", "category", "/topics/categories/machine-learning/"],
+  ]) {
+    await open(page);
+    await input(page).fill(query);
+    if (query === "optimization") {
+      await expect(status(page)).toHaveText(mixedStatus);
+      await expect(kind(page, "article")).toHaveAttribute("href", training);
+      await expect(page.locator("#results > a")).toHaveCount(4);
+    }
+    await expect(kind(page, name)).toHaveAttribute("href", path);
+    await kind(page, name).click();
+    await expect(page).toHaveURL(path);
+    await expect(palette(page)).toBeHidden();
+    await expect(page.locator("#main-content")).toBeFocused();
+  }
+});
+
+test("draft-only destinations stay on the development server", async ({
+  page,
+}) => {
+  await page.goto("http://127.0.0.1:4438/");
+  const payload = page.locator("#discovery-catalog");
+  const devText = await payload.textContent();
+  expect(devText).toContain("Inference Experiments");
+  expect(devText).toContain("Proposalverification");
+  await open(page);
+  await input(page).fill("Proposalverification");
+  await expect(kind(page, "tag")).toHaveAttribute(
+    "href",
+    "/topics/tags/proposalverification/",
+  );
+  await expect(kind(page, "article")).toHaveAttribute(
+    "href",
+    "/articles/speculative-decoding/",
+  );
+  await page.goto("/");
+  await expect(payload).toHaveCount(1);
+  expect(await payload.textContent()).not.toMatch(
+    /draft|proposalverification|speculative|inference[- ]experiments/i,
+  );
+  await open(page);
+  await input(page).fill('"Proposalverification"');
+  await expect(status(page)).toHaveText("No results");
+  await expect(page.locator("#results > *")).toHaveCount(0);
+});
+
+test("a persisted palette follows chapter swaps and jumps to the heading with the query string intact", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await open(page);
+  await expect(kind(page, "heading").first()).toHaveAttribute(
+    "href",
+    "#the-update-rule",
+  );
+  await page.keyboard.press("Escape");
+  const persisted = await page.locator("#discovery-catalog").elementHandle();
+  await page.locator(".chapters [rel=next]").click();
+  await expect(page).toHaveURL(training);
+  expect(
+    await persisted!.evaluate(
+      (node) => node === document.querySelector("#discovery-catalog"),
+    ),
+  ).toBe(true);
+  await page.evaluate(() =>
+    history.replaceState(history.state, "", "?from=series"),
+  );
+  await open(page);
+  await expect(kind(page, "heading").locator("strong")).toHaveText([
+    "One optimizer step",
+    "Cosine decay",
+    "Diagnose a plateau",
+  ]);
+  await input(page).fill("cosine");
+  await expect(kind(page, "heading")).toHaveAttribute("href", "#cosine-decay");
+  await expect(status(page)).toContainText("1 heading");
+  await input(page).press("End");
+  await input(page).press("Enter");
+  await expect(page).toHaveURL(training + "?from=series#cosine-decay");
+  await expect(palette(page)).toBeHidden();
+  await expect(page.locator("#cosine-decay")).toBeFocused();
+  await expect(page.locator("#main-content")).not.toBeFocused();
+  await expect(page.locator("#cosine-decay")).toBeInViewport();
+});
+
+test("Bookmarks searches saved metadata independently when Pagefind cannot load", async ({
+  page,
+}) => {
+  await page.route("**/pagefind/pagefind.js", (route) => route.abort());
+  await page.goto("/");
+  await open(page);
+  const saved = palette(page).locator('[data-scope="bookmarks"]');
+  const all = palette(page).locator('[data-scope="all"]');
+  await saved.click();
+  await expect(status(page)).toHaveText("No saved articles yet.");
+  await expect(input(page)).toHaveAccessibleName("Search saved article metadata");
+  await expect(page.locator("#results > *")).toHaveCount(0);
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "sz:bookmarks:v1",
+      JSON.stringify([
+        "gradient-descent",
+        "speculative-decoding",
+        "gone",
+        "reliable-agents",
+        "gradient-descent",
+      ]),
+    ),
+  );
+  await page.keyboard.press("Escape");
+  await open(page);
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  expect(await hrefs(kind(page, "article"))).toEqual([
+    gradient,
+    "/articles/reliable-agents/",
+  ]);
+  await input(page).fill("optimization");
+  await expect(kind(page, "article")).toHaveAttribute("href", gradient);
+  await all.click();
+  await expect(input(page)).toHaveValue("optimization");
+  await expect(status(page)).toHaveText(
+    "Search is unavailable. Please try again later.",
+  );
+  await expect(page.locator("#results > *")).toHaveCount(0);
+  await expect(page.locator("#search-suggestions button")).toHaveCount(0);
+  await saved.click();
+  await expect(kind(page, "article")).toHaveAttribute("href", gradient);
+  await palette(page).locator(".language").click();
+  await expect(saved).toHaveAttribute("aria-pressed", "true");
+  await expect(input(page)).toHaveAccessibleName("搜索收藏文章的元数据");
+  await expect(input(page)).toHaveValue("optimization");
+  await expect(kind(page, "article")).toHaveAttribute("aria-selected", "true");
+  await input(page).fill("deduplication");
+  await expect(status(page)).toHaveText("未找到结果");
+  await expect(page.locator("#results > *")).toHaveCount(0);
+  await page.locator("#search-suggestions button").first().click();
+  await expect(kind(page, "article").first()).toBeVisible();
+});
+
+test("suggestions outside the listbox run the same ranked searches in the article explorer", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  await open(page);
+  const miss = "zzzzzznomatch";
+  await input(page).fill(miss);
+  await expect(status(page)).toHaveText("No results");
+  await expect(page.locator("#results > *")).toHaveCount(0);
+  await expect(input(page)).not.toHaveAttribute("aria-activedescendant");
+  const buttons = page.locator("#site-search > #search-suggestions > button");
+  await expect(buttons.first()).toBeVisible();
+  const labels = await buttons.allTextContents();
+  expect(new Set(labels).size).toBe(labels.length);
+  expect(labels.every((label) => label.trim().length > 0)).toBe(true);
+  await page
+    .locator("#search-suggestions")
+    .getByRole("button", { name: "Optimization", exact: true })
+    .click();
+  await expect(input(page)).toHaveValue("Optimization");
+  await expect(status(page)).toHaveText(mixedStatus);
+  await expect(buttons).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  const explorer = page.locator(".article-filters");
+  const query = explorer.getByRole("searchbox");
+  await query.fill(miss);
+  const choices = explorer.locator(".no-matches .query-suggestions button");
+  await expect(choices).toHaveText(labels);
+  await choices.first().click();
+  await expect(query).toHaveValue(labels[0]);
+  await expect(query).toBeFocused();
+  await expect(explorer.locator(".no-matches")).toBeHidden();
+  await expect(
+    page.locator(".article-list [data-article-id]:visible").first(),
+  ).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("q")).toBe(labels[0]);
+});
+
+test("mixed keyboard navigation and the language footer preserve a single active destination", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await open(page);
+  await input(page).fill("optimization");
+  await expect(status(page)).toHaveText(mixedStatus);
+  const list = palette(page).getByRole("listbox");
+  const options = list.locator(':scope > a[role="option"]');
+  await expect(list.locator(":scope > *")).toHaveCount(4);
+  await expect(options).toHaveCount(4);
+  await expect(list.locator("button")).toHaveCount(0);
+  const paths = await hrefs(options);
+  async function selected(index: number) {
+    const id = "search-hit-" + index;
+    await expect(page.locator("#" + id)).toHaveCount(1);
+    await expect(input(page)).toHaveAttribute("aria-activedescendant", id);
+    const active = list.locator('[aria-selected="true"]');
+    await expect(active).toHaveCount(1);
+    await expect(active).toHaveId(id);
+    await expect(active).toHaveAttribute("href", paths[index]!);
+    if (page.viewportSize()!.width >= 701) {
+      await expect(active.locator(".result-enter")).toBeVisible();
+      await expect(active.locator(".result-enter")).toHaveText("Enter");
+      await expect(list.locator(".result-enter:visible")).toHaveCount(1);
+    }
+  }
+  await selected(0);
+  for (const [key, index] of [
+    ["ArrowDown", 1],
+    ["ArrowUp", 0],
+    ["End", 3],
+    ["Home", 0],
+    ["ArrowDown", 1],
+  ] as const) {
+    await input(page).press(key);
+    await selected(index);
+  }
+  const footer = palette(page).locator(".search-footer");
+  await expect(footer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(footer.locator(".search-hints kbd")).toHaveText([
+    "↑↓",
+    "↵",
+    "Esc",
+  ]);
+  await expect(footer.getByText("Language", { exact: true })).toBeVisible();
+  await input(page).dispatchEvent("compositionstart");
+  await footer.locator(".language").click();
+  await expect(footer.getByText("界面语言", { exact: true })).toBeVisible();
+  await expect(footer.locator(".language")).toHaveAccessibleName(
+    "切换界面语言：EN",
+  );
+  await expect(input(page)).toHaveValue("optimization");
+  await expect(palette(page).locator('[data-scope="all"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(status(page)).toHaveText("1 篇文章 · 3 个主题");
+  await expect(options.locator(".result-kind")).toHaveText([
+    "文章",
+    "子分类",
+    "标签",
+    "系列",
+  ]);
+  expect(await hrefs(options)).toEqual(paths);
+  await selected(1);
+  await input(page).dispatchEvent("keydown", {
+    key: "Enter",
+    isComposing: true,
+  });
+  await expect(palette(page)).toBeVisible();
+  await input(page).dispatchEvent("compositionend");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#open")).toBeFocused();
+  await open(page);
+  await expect(input(page)).toHaveValue("optimization");
+  await expect(options).toHaveCount(4);
+  await input(page).press("End");
+  await selected(3);
+  await input(page).press("Enter");
+  await expect(page).toHaveURL(paths[3]!);
+  await expect(page.locator("#main-content")).toBeFocused();
+});
+
+for (const method of ["Escape", "backdrop", "close"]) {
+  test(
+    method +
+      " invalidates pending requests, clears highlights and refreshes on reopen",
+    async ({ page }) => {
+      await page.route("**/pagefind/pagefind.js", (route) =>
+        route.fulfill({
+          contentType: "text/javascript",
+          body: `
+        let calls = 0;
+        export async function search(query) {
+          const call = ++calls;
+          if (call === 2) await new Promise(resolve => { window.releasePending = resolve; });
+          return { results: [{ data: async () => {
+            if (call === 2) window.staleRead = true;
+            return {
+              url: "/articles/gradient-descent/",
+              excerpt: "Keep <mark>" + query + "</mark> visible.",
+              meta: { title: "Result " + call },
+            };
+          } }] };
+        }
+      `,
+        }),
+      );
+      await page.goto("/");
+      await open(page);
+      const hasMarks = () =>
+        page.evaluate(() => CSS.highlights.has("search-match"));
+      const dismiss = async () => {
+        if (method === "Escape") await page.keyboard.press("Escape");
+        else if (method === "backdrop") await page.mouse.click(3, 3);
+        else await palette(page).locator(".close").click();
+        await expect(palette(page)).toBeHidden();
+        await expect(page.locator("#open")).toBeFocused();
+        expect(await hasMarks()).toBe(false);
+      };
+      await input(page).fill("momentum");
+      await expect(kind(page, "article").locator("strong")).toHaveText(
+        "Result 1",
+      );
+      expect(await hasMarks()).toBe(true);
+      await dismiss();
+      await open(page);
+      await page.waitForFunction(() => "releasePending" in window);
+      await dismiss();
+      await page.evaluate(() =>
+        (window as Window & { releasePending?: () => void }).releasePending!(),
+      );
+      await open(page);
+      await expect(input(page)).toHaveValue("momentum");
+      await expect(kind(page, "article").locator("strong")).toHaveText(
+        "Result 3",
+      );
+      expect(await page.evaluate(() => "staleRead" in window)).toBe(false);
+      expect(await hasMarks()).toBe(true);
+      await dismiss();
+    },
+  );
+}
+
+for (const theme of ["light", "dark"]) {
+  test(
+    theme + " palette has one elevated surface and no horizontal overflow",
+    async ({ page }) => {
+      await page.addInitScript(
+        (mode) => localStorage.setItem("theme", mode),
+        theme,
+      );
+      await page.goto(gradient);
+      await open(page);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const dialog = palette(page);
+      const [surface, line] = await dialog.evaluate((element) =>
+        ["--surface-elevated", "--line"].map((name) => {
+          const probe = document.createElement("span");
+          probe.style.color = "var(" + name + ")";
+          element.append(probe);
+          const color = getComputedStyle(probe).color;
+          probe.remove();
+          return color;
+        }),
+      );
+      await expect(dialog).toHaveCSS("background-color", surface);
+      await expect(dialog.locator(".search-footer")).toHaveCSS(
+        "border-top-color",
+        line,
+      );
+      for (const width of [320, 390, 1280, 1440]) {
+        await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
+        for (const query of ["", "optimization", "zzzzzznomatch"]) {
+          await input(page).fill(query);
+          if (!query) await expect(kind(page, "quick")).toHaveCount(4);
+          else
+            await expect(status(page)).toHaveText(
+              query === "optimization" ? mixedStatus : "No results",
+            );
+          const overflow = await page.evaluate(async () => {
+            await document.fonts.ready;
+            return [
+              ...document.querySelectorAll(
+                "html, #site-search, #site-search > *, #results > a",
+              ),
+            ]
+              .filter((node) => node.scrollWidth > node.clientWidth)
+              .map((node) => node.id || node.className);
+          });
+          expect(overflow, String(width) + " " + query).toEqual([]);
+        }
+      }
+    },
+  );
+}

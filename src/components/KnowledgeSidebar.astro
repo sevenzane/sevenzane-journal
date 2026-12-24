@@ -1,5 +1,6 @@
 ---
 import { catalogOf, journal, slug } from "../lib/content";
+import type { DiscoveryItem } from "../lib/discovery";
 import { aria, ui } from "../lib/i18n";
 import CatalogSort from "./CatalogSort.astro";
 import Icon from "./Icon.astro";
@@ -27,6 +28,14 @@ const directMatches = [
   ...groups[1].folders.map((item) => ({ item, kind: "series", label: "matchSeries" } as const)),
   ...tags.map((item) => ({ item, kind: "tag", label: "matchTag" } as const)),
 ];
+const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => ({
+  kind,
+  label,
+  title: item.name,
+  url: item.path,
+  count: item.posts.length,
+  parentName: "parentName" in item ? item.parentName : undefined,
+}));
 ---
 
 <script
@@ -36,6 +45,14 @@ const directMatches = [
   transition:persist="articles-catalog"
   data-pagefind-ignore
   set:html={catalog}
+/>
+<script
+  is:inline
+  type="application/json"
+  id="discovery-catalog"
+  transition:persist="discovery-catalog"
+  data-pagefind-ignore
+  set:html={JSON.stringify(discovery).replaceAll("<", "\\u003c")}
 />
 <dialog
   id="tree-drawer"

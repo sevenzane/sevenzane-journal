@@ -179,6 +179,7 @@ const sortId = idPrefix + "-sort";
       <p>
         <Ui text="noMatches" />
       </p>
+      <div class="query-suggestions" role="group" {...aria("suggestions")} hidden></div>
       <button class="reset-filters">
         <Ui text="resetFilters" />
       </button>
@@ -191,6 +192,7 @@ const sortId = idPrefix + "-sort";
 
 <script>
   import { onBookmarksChange, readBookmarks } from "../lib/reader-store";
+  import { suggestions, type DiscoveryItem } from "../lib/discovery";
   import { setSelection } from "../lib/dropdown";
   import {
     DEFAULT_FILTER,
@@ -217,6 +219,9 @@ const sortId = idPrefix + "-sort";
     const catalog: CatalogItem[] = JSON.parse(
       document.getElementById("articles-catalog")!.textContent!,
     );
+    const taxonomy: DiscoveryItem[] = JSON.parse(
+      document.getElementById("discovery-catalog")!.textContent!,
+    );
     const explorers = document.querySelectorAll<HTMLElement>(
       "#main-content .article-explorer",
     );
@@ -236,6 +241,7 @@ const sortId = idPrefix + "-sort";
     const count = filters.querySelector('[role="status"]')!;
     const clear = filters.querySelector<HTMLButtonElement>(".clear-filters")!;
     const empty = filters.querySelector<HTMLElement>(".no-matches")!;
+    const suggested = empty.querySelector<HTMLElement>(".query-suggestions")!;
     const buttons = (key: string) =>
       Array.from(
         filters.querySelectorAll<HTMLButtonElement>("[data-" + key + "]"),
@@ -372,13 +378,30 @@ const sortId = idPrefix + "-sort";
     function render(next: FilterState) {
       state = next;
       bookmarked.setAttribute("aria-pressed", String(!!state.bookmarked));
-      const matches = queryCatalog(items, state, state.bookmarked ? new Set(readBookmarks()) : undefined);
+      const saved = state.bookmarked ? new Set(readBookmarks()) : undefined;
+      const matches = queryCatalog(items, state, saved);
       const visible = new Set(matches.map((item) => item.id));
       for (const [id, row] of rows) row.hidden = !visible.has(id);
       for (const item of matches) list.append(rows.get(item.id)!);
       shown = matches.length;
       renderCount();
       empty.hidden = shown !== 0;
+      suggested.replaceChildren();
+      if (!shown && state.query.trim()) {
+        const candidates = queryCatalog(items, { ...state, query: "" }, saved);
+        for (const label of suggestions(taxonomy, state.query, candidates)) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.lang = "en";
+          button.textContent = label;
+          button.onclick = () => {
+            update({ ...state, query: label });
+            input.focus();
+          };
+          suggested.append(button);
+        }
+      }
+      suggested.hidden = !suggested.childElementCount;
       if (input.value !== state.query) input.value = state.query;
       setSelection(sort, state.sort);
       categories.forEach((button) =>
@@ -477,7 +500,7 @@ const sortId = idPrefix + "-sort";
       if (state.bookmarked) render(state);
     }, signal);
     clear.onclick = reset;
-    empty.querySelector("button")!.onclick = reset;
+    empty.querySelector<HTMLButtonElement>(".reset-filters")!.onclick = reset;
     disclosure
       ?.querySelector("summary")
       ?.addEventListener("click", () => (touched = true), { signal });

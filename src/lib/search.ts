@@ -1,19 +1,22 @@
 import { DEFAULT_FILTER, filterCatalog, type CatalogItem } from "./catalog";
 import { currentLocale, translate } from "./i18n";
 import {
-  cancelContentFocus,
-  requestContentFocus,
-} from "./navfocus";
+  bookmarkResults,
+  emptyResults,
+  mixedResults,
+  suggestions,
+  type ArticleHit as Hit,
+  type Destination,
+  type DiscoveryItem,
+  type Heading,
+} from "./discovery";
+import { readBookmarks, readRecent } from "./reader-store";
+import { cancelContentFocus, requestContentFocus } from "./navfocus";
 
 const limit = 10;
 const batchSize = 16;
-type Hit = {
-  url: string;
-  excerpt: string;
-  content?: string;
-  meta: { title: string };
-};
-type SearchKey = "prompt" | "searching" | "found" | "empty" | "unavailable";
+type SearchKey =
+  "prompt" | "noBookmarks" | "searching" | "found" | "empty" | "unavailable";
 type Segment = { text: string; mark: boolean };
 
 // Keep the first match inside the two-line clamp with room to read around it.
@@ -43,7 +46,10 @@ function decodeEntities(text: string) {
       name: string | undefined,
     ) => {
       if (hex !== undefined || decimal !== undefined) {
-        const code = parseInt(hex ?? decimal ?? "", hex !== undefined ? 16 : 10);
+        const code = parseInt(
+          hex ?? decimal ?? "",
+          hex !== undefined ? 16 : 10,
+        );
         return code > 0 && code <= 0x10ffff
           ? String.fromCodePoint(code)
           : match;
@@ -251,6 +257,10 @@ function excerptSegments(
   return center(segments);
 }
 
+function metadataHit({ url, description, title }: CatalogItem): Hit {
+  return { url, excerpt: description, meta: { title } };
+}
+
 async function search(
   query: string,
   catalog: CatalogItem[],
@@ -260,15 +270,12 @@ async function search(
     const matches = filterCatalog(catalog, { ...DEFAULT_FILTER, query });
     return {
       total: matches.length,
-      hits: matches.slice(0, limit).map(({ url, description, title }) => ({
-        url,
-        excerpt: description,
-        meta: { title },
-      })),
+      hits: matches.slice(0, limit).map(metadataHit),
     };
   }
   const path = "/pagefind/pagefind.js";
   const engine = await import(/* @vite-ignore */ path);
+  if (isStale()) return { total: 0, hits: [] };
   const { results }: { results: { data(): Promise<Hit> }[] } =
     await engine.search(query);
   if (isStale()) return { total: 0, hits: [] };
@@ -297,6 +304,23 @@ function articlePath(url: string) {
   );
 }
 
+// Read from the current page on every open and search. The dialog persists
+// across ClientRouter swaps, but the article and its copy controls do not.
+function liveHeadings(): Heading[] {
+  return Array.from(
+    document.querySelectorAll("article[data-post-id] .prose :is(h2, h3)[id]"),
+    (heading) => {
+      let text = heading.getAttribute("aria-label")?.trim();
+      if (!text) {
+        const copy = heading.cloneNode(true) as Element;
+        copy.querySelector(".heading-anchor")?.remove();
+        text = copy.textContent ?? "";
+      }
+      return { id: heading.id, text, level: heading.tagName === "H2" ? 2 : 3 };
+    },
+  );
+}
+
 let boundSearch: HTMLDialogElement | null = null;
 
 export function bindSearch() {
@@ -306,7 +330,12 @@ export function bindSearch() {
   const trigger = document.getElementById("open")!;
   const input = dialog.querySelector("input")!;
   const clearButton = dialog.querySelector<HTMLButtonElement>(".search-clear")!;
-  const status = dialog.querySelector("p")!;
+  const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
+  const scopes = dialog.querySelectorAll<HTMLButtonElement>("[data-scope]");
+  const suggested = dialog.querySelector<HTMLElement>("#search-suggestions")!;
+  const taxonomy: DiscoveryItem[] = JSON.parse(
+    document.getElementById("discovery-catalog")!.textContent!,
+  );
   const results = dialog.querySelector<HTMLElement>("#results")!;
   const catalog: CatalogItem[] = JSON.parse(
     document.getElementById("articles-catalog")!.textContent!,
@@ -316,6 +345,11 @@ export function bindSearch() {
   );
   let statusKey: SearchKey = "prompt";
   let count = 0;
+  let topics = 0;
+  let sections = 0;
+  let savedOnly = false;
+  let composing = false;
+  let rows: Destination[] = [];
   let active: HTMLAnchorElement | undefined;
   let timer: number;
   let version = 0;
@@ -325,20 +359,80 @@ export function bindSearch() {
     clearButton.hidden = !input.value;
   }
 
-  // Abandon pending work and any painted highlights without disturbing focus.
-  function invalidate() {
+  function cancelPending() {
     version++;
     clearTimeout(timer);
+  }
+
+  // Abandon pending work and any painted highlights without disturbing focus.
+  function invalidate() {
+    cancelPending();
     CSS.highlights?.delete("search-match");
+    active = undefined;
+    input.removeAttribute("aria-activedescendant");
+    rows = [];
+    results.replaceChildren();
+    suggested.replaceChildren();
+    suggested.hidden = true;
   }
 
   function refresh() {
     const locale = currentLocale();
-    status.textContent = translate(locale, statusKey, count);
+    status.textContent =
+      topics || sections
+        ? [
+            translate(
+              locale,
+              count === 1 ? "articleCount" : "articlesCount",
+              count,
+            ),
+            topics &&
+              translate(
+                locale,
+                topics === 1 ? "topicCount" : "topicsCount",
+                topics,
+              ),
+            sections &&
+              translate(
+                locale,
+                sections === 1 ? "headingCount" : "headingsCount",
+                sections,
+              ),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        : translate(locale, statusKey, count);
+    input.setAttribute(
+      "aria-label",
+      translate(locale, savedOnly ? "bookmarkPrompt" : "searchArticles"),
+    );
+    input.placeholder = translate(
+      locale,
+      savedOnly ? "bookmarkPrompt" : "placeholder",
+    );
+    rows.forEach((row, index) => {
+      const link = results.children[index];
+      link.querySelector(".result-kind")!.textContent = translate(
+        locale,
+        row.label,
+      );
+      if (row.kind === "quick")
+        link.querySelector("strong")!.textContent = translate(
+          locale,
+          row.title,
+        );
+    });
     for (const time of results.querySelectorAll<HTMLElement>("[data-minutes]"))
       time.textContent = translate(locale, "reading", time.dataset.minutes);
   }
-  function setStatus(key: SearchKey, total = 0) {
+  function setStatus(
+    key: SearchKey,
+    total = 0,
+    topicTotal = 0,
+    sectionTotal = 0,
+  ) {
+    topics = topicTotal;
+    sections = sectionTotal;
     statusKey = key;
     count = total;
     refresh();
@@ -354,19 +448,38 @@ export function bindSearch() {
     input.setAttribute("aria-activedescendant", active.id);
     active.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
-  function result(hit: Hit, index: number, query: string, ranges: Range[]) {
+  function result(
+    row: Destination,
+    index: number,
+    query: string,
+    ranges: Range[],
+  ) {
     const link = document.createElement("a");
     link.id = "search-hit-" + index;
     link.tabIndex = -1;
     link.setAttribute("role", "option");
     link.setAttribute("aria-selected", "false");
-    const item = articles.get(articlePath(hit.url));
-    link.href = item?.url ?? hit.url;
+    link.dataset.kind = row.kind;
+    link.href = row.url;
     const title = document.createElement("strong");
-    title.lang = "en";
-    title.textContent = hit.meta.title;
-    link.append(title);
+    if (row.kind !== "quick") title.lang = "en";
+    title.textContent = row.title;
+    const kind = document.createElement("small");
+    kind.className = "result-kind";
+    const cue = document.createElement("kbd");
+    cue.className = "result-enter";
+    cue.setAttribute("aria-hidden", "true");
+    cue.textContent = "Enter";
+    link.append(title, kind, cue);
+    if (row.kind === "heading") link.dataset.level = String(row.level);
+    if ("parentName" in row && row.parentName)
+      title.textContent = row.parentName + " / " + row.title;
+    if (row.kind !== "article") return link;
+
+    const { hit } = row;
+    const item = articles.get(articlePath(hit.url));
     if (item) {
+      link.href = item.url;
       const meta = document.createElement("div");
       meta.className = "result-meta";
       const category = document.createElement("small");
@@ -400,56 +513,138 @@ export function bindSearch() {
     link.append(excerpt);
     return link;
   }
-  function schedule() {
-    const request = ++version;
-    syncClear();
-    clearTimeout(timer);
-    active = undefined;
-    input.removeAttribute("aria-activedescendant");
-    CSS.highlights?.delete("search-match");
-    results.replaceChildren();
-    const query = input.value.trim();
-    setStatus(query ? "searching" : "prompt");
-    if (!query) return;
-    timer = window.setTimeout(async () => {
-      try {
-        const { hits, total } = await search(
-          query,
-          catalog,
-          () => request !== version,
-        );
-        if (request !== version) return;
-        const ranges: Range[] = [];
-        results.replaceChildren(
-          ...hits.map((hit, index) => result(hit, index, query, ranges)),
-        );
-        if (ranges.length)
-          CSS.highlights.set("search-match", new Highlight(...ranges));
-        setStatus(total ? "found" : "empty", total);
-        activate(0);
-      } catch {
-        if (request === version) setStatus("unavailable");
-      }
-    }, 120);
+  function render(next: Destination[], query: string) {
+    rows = next;
+    const ranges: Range[] = [];
+    results.replaceChildren(
+      ...rows.map((row, index) => result(row, index, query, ranges)),
+    );
+    if (ranges.length)
+      CSS.highlights.set("search-match", new Highlight(...ranges));
+    activate(0);
   }
+
+  function offerSuggestions(query: string, scope?: CatalogItem[]) {
+    const labels = suggestions(taxonomy, query, scope);
+    suggested.hidden = !labels.length;
+    for (const label of labels) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.lang = "en";
+      button.dataset.pagefindIgnore = "";
+      button.textContent = label;
+      button.onclick = () => {
+        input.value = label;
+        input.focus();
+        schedule();
+      };
+      suggested.append(button);
+    }
+  }
+
+  function schedule() {
+    invalidate();
+    syncClear();
+    if (!dialog.open || composing) return;
+    const query = input.value.trim();
+    if (!query && !savedOnly) {
+      render(emptyResults(liveHeadings(), catalog, readRecent()), query);
+      setStatus("prompt");
+      return;
+    }
+    const request = version;
+    const stale = () => request !== version || !dialog.open;
+    async function run() {
+      try {
+        // Bookmarks is an explicit local metadata search. Only a successful
+        // All lookup may be supplemented with topics and live headings.
+        const saved = savedOnly ? readBookmarks() : undefined;
+        const hits =
+          saved && bookmarkResults(catalog, saved, query).map(metadataHit);
+        const response = hits
+          ? { hits, total: hits.length }
+          : await search(query, catalog, stale);
+        if (stale()) return;
+        const mixed = mixedResults(
+          response.hits,
+          savedOnly ? [] : taxonomy,
+          savedOnly ? [] : liveHeadings(),
+          query,
+        );
+        render(mixed.rows, query);
+        if (mixed.rows.length) {
+          setStatus("found", response.total, mixed.topics, mixed.sections);
+        } else {
+          setStatus(query ? "empty" : "noBookmarks");
+          if (query)
+            offerSuggestions(
+              query,
+              saved && bookmarkResults(catalog, saved, ""),
+            );
+        }
+      } catch {
+        if (stale()) return;
+        invalidate();
+        setStatus("unavailable");
+      }
+    }
+    if (!query) void run();
+    else {
+      setStatus("searching");
+      timer = window.setTimeout(run, 120);
+    }
+  }
+
+  for (const button of scopes) {
+    button.onclick = () => {
+      savedOnly = button.dataset.scope === "bookmarks";
+      for (const scope of scopes)
+        scope.setAttribute("aria-pressed", String(scope === button));
+      input.focus();
+      schedule();
+    };
+  }
+  input.addEventListener("compositionstart", () => {
+    // Keep the last committed selection stable until the IME commits its text.
+    composing = true;
+    cancelPending();
+  });
   input.addEventListener("input", (event) => {
     syncClear();
-    if (!event.isComposing) schedule();
+    if (!event.isComposing && !composing) schedule();
   });
-  input.addEventListener("compositionend", schedule);
+  input.addEventListener("compositionend", () => {
+    composing = false;
+    schedule();
+  });
   clearButton.onclick = () => {
     input.value = "";
     schedule();
-    syncClear();
     input.focus();
   };
   results.addEventListener("click", (event) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest("a")) {
-      closeByNavigation = true;
-      requestContentFocus("search");
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
+    const link = event.target instanceof Element && event.target.closest("a");
+    if (!link) return;
+    closeByNavigation = true;
+    if (link.dataset.kind === "heading") {
+      event.preventDefault();
+      const heading = document.getElementById(
+        decodeURIComponent(link.hash.slice(1)),
+      );
+      cancelContentFocus("search");
+      invalidate();
+      dialog.close();
+      if (heading) {
+        heading.tabIndex = -1;
+        if (location.hash !== link.hash) location.hash = link.hash;
+        else heading.scrollIntoView();
+        heading.focus({ preventScroll: true });
+      }
+      return;
     }
+    requestContentFocus("search");
   });
   // An aborted route load must not leave suppression on the current session.
   document.addEventListener("astro:before-preparation", (event) => {
@@ -461,17 +656,31 @@ export function bindSearch() {
       { once: true },
     );
   });
-  input.addEventListener("keydown", (event) => {
-    if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey)
+  function dismiss() {
+    closeByNavigation = false;
+    cancelContentFocus("search");
+    invalidate();
+    dialog.close();
+  }
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    if (!composing) dismiss();
+  });
+  dialog.addEventListener("keydown", (event) => {
+    if (
+      event.isComposing ||
+      composing ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey
+    )
       return;
     if (event.key === "Escape") {
       event.preventDefault();
-      closeByNavigation = false;
-      cancelContentFocus("search");
-      invalidate();
-      dialog.close();
+      dismiss();
       return;
     }
+    if (event.target !== input) return;
     if (!active) return;
     const index = Array.prototype.indexOf.call(results.children, active);
     switch (event.key) {
@@ -503,18 +712,16 @@ export function bindSearch() {
     dialog.showModal();
     input.focus();
     input.select();
-    if (input.value.trim()) schedule();
+    schedule();
   }
   trigger.onclick = show;
-  dialog.querySelector<HTMLButtonElement>(".close")!.onclick = () => {
-    closeByNavigation = false;
-    cancelContentFocus("search");
-    invalidate();
-    dialog.close();
-  };
+  dialog.querySelector<HTMLButtonElement>(".close")!.onclick = dismiss;
   dialog.addEventListener("close", () => {
+    // A queued close event can arrive after a synchronous reopen.
+    if (dialog.open) return;
+    composing = false;
     invalidate();
-    if (dialog.open || closeByNavigation) return;
+    if (closeByNavigation) return;
     trigger.focus({ preventScroll: true });
   });
   document.addEventListener("astro:before-swap", invalidate);
@@ -527,10 +734,7 @@ export function bindSearch() {
       event.clientY < top ||
       event.clientY > bottom
     ) {
-      closeByNavigation = false;
-      cancelContentFocus("search");
-      invalidate();
-      dialog.close();
+      dismiss();
     }
   });
   document.addEventListener("keydown", (event) => {
