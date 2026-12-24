@@ -4891,4 +4891,47 @@ test.describe("Wave 4 audit P1/P2 regression fixes", () => {
       await expect(dialog).toBeHidden();
     }
   });
+
+  test("outward drag from constrained Full retains Full and live sidebar drag updates left-edge guard", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto(gradient);
+    await expect(page.locator("html")).toHaveAttribute("data-sidebar", "open");
+
+    // F-002: widening the sidebar live hides the left reader handle immediately,
+    // and narrowing it back restores the left handle without reloading.
+    const leftEdge = page.locator('[data-reader-edge="left"]');
+    await expect(leftEdge).toBeVisible();
+    const splitter = page.locator("#sidebar-resize");
+    const box1 = (await splitter.boundingBox())!;
+    await page.mouse.move(box1.x + box1.width / 2, box1.y + box1.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box1.x + box1.width / 2 + 48, box1.y + box1.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(leftEdge).toBeHidden();
+
+    const box2 = (await splitter.boundingBox())!;
+    await page.mouse.move(box2.x + box2.width / 2, box2.y + box2.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box2.x + box2.width / 2 - 48, box2.y + box2.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(leftEdge).toBeVisible();
+
+    // F-001: outward drag from constrained Full retains Full (1080px) across reload.
+    await page.locator('[data-mode-width="full"]').evaluate((el: HTMLButtonElement) => el.click());
+    await expect(page.locator("html")).toHaveAttribute("data-width", "full");
+    const rightEdge = page.locator('[data-reader-edge="right"]');
+    const rBox = (await rightEdge.boundingBox())!;
+    await page.mouse.move(rBox.x + rBox.width / 2, rBox.y + rBox.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(rBox.x + rBox.width / 2 + 40, rBox.y + rBox.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect(page.locator("html")).toHaveAttribute("data-width", "full");
+    expect(
+      await page.evaluate(() => JSON.parse(localStorage.getItem("reading-prefs")!)),
+    ).toMatchObject({ width: "full", measure: 1080 });
+    await page.reload();
+    await expect(page.locator("html")).toHaveAttribute("data-width", "full");
+  });
 });

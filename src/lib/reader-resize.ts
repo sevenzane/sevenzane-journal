@@ -121,7 +121,7 @@ export function initReaderResize(
         active.startMeasure +
           (active.edge === "left" ? -2 : 2) * (event.clientX - active.startX),
       );
-      updatePrefs({ measure: directionalClamp(desired, currentMeasure) });
+      updatePrefs({ measure: directionalClamp(desired, active.startMeasure) });
     } else {
       // Persist the last live position on cancel/lost capture.
       updatePrefs({ measure: currentMeasure });
@@ -179,7 +179,7 @@ export function initReaderResize(
             drag.startMeasure +
               (drag.edge === "left" ? -2 : 2) * (drag.pendingX - drag.startX),
           );
-          const measure = Math.min(maxAvailable(), Math.max(MEASURE_MIN, desired));
+          const measure = directionalClamp(desired, drag.startMeasure);
           if (measure !== currentPrefs().measure)
             updatePrefs({ measure }, false);
           sync();
@@ -232,9 +232,15 @@ export function initReaderResize(
   window.addEventListener("blur", () => finish(), { signal });
   window.addEventListener("resize", sync, { signal });
   window.addEventListener("readingprefschange", sync, { signal });
+  const observer =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => syncGutterGuard())
+      : undefined;
+  observer?.observe(pageColumn);
   signal.addEventListener(
     "abort",
     () => {
+      observer?.disconnect();
       drag = undefined;
       cancelAnimationFrame(frame);
       stopVisualDrag();
