@@ -382,11 +382,9 @@ dialog::backdrop {
   line-height: 1.5;
   font-size: 0.88rem;
 }
-#results .excerpt mark {
-  background: var(--soft);
+#results .excerpt::highlight(search-match) {
+  background-color: var(--soft);
   color: var(--accent);
-  border-radius: 3px;
-  padding: 0 0.1em;
 }
 footer {
   font-size: 0.85rem;

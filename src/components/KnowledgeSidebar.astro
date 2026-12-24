@@ -83,24 +83,30 @@ const directMatches = [
           hidden
         ></button>
       </div>
-      <p id="tree-summary" aria-live="polite" aria-atomic="true"></p>
       <div class="tree-matches" hidden>
-        {directMatches.map(({ item, kind, label }) => (
-          <a
-            class="tree-match"
-            href={item.path}
-            data-match-kind={kind}
-            data-match-name={item.name.toLowerCase()}
-            data-match-posts={JSON.stringify(item.posts.map((post) => post.id))}
-            hidden
-          >
-            <span class="match-kind"><Ui text={label} /></span>
-            <span lang="en">
-              {"parentName" in item && `${item.parentName} / `}
-              {kind === "tag" && "#"}{item.name}
-            </span>
-          </a>
-        ))}
+        <p id="tree-summary" aria-live="polite" aria-atomic="true"></p>
+        {directMatches.map(({ item, kind, label }) => {
+          const Match = kind === "tag" ? "button" : "a";
+          return (
+            <Match
+              class="tree-match"
+              {...kind === "tag"
+                ? { type: "button", "data-match-tag": item.slug, "aria-pressed": "false" }
+                : { href: item.path }}
+              data-match-kind={kind}
+              data-match-name={item.name.toLowerCase()}
+              data-match-posts={JSON.stringify(item.posts.map((post) => post.id))}
+              hidden
+            >
+              <span class="match-kind"><Ui text={label} /></span>
+              <span class="match-count">{item.posts.length}</span>
+              <span lang="en">
+                {"parentName" in item && `${item.parentName} / `}
+                {kind === "tag" && "#"}{item.name}
+              </span>
+            </Match>
+          );
+        })}
       </div>
     </div>
     {groups.map(
@@ -281,14 +287,18 @@ const directMatches = [
   const clear = document.getElementById("tree-clear")!;
   const empty = document.getElementById("tree-empty")!;
   const pills = controls.querySelectorAll<HTMLButtonElement>("[data-tree-tag]");
+  const tagControls = controls.querySelectorAll<HTMLButtonElement>(
+    "[data-tree-tag], [data-match-tag]",
+  );
   const selected = new Set<string>();
   const summary = document.getElementById("tree-summary")!;
   const matchList = controls.querySelector<HTMLElement>(".tree-matches")!;
   const directLinks = Array.from(
-    matchList.querySelectorAll<HTMLAnchorElement>("[data-match-name]"),
+    matchList.querySelectorAll<HTMLElement>("[data-match-name]"),
     (link) => ({
       link,
       name: link.dataset.matchName!,
+      count: link.querySelector(".match-count")!,
       ids: JSON.parse(link.dataset.matchPosts!) as string[],
     }),
   );
@@ -385,19 +395,24 @@ const directMatches = [
     const active = !!query || selected.size > 0;
     const visible = new Set(matches.map((item) => item.id));
     let direct = 0;
-    for (const { link, name, ids } of directLinks) {
-      link.hidden = !query || !name.includes(query) || !ids.some((id) => visible.has(id));
-      if (!link.hidden) direct++;
+    for (const { link, name, ids, count } of directLinks) {
+      link.hidden = !query || !name.includes(query);
+      if (link.hidden) continue;
+      const total = ids.filter((id) => visible.has(id)).length;
+      link.hidden = total === 0;
+      if (!total) continue;
+      count.textContent = String(total);
+      direct++;
     }
-    matchList.hidden = direct === 0;
-    counts = active ? { articles: visible.size, direct } : undefined;
+    matchList.hidden = !query;
+    counts = query ? { articles: visible.size, direct } : undefined;
     renderSummary();
     clear.hidden = !active && sort.value === DEFAULT_FILTER.sort;
     empty.hidden = matches.length > 0;
-    for (const pill of pills)
+    for (const pill of tagControls)
       pill.setAttribute(
         "aria-pressed",
-        String(selected.has(pill.dataset.treeTag!)),
+        String(selected.has(pill.dataset.treeTag ?? pill.dataset.matchTag!)),
       );
     // Series links stay in the chapter order supplied by journal().
     for (const link of postLinks) link.hidden = !visible.has(link.dataset.post!);
@@ -424,10 +439,10 @@ const directMatches = [
     render();
     input.focus();
   }
-  pills.forEach(
+  tagControls.forEach(
     (pill) =>
       (pill.onclick = () => {
-        const tag = pill.dataset.treeTag!;
+        const tag = pill.dataset.treeTag ?? pill.dataset.matchTag!;
         if (selected.has(tag)) selected.delete(tag);
         else selected.add(tag);
         render();
@@ -584,9 +599,6 @@ const directMatches = [
     font-size: 0.76rem;
     font-variant-numeric: tabular-nums;
   }
-  #tree-summary:not(:empty) {
-    margin-top: 0.85rem;
-  }
   .tree-matches:not([hidden]) {
     display: grid;
     gap: 0.25rem;
@@ -594,6 +606,9 @@ const directMatches = [
   }
   .tree-match:not([hidden]) {
     display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 0.4rem;
+    text-align: start;
     min-width: 0;
     min-height: 44px;
     align-content: center;
@@ -603,6 +618,16 @@ const directMatches = [
     color: var(--accent);
     font-weight: 550;
     overflow-wrap: anywhere;
+  }
+  .tree-match[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .match-count {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8rem;
   }
   .match-kind {
     color: var(--muted);

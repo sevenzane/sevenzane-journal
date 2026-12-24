@@ -545,8 +545,7 @@ test("Pagefind searches the published bodies only", async ({ page }) => {
   ]);
   const snippet = page.locator("#results a span").first();
   await expect(snippet).toContainText(/deduplication/i);
-  // Highlights are bare <mark> nodes; nothing else may enter the excerpt.
-  await expect(snippet.locator("*:not(mark)")).toHaveCount(0);
+  await expect(snippet.locator("*")).toHaveCount(0);
   await fits(page);
   await page.mouse.click(4, 4);
   await expect(page.getByRole("dialog")).toBeHidden();
@@ -2358,6 +2357,8 @@ test("knowledge shell fits all reading widths and maintains header targets", asy
           if (width < 1280) await page.click("#sidebar-toggle");
           const rail = page.locator("#knowledge-sidebar");
           await expect(rail).toBeVisible();
+          await rail.getByRole("searchbox").fill("optimization");
+          await expect(rail.locator(".tree-matches")).toBeVisible();
           expect(
             await rail.evaluate((el) => el.scrollWidth <= el.clientWidth),
           ).toBe(true);
@@ -2705,6 +2706,55 @@ test("print keeps the article and removes screen controls in either theme", asyn
   }
 });
 
+test("production reports a Pagefind failure without searching the catalog", async ({
+  page,
+}) => {
+  await page.route("**/pagefind/pagefind.js", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: 'export function search() { throw new Error("Index unavailable"); }',
+    }),
+  );
+  await page.goto("/");
+  await page.locator("#open").click();
+  const dialog = page.locator("#site-search");
+  await dialog.getByRole("searchbox").fill("Gradient Descent");
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Search is unavailable. Please try again later.",
+  );
+  await expect(dialog.getByRole("option")).toHaveCount(0);
+});
+
+test("development search uses the local catalog including draft metadata", async ({
+  page,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    if (new URL(request.url()).pathname.startsWith("/pagefind/"))
+      requests.push(request.url());
+  });
+  await page.goto("http://127.0.0.1:4438/");
+  await page.locator("#open").click();
+  const dialog = page.locator("#site-search");
+  const input = dialog.getByRole("searchbox");
+  const hits = dialog.getByRole("option");
+  await input.fill("Proposalverification");
+  await expect(hits).toHaveCount(1);
+  await expect(hits).toHaveAttribute("href", "/articles/speculative-decoding/");
+  await expect(hits.locator(".result-category")).toHaveText("Inference Experiments");
+  await expect(hits.locator(".excerpt")).toContainText("draft model");
+  await expect(hits.locator(".excerpt *")).toHaveCount(0);
+  await input.fill("Neural Optimization");
+  await expect(hits).toHaveCount(2);
+  await expect(hits.locator(".result-category")).toHaveText([
+    "Machine Learning / Optimization",
+    "Machine Learning / Optimization",
+  ]);
+  await input.fill("deduplication");
+  await expect(dialog.getByRole("status")).toHaveText("No results");
+  expect(requests).toEqual([]);
+});
+
 test("command search navigates hits with the keyboard", async ({ page }) => {
   await page.goto("/");
   const trigger = page.locator("#open");
@@ -2768,14 +2818,7 @@ test("command search shows badges, text-only excerpts and localized chrome", asy
   await expect(first.locator("[data-minutes]")).toHaveText(/^\d+ min read$/);
   const excerpt = first.locator(".excerpt");
   await expect(excerpt).not.toBeEmpty();
-  // Highlights are bare <mark> nodes; nothing else may enter the excerpt.
-  await expect(excerpt.locator("*:not(mark)")).toHaveCount(0);
-  expect(
-    await excerpt
-      .locator("mark")
-      .first()
-      .evaluate((el) => el.attributes.length),
-  ).toBe(0);
+  await expect(excerpt.locator("*")).toHaveCount(0);
   await expect(dialog.locator(".search-hints")).toHaveText(
     "↑↓ Navigate · ↵ Open · Esc Close",
   );
@@ -2841,6 +2884,58 @@ test("tree search lists matching taxonomy beside the filtered tree", async ({
   );
 });
 
+test("direct matches toggle tags and count the filtered articles", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("sidebar-width", "220");
+    localStorage.setItem("theme", "dark");
+  });
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  if (mobile(page)) await page.click("#sidebar-toggle");
+  const input = tree.getByRole("searchbox");
+  const panel = tree.locator(".tree-matches");
+  const counts = panel.locator(".tree-match:visible .match-count");
+  const articles = tree.locator('[data-group="categories"] [data-post]:visible');
+  const python = panel.locator('button[data-match-tag="python"]');
+  const pill = tree.locator('[data-tree-tag="python"]');
+
+  await input.fill("python");
+  await expect(counts).toHaveText(["1"]);
+  await python.click();
+  await expect(page).toHaveURL("/");
+  await expect(input).toHaveValue("python");
+  await expect(python).toHaveAttribute("aria-pressed", "true");
+  await expect(pill).toBeVisible();
+  await expect(pill).toHaveAttribute("aria-pressed", "true");
+  await input.fill("optimization");
+  await expect(counts).toHaveText(["1", "1", "1"]);
+  await expect(articles).toHaveText([/Gradient Descent/]);
+  await pill.click();
+  await expect(counts).toHaveText(["2", "2", "2"]);
+  await expect(articles).toHaveCount(2);
+  expect(await tree.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+
+  await input.fill("python");
+  await python.click();
+  await python.click();
+  await expect(python).toHaveAttribute("aria-pressed", "false");
+  await expect(pill).toHaveAttribute("aria-pressed", "false");
+  await input.fill("cosine");
+  await expect(panel).toBeVisible();
+  await expect(articles).toHaveText([/Training Dynamics/]);
+  await expect(counts).toHaveCount(0);
+  await tree.locator("#tree-clear").click();
+  await expect(panel).toBeHidden();
+  await expect(articles).toHaveCount(4);
+
+  await input.fill("machine learning");
+  await expect(counts).toHaveText(["2"]);
+  await panel.locator('[data-match-kind="category"]:visible').click();
+  await expect(page).toHaveURL(machineLearning);
+});
+
 test("tree search hides the match list when the query is cleared", async ({
   page,
 }) => {
@@ -2862,6 +2957,10 @@ test("tree search hides the match list when the query is cleared", async ({
   await expect(matches).toBeHidden();
   await expect(summary).toHaveText("");
   await expect(tree.locator("#tree-clear")).toBeHidden();
+
+  await input.fill("neural");
+  await matches.locator('[data-match-kind="series"]:visible').click();
+  await expect(page).toHaveURL(seriesPath);
 });
 
 test("article polish keeps the interface face, borderless theme and 44px targets", async ({
@@ -3580,41 +3679,28 @@ test("search excerpts highlight matches without markup or title repeats", async 
   await input.fill("gradient");
   const hits = page.locator("#results a");
   await expect(hits).toHaveCount(2);
-  const shape = await page.evaluate(() =>
-    Array.from(document.querySelectorAll("#results .excerpt")).map((excerpt) => ({
-      text: excerpt.textContent!,
-      marks: Array.from(excerpt.querySelectorAll("mark")).map(
-        (mark) => mark.textContent!,
-      ),
-      foreign: Array.from(excerpt.children).filter(
-        (el) => el.tagName !== "MARK",
-      ).length,
-      attributes: Array.from(excerpt.querySelectorAll("mark")).reduce(
-        (total, mark) => total + mark.attributes.length,
-        0,
-      ),
-      nodes: Array.from(excerpt.childNodes).map((node) => node.nodeType),
-    })),
-  );
-  const titles = await hits.locator("strong").allInnerTexts();
-  for (const [index, hit] of shape.entries()) {
-    expect(hit.foreign, titles[index]).toBe(0);
-    expect(hit.attributes, titles[index]).toBe(0);
-    expect(hit.nodes.every((type) => type === 1 || type === 3)).toBe(true);
-    expect(hit.marks.length).toBeGreaterThan(0);
-    expect(hit.marks.join(" ").toLowerCase()).toContain("gradient");
-    expect(hit.text.startsWith(titles[index])).toBe(false);
-  }
-  // The match stays inside the two-line clamp.
-  const visible = await page
-    .locator("#results .excerpt mark")
-    .first()
-    .evaluate((el) => {
-      const clamp = el.closest(".excerpt")!.getBoundingClientRect();
-      const box = el.getBoundingClientRect();
-      return box.top >= clamp.top - 1 && box.bottom <= clamp.bottom + 1;
+  const shape = await hits.locator(".excerpt").evaluateAll((excerpts) => {
+    const ranges = Array.from(CSS.highlights.get("search-match") ?? []);
+    return excerpts.map((excerpt) => {
+      const matches = ranges.filter((range) => excerpt.contains(range.startContainer));
+      const clamp = excerpt.getBoundingClientRect();
+      const box = (matches[0] as Range)?.getBoundingClientRect();
+      return {
+        text: excerpt.textContent!,
+        children: excerpt.childElementCount,
+        matches: matches.map(String),
+        visible: box && box.top >= clamp.top - 1 && box.bottom <= clamp.bottom + 1,
+      };
     });
-  expect(visible).toBe(true);
+  });
+  const titles = await hits.locator("strong").allInnerTexts();
+  expect(shape).toHaveLength(2);
+  for (const [index, hit] of shape.entries()) {
+    expect(hit.children, titles[index]).toBe(0);
+    expect(hit.matches.join(" ").toLowerCase()).toContain("gradient");
+    expect(hit.text.startsWith(titles[index])).toBe(false);
+    expect(hit.visible).toBe(true);
+  }
 
   // Keyboard navigation still opens a hit.
   await page.keyboard.press("ArrowDown");
@@ -3627,9 +3713,9 @@ test("search excerpts highlight matches without markup or title repeats", async 
     await choose(page.locator("#theme"), theme);
     await page.locator("#open").click();
     await page.locator("#site-search input").fill("gradient");
-    await expect(page.locator("#results .excerpt mark").first()).toBeVisible();
+    await expect(hits).toHaveCount(2);
     const ratio = await page
-      .locator("#results .excerpt mark")
+      .locator("#results .excerpt")
       .first()
       .evaluate((el) => {
         const luminance = (value: string) => {
@@ -3641,7 +3727,7 @@ test("search excerpts highlight matches without markup or title repeats", async 
             );
           return 0.2126 * r + 0.7152 * g + 0.0722 * b;
         };
-        const css = getComputedStyle(el);
+        const css = getComputedStyle(el, "::highlight(search-match)");
         const pair = [luminance(css.color), luminance(css.backgroundColor)];
         return (Math.max(...pair) + 0.05) / (Math.min(...pair) + 0.05);
       });

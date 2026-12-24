@@ -212,7 +212,7 @@ export function bindSearch() {
     input.setAttribute("aria-activedescendant", active.id);
     active.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
-  function result(hit: Hit, index: number, query: string) {
+  function result(hit: Hit, index: number, query: string, ranges: Range[]) {
     const link = document.createElement("a");
     link.id = "search-hit-" + index;
     link.tabIndex = -1;
@@ -241,15 +241,20 @@ export function bindSearch() {
     const excerpt = document.createElement("span");
     excerpt.className = "excerpt";
     excerpt.lang = "en";
-    // Text and bare <mark> nodes only: the article text is never parsed as HTML.
-    excerpt.append(
-      ...excerptSegments(hit, item, query).map(({ text, mark }) => {
-        if (!mark) return document.createTextNode(text);
-        const node = document.createElement("mark");
-        node.textContent = text;
-        return node;
-      }),
-    );
+    const segments = excerptSegments(hit, item, query);
+    const text = document.createTextNode(textOf(segments));
+    excerpt.append(text);
+    // Paint matches without introducing markup into the excerpt.
+    let offset = 0;
+    for (const segment of segments) {
+      if (segment.mark && CSS.highlights) {
+        const range = new Range();
+        range.setStart(text, offset);
+        range.setEnd(text, offset + segment.text.length);
+        ranges.push(range);
+      }
+      offset += segment.text.length;
+    }
     link.append(excerpt);
     return link;
   }
@@ -258,6 +263,7 @@ export function bindSearch() {
     clearTimeout(timer);
     active = undefined;
     input.removeAttribute("aria-activedescendant");
+    CSS.highlights?.delete("search-match");
     results.replaceChildren();
     const query = input.value.trim();
     setStatus(query ? "searching" : "prompt");
@@ -266,9 +272,12 @@ export function bindSearch() {
       try {
         const { hits, total } = await search(query, catalog);
         if (request !== version) return;
+        const ranges: Range[] = [];
         results.replaceChildren(
-          ...hits.map((hit, index) => result(hit, index, query)),
+          ...hits.map((hit, index) => result(hit, index, query, ranges)),
         );
+        if (ranges.length)
+          CSS.highlights.set("search-match", new Highlight(...ranges));
         setStatus(total ? "found" : "empty", total);
         activate(0);
       } catch {

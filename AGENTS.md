@@ -29,15 +29,15 @@ All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive 
 
 ## Catalog and reading preferences
 
-- Pass the posts returned by `journal()` to `catalogOf(posts)` in `src/lib/content.ts`. Both explorers read the same `#articles-catalog` JSON. Keep the browser payload free of publication flags such as `draft`. Preserve the `sample` marker.
+- Pass the posts returned by `journal()` to `catalogOf(posts)` in `src/lib/content.ts`. The explorers and command palette share the same `#articles-catalog` JSON. Keep the browser payload free of publication flags such as `draft`. Preserve the `sample` marker.
 - Keep `src/lib/catalog.ts` independent of Astro. Reuse its filtering, sorting and URL helpers and the shared `CatalogSort.astro` selector. Match all selected tags, keep tree filters independent of the directory URL and preserve series chapter order.
 - Reuse `ArticleExplorer.astro` for `/articles/` and for category, subcategory and tag overviews. Lock the route scope through its props and keep scoped fields out of the shared URL.
 - Keep the keyword search and sort visible at every width. Up to 700px the secondary facets collapse into `details.facet-disclosure`, which opens by itself while a facet is active and keeps removable chips beside it. Skip any category or subcategory facet whose single option already covers every scoped post, since the overview already links that destination.
 - Use `SelectMenu.astro` and `src/lib/dropdown.ts` for every selector instead of a native `<select>`. Keep the popover in the top layer, restore focus to the trigger on close, and let the module disable the control when the Popover API is missing.
-- Use `src/lib/sidebar.ts` for the resize handle. Keep the width within `--sidebar-min` and `--sidebar-max` in `src/styles/tokens.css`, persist it under `sidebar-width` and apply it before first paint.
-- Use `src/lib/search.ts` for the command palette. Production queries Pagefind and development falls back to the catalog JSON. Keep result metadata in the catalog. Drop the repeated title from each excerpt, center the window on the first match, and build highlights with `createTextNode` and bare `createElement("mark")` nodes only. Never assign excerpt content as HTML.
+- Use `src/lib/sidebar.ts` for the animated sidebar and its drag handle (220–420px). Let the article container width determine whether the TOC is sticky or inline. Keep the width within `--sidebar-min` and `--sidebar-max` in `src/styles/tokens.css`, persist it under `sidebar-width` and apply it before first paint.
+- Use `src/lib/search.ts` for the command palette. Production searches article bodies through Pagefind only, even on failure. Development uses `filterCatalog` on the catalog JSON. Keep keyboard navigation and localized hints in sync. Keep result metadata in the catalog. Drop the repeated title from each excerpt, center the window on the first match, and paint matches with CSS highlight ranges over a single text node. Never assign excerpt content as HTML.
 - Use `src/lib/prefs.ts` for reading defaults, limits, validation and pre-paint application of `reading-prefs`. Define width modes through `--wrap-max`, `--narrow-max` and `--reader-measure` in `src/styles/tokens.css`. Apply `--font-scale` and `--reading-leading` to reading content while keeping navigation and controls stable.
-- Keep one `katex` version in `package.json` for both the stylesheet import and `rehype-katex`.
+- Keep one `katex@^0.16.47` installation for both the stylesheet import and `rehype-katex@7.x`.
 
 ## Reading and navigation
 
@@ -48,7 +48,7 @@ All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive 
 - Float `#back-to-top` only while it sits in free margin beside the page column at 1280px and wider; everywhere else the in-flow footer copy carries the control so it never covers prose, code bars or other controls.
 - Keep the article header free of repeats: the breadcrumb owns the category path on the detail page (`<Meta showTaxonomy={false} />`) and the series link appears once, with its part number. List cards keep the taxonomy in `Meta`.
 - Use `relatedPosts()` with the journal collection. Rank by shared tags and category, then publication date. Keep the existing chapter links and omit the related section when nothing matches. Pass the previous and next chapter ids as the exclusion list so chapter navigation and continue reading never repeat an article.
-- Keep the tree query results in `.tree-matches` with a polite `#tree-summary`, and keep the rail free of horizontal overflow.
+- Search articles and taxonomy together. Link category, subcategory and series matches to overviews and let tag buttons toggle the shared tree filters. Show filtered article counts in `.tree-matches` with a polite `#tree-summary`, and keep the rail free of horizontal overflow.
 - Mark the branch rows that contain the current page with `data-ancestor="true"` and tint their guide line. In the drawer, wrap `.tree-tags` and reveal the rest with a `+N more` toggle; a selected tag always stays visible.
 - Check `@media print` in both themes. Keep the article single-column, hide controls, expose external prose URLs and avoid splitting figures, code or tables. Let visible islands render before checking PDF output.
 
@@ -87,7 +87,7 @@ Reuse these components whenever their data model fits. Add a component only for 
 
 ## Verification and extensions
 
-Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, then `pnpm test`. Search requires the production preview. Check the new title and a body phrase there. For drafts, verify absence from generated HTML, catalog JSON, RSS, sitemaps and search results.
+Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, then `pnpm test`. Check catalog search locally and verify the new title and a body phrase in the production preview. For drafts, verify absence from generated HTML, catalog JSON, RSS, sitemaps and search results.
 
 Test both languages and themes at 320, 390, 931, 1280, 1440 and 1728 pixels across all three reading widths. Check horizontal overflow, drawer focus, sidebar collapse, sidebar resize bounds and the largest text size. Inspect long equations, diagrams, copy controls, dropdown and command palette keyboard navigation and the mobile contents disclosure at 1440×900 and 390×844.
 
