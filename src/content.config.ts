@@ -14,6 +14,13 @@ export const collections = {
         category: label,
         subcategory: label.optional(),
         tags: z.array(label).default([]),
+        references: z.array(z.object({
+          text: label,
+          url: z.string().trim().pipe(z.url()).refine(
+            (url) => /^https?:\/\//i.test(url),
+            "Reference URL must use http or https",
+          ).optional(),
+        })).default([]),
         series: z
           .string()
           .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)

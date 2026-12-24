@@ -1,0 +1,22 @@
+---
+import type { Post } from "../lib/content";
+import Ui from "./Ui.astro";
+
+interface Props {
+  references: Post["data"]["references"];
+}
+const { references } = Astro.props;
+---
+
+{references.length > 0 && (
+  <section class="references">
+    <h2 data-pagefind-ignore><Ui text="references" /></h2>
+    <ol lang="en">
+      {references.map(({ text, url }) => (
+        <li>
+          {url ? <a href={url} rel="noopener noreferrer">{text}</a> : text}
+        </li>
+      ))}
+    </ol>
+  </section>
+)}

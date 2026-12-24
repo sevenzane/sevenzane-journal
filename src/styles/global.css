@@ -1235,6 +1235,10 @@ html:has(#tree-drawer[open]) {
   .skip-link,
   .breadcrumb,
   .article-filters,
+  .article-toolbar,
+  .resume-banner,
+  .citation-panel,
+  .manual-copy,
   dialog::backdrop {
     display: none !important;
   }

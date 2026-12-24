@@ -116,9 +116,125 @@
   line-height: var(--reading-leading);
 }
 .reader .links {
-  margin: 1rem 0 2rem;
-  padding-bottom: 1.8rem;
-  border-bottom: 1px solid var(--line);
+  margin: 1rem 0 0.35rem;
+}
+.article-toolbar,
+.resume-banner {
+  font: 500 0.85rem/1.4 var(--sans);
+  color: var(--muted);
+  margin-bottom: 1rem;
+}
+.article-toolbar {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.25rem;
+}
+.reader-buttons,
+.resume-banner:not([hidden]),
+.citation-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.article-toolbar button,
+.resume-banner button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 0.55rem;
+  border-radius: var(--radius-control);
+}
+.article-toolbar svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.article-toolbar button:hover,
+.resume-banner button:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.article-toolbar :is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--surface-selected);
+  color: var(--accent);
+}
+.article-toolbar [aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.resume-banner:not([hidden]) {
+  flex-wrap: wrap;
+  padding-inline: 0.65rem;
+}
+.resume-banner > span,
+.citation-label strong {
+  margin-right: auto;
+}
+.resume-banner [data-resume],
+.citation-label button,
+.manual-copy a {
+  color: var(--accent);
+}
+.citation-panel,
+.manual-copy,
+.resume-banner {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+.citation-panel,
+.manual-copy {
+  color: var(--ink);
+  padding: 0.3rem 1rem 1rem;
+}
+.citation-panel {
+  margin: 0.3rem 0 0.6rem;
+}
+.citation-panel pre {
+  font: 400 0.83rem/1.6 monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.citation-panel [data-citation="plainText"] {
+  font-family: var(--sans);
+}
+.manual-copy {
+  margin: auto;
+  width: min(34rem, 100% - 2rem);
+}
+.manual-copy textarea {
+  width: 100%;
+  max-height: 50dvh;
+  resize: vertical;
+  font: 400 0.85rem/1.5 monospace;
+  padding: 0.5rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+}
+.manual-copy a:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+}
+@container article (max-width: 450px) {
+  .reader-buttons {
+    justify-content: space-between;
+    gap: 0;
+    font-size: 0.8rem;
+  }
+  .reader-buttons button {
+    padding-inline: 0.25rem;
+  }
+  .reader-buttons svg {
+    display: none;
+  }
+  .resume-banner:not([hidden]) {
+    gap: 0;
+    padding-inline: 0.35rem;
+    font-size: 0.8rem;
+  }
 }
 .toc {
   font-size: 0.86rem;
@@ -175,13 +291,15 @@ details.toc {
   color: inherit;
   margin: 1em 0;
 }
-.prose h2 {
+.prose h2,
+.references h2 {
   font-size: calc(1.8rem * var(--font-scale));
 }
 .prose h3 {
   font-size: calc(1.55rem * var(--font-scale));
 }
 @media (max-width: 700px) {
+  .references h2,
   .prose h2 {
     font-size: calc(1.55rem * var(--font-scale));
   }
@@ -189,16 +307,19 @@ details.toc {
     font-size: calc(1.4rem * var(--font-scale));
   }
 }
+.references h2,
 .prose :is(h2, h3) {
   margin: 1.65em 0 0.7em;
   scroll-margin-top: calc(var(--mast-h) + 1.5rem);
 }
-.prose a {
+.prose a,
+.references a {
   text-decoration: underline;
   color: var(--accent);
 }
 .prose ul,
-.prose ol {
+.prose ol,
+.references ol {
   padding-left: 1.35em;
   list-style: revert;
 }
@@ -509,8 +630,11 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
     margin: 0.75rem 0;
   }
   .reader .links {
-    margin: 0.75rem 0 1rem;
-    padding-bottom: 1rem;
+    margin: 0.25rem 0 0;
+  }
+  .article-toolbar {
+    margin-bottom: 0.15rem;
+    padding-bottom: 0;
   }
   details.toc {
     padding-bottom: 0.5rem;
@@ -675,6 +799,7 @@ html[data-lang="zh"] .simulator:lang(en) {
   .reader h1 {
     font-size: 24pt;
   }
+  .references h2,
   .prose h2 {
     font-size: 16pt;
   }
@@ -684,6 +809,10 @@ html[data-lang="zh"] .simulator:lang(en) {
   .prose :is(h2, h3):has(.heading-anchor) {
     padding-inline-end: 0;
   }
+  .references li {
+    break-inside: avoid;
+  }
+  .references a[href^="http" i]::after,
   .prose a[href^="http"]::after {
     content: " (" attr(href) ")";
     font-size: 0.85em;

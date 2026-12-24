@@ -1,0 +1,68 @@
+---
+import { sourceUrl, type Post } from "../lib/content";
+import { aria, ui } from "../lib/i18n";
+import Icon from "./Icon.astro";
+import Ui from "./Ui.astro";
+
+interface Props {
+  post: Post;
+}
+const { post } = Astro.props;
+---
+
+<div class="article-toolbar" data-pagefind-ignore hidden>
+  <div class="reader-buttons">
+    <button type="button" data-bookmark aria-pressed="false">
+      <Icon name="bookmark" /><span></span>
+    </button>
+    <button
+      type="button"
+      data-copy="markdown"
+      title={ui.sourceFormat.en}
+      data-zh-title={ui.sourceFormat.zh}
+      aria-describedby="source-format"
+    >
+      <Icon name="copy" /><span aria-live="polite"></span>
+    </button>
+    <button type="button" data-cite aria-controls="citation-panel" aria-expanded="false">
+      <Icon name="cite" /><Ui text="cite" />
+    </button>
+    <button type="button" data-print>
+      <Icon name="print" /><Ui text="print" />
+    </button>
+  </div>
+  <span id="source-format" hidden><Ui text="sourceFormat" /></span>
+  <div
+    id="citation-panel"
+    class="citation-panel"
+    data-title={post.data.title}
+    data-date={post.data.publishedAt.toISOString().slice(0, 10)}
+    data-pagefind-ignore
+    hidden
+  >
+    {(["plainText", "bibtex"] as const).map((format) => (
+      <div role="group" aria-labelledby={format}>
+        <div class="citation-label">
+          <strong id={format}><Ui text={format} /></strong>
+          <button type="button" data-copy={format}>
+            <span aria-live="polite"></span>
+          </button>
+        </div>
+        <pre lang="en" data-citation={format}></pre>
+      </div>
+    ))}
+  </div>
+  <dialog class="manual-copy" aria-labelledby="manual-label" data-pagefind-ignore>
+    <div class="citation-label">
+      <strong id="manual-label"></strong>
+      <button type="button" {...aria("close")}><Icon name="close" /></button>
+    </div>
+    <textarea readonly rows="8" aria-labelledby="manual-label" spellcheck="false"></textarea>
+    <a href={sourceUrl(post)} download data-astro-reload><Ui text="downloadSource" /></a>
+  </dialog>
+</div>
+<div class="resume-banner" data-pagefind-ignore hidden>
+  <span></span>
+  <button type="button" data-resume><Ui text="resume" /></button>
+  <button type="button" data-dismiss><Ui text="dismiss" /></button>
+</div>

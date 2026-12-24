@@ -3,6 +3,7 @@ import { pair, type Copy } from "./i18n";
 import { getCollection, type CollectionEntry } from "astro:content";
 export type Post = CollectionEntry<"articles">;
 export const url = (post: Post) => `/articles/${post.id}/`;
+export const sourceUrl = (post: Post) => `/articles/${post.id}.md`;
 export function minutes(post: Post) {
   const text = (post.body ?? "")
     .replace(/^import .*$/gm, "")

@@ -3,6 +3,8 @@ import { aria, ui } from "../../lib/i18n";
 import Ui from "../../components/Ui.astro";
 import { render } from "astro:content";
 import Layout from "../../layouts/Layout.astro";
+import ArticleToolbar from "../../components/ArticleToolbar.astro";
+import References from "../../components/References.astro";
 import Contents from "../../components/Contents.astro";
 import Breadcrumb from "../../components/Breadcrumb.astro";
 import Meta from "../../components/Meta.astro";
@@ -52,7 +54,7 @@ const previous = group?.chapters[i - 1],
     data-pagefind-ignore
   ></div>
   <div class="reader">
-    <article data-pagefind-body>
+    <article data-post-id={post.id} data-pagefind-body>
       <div
         class="reader-edge"
         data-reader-edge="left"
@@ -117,6 +119,7 @@ const previous = group?.chapters[i - 1],
           </a>
         ))}
       </div>
+      <ArticleToolbar post={post} />
       {toc.length > 0 && (
         <details class="toc" data-pagefind-ignore>
           <summary>
@@ -134,6 +137,7 @@ const previous = group?.chapters[i - 1],
       <div class="prose" lang="en">
         <Content />
       </div>
+      <References references={post.data.references} />
       {group && (
         <nav {...aria("chapterNav")} class="chapters" data-pagefind-ignore>
           {previous && (
@@ -185,6 +189,7 @@ const previous = group?.chapters[i - 1],
   </div>
   <script>
     import { currentLocale, translate } from "../../lib/i18n";
+    import { initReaderActions, readingGeometry } from "../../lib/reader-actions";
     import { initReaderResize } from "../../lib/reader-resize";
 
     let cleanup: (() => void) | undefined;
@@ -212,13 +217,13 @@ const previous = group?.chapters[i - 1],
           ]),
         ),
       ];
+      const track = initReaderActions(article, signal);
       let frame = 0;
       const update = () => {
         frame = 0;
-        const { top, height } = article.getBoundingClientRect();
-        const distance = height - innerHeight;
-        const ratio =
-          distance > 0 ? Math.min(1, Math.max(0, -top / distance)) : 0;
+        const geometry = readingGeometry(article);
+        track?.(geometry);
+        const { ratio } = geometry;
         progress.style.transform = "scaleX(" + ratio + ")";
         progress.setAttribute("aria-valuenow", String(Math.round(100 * ratio)));
         const offset =

@@ -88,7 +88,6 @@ const sortId = idPrefix + "-sort";
       </label>
       <CatalogSort id={sortId} />
     </div>
-    {(facets.length > 0 || showTags) && (
       <details class="facet-disclosure">
         <summary>
           <Icon name="chevron" />
@@ -157,9 +156,16 @@ const sortId = idPrefix + "-sort";
               </div>
             </div>
           )}
+          <div class="facet">
+            <strong><Ui text="library" /></strong>
+            <div class="pills">
+              <button type="button" data-bookmarked aria-pressed="false">
+                <Icon name="bookmark" /><Ui text="bookmarked" />
+              </button>
+            </div>
+          </div>
         </div>
       </details>
-    )}
     <div class="active-chips" hidden></div>
     <div class="summary-line">
       <span role="status"></span>
@@ -182,6 +188,7 @@ const sortId = idPrefix + "-sort";
 </div>
 
 <script>
+  import { onBookmarksChange, readBookmarks } from "../lib/reader-store";
   import { setSelection } from "../lib/dropdown";
   import {
     DEFAULT_FILTER,
@@ -231,6 +238,7 @@ const sortId = idPrefix + "-sort";
       Array.from(
         filters.querySelectorAll<HTMLButtonElement>("[data-" + key + "]"),
       );
+    const bookmarked = filters.querySelector<HTMLButtonElement>("[data-bookmarked]")!;
     const categories = buttons("category");
     const subcategories = buttons("subcategory");
     const tags = buttons("tag");
@@ -283,6 +291,8 @@ const sortId = idPrefix + "-sort";
         push("subcategory", state.subcategory);
       for (const value of state.tags)
         if (value !== scope.tag) push("tag", value);
+      if (state.bookmarked)
+        active.push({ kind: "bookmarked", value: "1", label: translate(currentLocale(), "bookmarked") });
       return active;
     }
     function renderChips() {
@@ -298,13 +308,19 @@ const sortId = idPrefix + "-sort";
             translate(currentLocale(), "removeFilter", name),
           );
           const text = document.createElement("span");
-          text.lang = "en";
+          if (kind !== "bookmarked") text.lang = "en";
+          else chip.dataset.removeBookmarkFilter = "";
           text.textContent = name;
           const mark = document.createElement("span");
           mark.setAttribute("aria-hidden", "true");
           mark.textContent = "×";
           chip.append(text, mark);
-          chip.onclick = () =>
+          chip.onclick = () => {
+            if (kind === "bookmarked") {
+              update({ ...state, bookmarked: false });
+              (disclosure?.open ? bookmarked : input).focus();
+              return;
+            }
             update(
               kind === "category"
                 ? { ...state, category: "" }
@@ -312,6 +328,7 @@ const sortId = idPrefix + "-sort";
                   ? { ...state, subcategory: "" }
                   : { ...state, tags: state.tags.filter((t) => t !== value) },
             );
+          };
           return chip;
         }),
       );
@@ -352,7 +369,8 @@ const sortId = idPrefix + "-sort";
     }
     function render(next: FilterState) {
       state = next;
-      const matches = queryCatalog(items, state);
+      bookmarked.setAttribute("aria-pressed", String(!!state.bookmarked));
+      const matches = queryCatalog(items, state, state.bookmarked ? new Set(readBookmarks()) : undefined);
       const visible = new Set(matches.map((item) => item.id));
       for (const [id, row] of rows) row.hidden = !visible.has(id);
       for (const item of matches) list.append(rows.get(item.id)!);
@@ -387,8 +405,11 @@ const sortId = idPrefix + "-sort";
     }
     // Single explorers keep the public query format. Multiple instances own separate keys.
     const prefix = countOfPages > 1 ? explorer.dataset.prefix + "." : "";
-    const keys = ["q", "category", "subcategory", "tags", "sort"];
-    function update(next: FilterState) {
+    const keys = ["q", "category", "subcategory", "tags", "bookmarked", "sort"];
+    function update(next: FilterState, restoring = false) {
+      // Keep typing and route normalization out of history, but allow Back
+      // to undo a bookmark filter toggle, including Clear and chip removal.
+      const push = !restoring && !!next.bookmarked !== !!state.bookmarked;
       const filters = new URLSearchParams(render(next));
       const params = new URLSearchParams(location.search);
       for (const key of keys) params.delete(prefix + key);
@@ -397,7 +418,7 @@ const sortId = idPrefix + "-sort";
         ? "?" + params.toString().replaceAll("%2C", ",")
         : "";
       if (search !== location.search)
-        history.replaceState(
+        history[push ? "pushState" : "replaceState"](
           history.state,
           "",
           location.pathname + search + location.hash,
@@ -415,7 +436,7 @@ const sortId = idPrefix + "-sort";
         validTags,
         validSubcategories,
       );
-      if (category || subcategory || tag) update(next);
+      if (category || subcategory || tag) update(next, true);
       else render(next);
     }
     function reset() {
@@ -449,6 +470,10 @@ const sortId = idPrefix + "-sort";
             : [...state.tags, tag],
         });
     });
+    bookmarked.onclick = () => update({ ...state, bookmarked: !state.bookmarked });
+    onBookmarksChange(() => {
+      if (state.bookmarked) render(state);
+    }, signal);
     clear.onclick = reset;
     empty.querySelector("button")!.onclick = reset;
     disclosure
@@ -643,6 +668,16 @@ const sortId = idPrefix + "-sort";
     background: var(--surface-hover);
     color: var(--ink);
   }
+  .pills [data-bookmarked] {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  [data-bookmarked] :global(svg) {
+    width: 1rem;
+    height: 1rem;
+  }
+  .pills [data-bookmarked][aria-pressed="true"],
   .tag-chips button[aria-pressed="true"] {
     background: var(--surface-selected);
     color: var(--accent);
@@ -763,9 +798,10 @@ const sortId = idPrefix + "-sort";
     max-width: 100%;
   }
   @media (min-width: 701px) {
-    /* Wide layouts keep the facets open, so the trigger and chips stay hidden. */
+    /* Desktop keeps taxonomy selections visible in their own rows. */
     .facet-disclosure > summary,
-    .active-chips:not([hidden]) {
+    .active-chips:not(:has([data-remove-bookmark-filter])),
+    .active-chips :global(.chip:not([data-remove-bookmark-filter])) {
       display: none;
     }
   }

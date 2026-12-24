@@ -27,6 +27,7 @@ export interface FilterState {
   subcategory: string;
   tags: string[];
   sort: SortKey;
+  bookmarked?: boolean;
 }
 
 export const DEFAULT_FILTER: FilterState = {
@@ -35,15 +36,18 @@ export const DEFAULT_FILTER: FilterState = {
   subcategory: "",
   tags: [],
   sort: "newest",
+  bookmarked: false,
 };
 
 export function filterCatalog(
   items: readonly CatalogItem[],
-  state: Pick<FilterState, "query" | "category" | "subcategory" | "tags">,
+  state: Pick<FilterState, "query" | "category" | "subcategory" | "tags" | "bookmarked">,
+  bookmarks?: ReadonlySet<string>,
 ): CatalogItem[] {
   const query = state.query.trim().toLowerCase();
   return items.filter(
     (item) =>
+      (!state.bookmarked || bookmarks?.has(item.id)) &&
       (!state.category || item.categorySlug === state.category) &&
       (!state.subcategory || item.subcategorySlug === state.subcategory) &&
       state.tags.every((tag) => item.tagSlugs.includes(tag)) &&
@@ -79,8 +83,9 @@ export function sortCatalog(
 export function queryCatalog(
   items: readonly CatalogItem[],
   state: FilterState,
+  bookmarks?: ReadonlySet<string>,
 ) {
-  return sortCatalog(filterCatalog(items, state), state.sort);
+  return sortCatalog(filterCatalog(items, state, bookmarks), state.sort);
 }
 
 export function hasActiveFilters(
@@ -88,6 +93,7 @@ export function hasActiveFilters(
   scope: CatalogScope = {},
 ): boolean {
   return (
+    !!state.bookmarked ||
     state.query.trim().length > 0 ||
     (!!state.category && !scope.category) ||
     (!!state.subcategory && !scope.subcategory) ||
@@ -110,6 +116,7 @@ export function parseFilterParams(
     .filter((tag) => tag && (!validTags || validTags.has(tag)));
   const sort = params.get("sort");
   return {
+    bookmarked: params.get("bookmarked") === "1",
     query: params.get("q")?.trim() ?? "",
     category: !validCategories || validCategories.has(category) ? category : "",
     subcategory:
@@ -138,6 +145,7 @@ export function toFilterSearch(
     params.set("subcategory", state.subcategory);
   const tags = state.tags.filter((tag) => tag !== scope.tag);
   if (tags.length) params.set("tags", tags.join(","));
+  if (state.bookmarked) params.set("bookmarked", "1");
   if (state.sort !== DEFAULT_FILTER.sort) params.set("sort", state.sort);
   return params.size ? "?" + params.toString().replaceAll("%2C", ",") : "";
 }
