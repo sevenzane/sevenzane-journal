@@ -19,6 +19,7 @@ export function setSelection(trigger: HTMLButtonElement, value: string) {
 export function bindDropdown(
   trigger: HTMLButtonElement,
   commit: (value: string) => void,
+  parentSignal?: AbortSignal,
 ) {
   const panel = panelFor(trigger);
   if (!("popover" in HTMLElement.prototype)) {
@@ -195,8 +196,35 @@ export function bindDropdown(
   const observer = new ResizeObserver(reposition);
   observer.observe(trigger);
   observer.observe(panel);
-  return () => {
+  const cleanup = () => {
     controller.abort();
     observer.disconnect();
   };
+  parentSignal?.addEventListener("abort", cleanup, { once: true });
+  return cleanup;
+}
+
+const boundMenus = new WeakSet<HTMLButtonElement>();
+
+export function bindSelectMenu(
+  trigger: HTMLButtonElement,
+  signal?: AbortSignal,
+) {
+  if (boundMenus.has(trigger)) return;
+  boundMenus.add(trigger);
+  const refresh = () => setSelection(trigger, trigger.value);
+  refresh();
+  document.addEventListener(
+    "localechange",
+    refresh,
+    signal ? { signal } : undefined,
+  );
+  bindDropdown(
+    trigger,
+    (value) => {
+      setSelection(trigger, value);
+      trigger.dispatchEvent(new Event("change", { bubbles: true }));
+    },
+    signal,
+  );
 }

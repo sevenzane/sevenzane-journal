@@ -58,14 +58,32 @@ const panel = id + "-options";
   ))}
 </div>
 <script>
-  import { bindDropdown, setSelection } from "../lib/dropdown";
-  for (const trigger of document.querySelectorAll<HTMLButtonElement>("[data-select]")) {
-    const refresh = () => setSelection(trigger, trigger.value);
-    refresh();
-    document.addEventListener("localechange", refresh);
-    bindDropdown(trigger, (value) => {
-      setSelection(trigger, value);
-      trigger.dispatchEvent(new Event("change", { bubbles: true }));
-    });
+  import { bindSelectMenu } from "../lib/dropdown";
+  let pageController: AbortController | undefined;
+  let boundMain: HTMLElement | null = null;
+  function bindAll() {
+    for (const trigger of document.querySelectorAll<HTMLButtonElement>(
+      "[data-select]",
+    )) {
+      if (!trigger.closest("#main-content")) bindSelectMenu(trigger);
+    }
+    const main = document.getElementById("main-content");
+    if (!main || main === boundMain) return;
+    pageController?.abort();
+    boundMain = main;
+    pageController = new AbortController();
+    for (const trigger of main.querySelectorAll<HTMLButtonElement>(
+      "[data-select]",
+    )) {
+      bindSelectMenu(trigger, pageController.signal);
+    }
   }
+  bindAll();
+  document.addEventListener("astro:before-swap", () => {
+    pageController?.abort();
+    pageController = undefined;
+    boundMain = null;
+  });
+  document.addEventListener("astro:after-swap", bindAll);
+  document.addEventListener("astro:page-load", bindAll);
 </script>

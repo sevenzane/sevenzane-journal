@@ -66,7 +66,10 @@ async function fits(page: Page) {
 }
 async function navigate(page: Page, label: string) {
   if (mobile(page)) await page.getByRole("button", { name: "Menu" }).click();
-  await page.locator("#nav").getByText(label, { exact: true }).click();
+  const link = page.locator("#nav").getByRole("link", { name: label, exact: true });
+  const target = new URL((await link.getAttribute("href"))!, page.url()).href;
+  await link.click();
+  await expect(page).toHaveURL(target);
 }
 // Compact layouts collapse the secondary facets until one is active.
 async function openFacets(page: Page) {
@@ -3772,4 +3775,304 @@ test("chart tooltips carry units and trimmed values", async ({ page }) => {
     "aria-label",
     /Dense KV memory: 0 · 0 GiB/,
   );
+});
+
+test.describe("sticky workspace shell and ClientRouter", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+  });
+
+  test("pins masthead and sidebar with independent wheel scrolling", async ({
+    page,
+  }) => {
+    await page.goto(gradient);
+    const mast = page.locator(".mast");
+    const shell = page.locator(".sidebar-shell");
+    const rail = page.locator("#knowledge-sidebar");
+    await expect(mast).toHaveCSS("position", "sticky");
+    const mastBox = (await mast.boundingBox())!;
+    expect(Math.round(mastBox.y)).toBe(0);
+    expect(Math.round(mastBox.height)).toBe(76);
+    const shellBox = (await shell.boundingBox())!;
+    expect(Math.round(shellBox.y)).toBe(76);
+    expect(Math.round(shellBox.height)).toBe(824);
+    const railRect = (await rail.boundingBox())!;
+    expect(Math.round(railRect.y + railRect.height)).toBeLessThanOrEqual(900);
+
+    // Wheel over the rail (including near the bottom of the viewport) scrolls
+    // only #knowledge-sidebar and keeps window.scrollY at 0.
+    await page.evaluate(() => {
+      const box = document.createElement("div");
+      box.id = "synthetic-overflow";
+      for (let i = 0; i < 25; i++) {
+        const item = document.createElement("p");
+        item.textContent = "Synthetic overflow row " + i;
+        item.style.cssText = "height:48px;margin:0";
+        box.append(item);
+      }
+      document.getElementById("knowledge-sidebar")!.append(box);
+    });
+    await page.mouse.move(railRect.x + railRect.width / 2, 870);
+    await page.mouse.wheel(0, 450);
+    await expect.poll(() => rail.evaluate((el) => el.scrollTop)).toBeGreaterThan(100);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // Real wheel input over <main> scrolls the window while chrome stays pinned.
+    const mainBox = (await page.locator("#main-content").boundingBox())!;
+    await page.mouse.move(mainBox.x + mainBox.width / 2, 400);
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 250);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(500);
+    expect(Math.abs((await mast.boundingBox())!.y)).toBeLessThan(1);
+    expect(Math.abs((await shell.boundingBox())!.y - 76)).toBeLessThan(1);
+  });
+
+  test("ClientRouter keeps workspace chrome and state across navigations", async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") consoleErrors.push(message.text());
+    });
+    await page.goto("/");
+    await page.evaluate(() => {
+      (window as any).__persistedSidebar =
+        document.getElementById("knowledge-sidebar");
+      (window as any).__persistedMast = document.querySelector(".mast");
+      (window as any).__persistedDrawer =
+        document.getElementById("tree-drawer");
+      (window as any).__persistedSearch =
+        document.getElementById("site-search");
+    });
+    const isPersisted = () =>
+      page.evaluate(() => {
+        const w = window as any;
+        return (
+          w.__persistedSidebar ===
+            document.getElementById("knowledge-sidebar") &&
+          w.__persistedMast === document.querySelector(".mast") &&
+          w.__persistedDrawer === document.getElementById("tree-drawer") &&
+          w.__persistedSearch === document.getElementById("site-search")
+        );
+      });
+    const expectPersisted = async () => {
+      expect(await isPersisted()).toBe(true);
+      // Never a hard reload, and never more than one Document navigation.
+      expect(
+        await page.evaluate(
+          () => performance.getEntriesByType("navigation").length,
+        ),
+      ).toBe(1);
+    };
+
+    // Establish sidebar scroll and resized width to verify they survive swaps.
+    const railScroll = await page.evaluate(() => {
+      const rail = document.getElementById("knowledge-sidebar")!;
+      rail.scrollTop = 140;
+      return rail.scrollTop;
+    });
+    expect(railScroll).toBeGreaterThan(50);
+    await page.locator("#sidebar-resize").focus();
+    await page.keyboard.press("ArrowRight");
+    expect(
+      await page.evaluate(() =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--sidebar-width")
+          .trim(),
+      ),
+    ).toBe("284px");
+
+    // Home -> Articles via masthead nav.
+    await page.locator('#nav a[href="/articles/"]').click();
+    await expect(page).toHaveURL(/\/articles\/$/);
+    await expect(page.locator("main h1")).toBeVisible();
+    await expectPersisted();
+    expect(
+      await page.evaluate(
+        () => document.getElementById("knowledge-sidebar")!.scrollTop,
+      ),
+    ).toBe(railScroll);
+    await expect(page.locator('#nav a[href="/articles/"]')).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.locator('#nav a[href="/"]')).not.toHaveAttribute(
+      "aria-current",
+    );
+
+    // Dark mode and Chinese interface locale must persist without flashing.
+    await choose(page.locator("#theme"), "dark");
+    await page.locator(".mast .language").click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-lang", "zh");
+    await expect(page.locator("#tree-title")).toHaveText("知识目录");
+    await expect(page).toHaveTitle("文章 · Sevenzane Journal");
+
+    // Articles -> Gradient Descent via the persisted knowledge sidebar.
+    await page
+      .locator('#knowledge-sidebar a[data-post="gradient-descent"]')
+      .first()
+      .click();
+    await expect(page).toHaveURL(gradient);
+    await expect(page.locator("h1")).toContainText("Gradient Descent");
+    await expectPersisted();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-lang", "zh");
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    expect(
+      await page.evaluate(() =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--sidebar-width")
+          .trim(),
+      ),
+    ).toBe("284px");
+    expect(await page.title()).toBe(
+      "Gradient Descent, Learning Rates, and Momentum · Sevenzane Journal",
+    );
+    const currentLinks = page.locator(
+      '#knowledge-sidebar a[data-post="gradient-descent"][aria-current="page"]',
+    );
+    expect(await currentLinks.count()).toBeGreaterThanOrEqual(2);
+    await expect(
+      page.locator(
+        '#knowledge-sidebar .branch-row[data-ancestor="true"] > .branch-link',
+      ),
+    ).toHaveText([
+      "Machine Learning",
+      "Optimization",
+      "Neural Optimization",
+    ]);
+
+    // GradientDescentSimulator hydrates and responds after client-side swap.
+    const sim = page.locator(".simulator");
+    await sim.scrollIntoViewIfNeeded();
+    await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+    await expect(sim.locator("dd").first()).toHaveText("0");
+    await sim.locator(".actions button").first().click();
+    await expect(sim.locator("dd").nth(0)).toHaveText("1");
+    await expect(sim.locator("dd").nth(1)).toHaveText("1.6");
+
+    // Top nav back to Articles in Chinese: newly swapped <main> is localized
+    // and ArticleExplorer + its SelectMenu bind cleanly.
+    await page.locator('#nav a[href="/articles/"]').click();
+    await expect(page).toHaveURL(/\/articles\/$/);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page).toHaveTitle("文章 · Sevenzane Journal");
+    await expect(page.locator("#article-filters input")).toHaveAttribute(
+      "placeholder",
+      "筛选文章…",
+    );
+    await expect(
+      page.locator('#knowledge-sidebar a[aria-current="page"]'),
+    ).toHaveCount(0);
+    await expect(
+      page.locator('#knowledge-sidebar .branch-row[data-ancestor="true"]'),
+    ).toHaveCount(0);
+    await choose(page.locator("#article-sort"), "oldest");
+    await expect(page.locator("#article-sort")).toHaveAttribute(
+      "value",
+      "oldest",
+    );
+
+    // Browser Back returns to Gradient Descent with state intact.
+    await page.goBack();
+    await expect(page).toHaveURL(gradient);
+    await expect(page.locator(".simulator")).toBeVisible();
+    await expectPersisted();
+
+    // Command palette result click performs a smooth partial swap too.
+    await page.locator("#open").click();
+    await expect(page.locator("#site-search")).toBeVisible();
+    await page.locator("#site-search input").fill("prefill");
+    await expect(page.locator("#results a").first()).toBeVisible();
+    const currentPath = new URL(page.url()).pathname;
+    const hitLinks = page.locator("#results a");
+    let targetIndex = 0;
+    for (let i = 0; i < (await hitLinks.count()); i++) {
+      const path = new URL(
+        (await hitLinks.nth(i).getAttribute("href"))!,
+        page.url(),
+      ).pathname;
+      if (path !== currentPath && path !== training) {
+        targetIndex = i;
+        break;
+      }
+    }
+    const targetHref = new URL(
+      (await hitLinks.nth(targetIndex).getAttribute("href"))!,
+      page.url(),
+    ).pathname;
+    await hitLinks.nth(targetIndex).click();
+    await expect(page).toHaveURL(new RegExp(targetHref.replace(/\//g, "\\/") + "$"));
+    await expect(page.locator("#site-search")).toBeHidden();
+    await expectPersisted();
+
+    // Sidebar click to Training Dynamics: Mermaid and Chart hydrate and work.
+    await page
+      .locator('#knowledge-sidebar a[data-post="training-dynamics"]')
+      .first()
+      .click();
+    await expect(page).toHaveURL(training);
+    await expect(page.locator("h1")).toContainText("Training Dynamics");
+    await expectPersisted();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+    await expect(page.locator("html")).toHaveAttribute("data-lang", "zh");
+    await expect(
+      page.locator(
+        '#knowledge-sidebar a[data-post="training-dynamics"][aria-current="page"]',
+      ).first(),
+    ).toBeAttached();
+    await page.locator(".mermaid-view").scrollIntoViewIfNeeded();
+    await expect(page.locator(".mermaid-view svg").first()).toBeVisible();
+    const chart = page.locator(".chart");
+    await chart.evaluate((el) =>
+      el.scrollIntoView({ block: "center", behavior: "instant" }),
+    );
+    await expect(chart.locator("canvas")).toBeVisible();
+    await expect(chart).toHaveAttribute("aria-busy", "false");
+    const chartBox = (await chart.boundingBox())!;
+    const tooltip = page.locator(".chart-tooltip");
+    let tooltipText = "";
+    for (let i = 0; i < 11 && !tooltipText; i++) {
+      await page.mouse.move(
+        chartBox.x + 46 + ((chartBox.width - 70) / 11) * (i + 0.5),
+        chartBox.y + chartBox.height / 2,
+        { steps: 3 },
+      );
+      for (let attempt = 0; attempt < 10; attempt++) {
+        if (await tooltip.isVisible()) {
+          tooltipText = (await tooltip.innerText()).trim();
+          if (tooltipText) break;
+        }
+        await page.waitForTimeout(50);
+      }
+    }
+    expect(tooltipText).toMatch(/Update \d+ · [\d.]+% of peak/);
+
+    // Persisted chrome and sidebar controls must not accumulate handlers.
+    await page.locator("#reading-toggle").click();
+    await expect(page.locator("#reading-panel")).toBeVisible();
+    await page.locator("#reading-toggle").click();
+    await expect(page.locator("#reading-panel")).toBeHidden();
+    const twisty = page
+      .locator("#knowledge-sidebar .twisty")
+      .first();
+    const wasExpanded = (await twisty.getAttribute("aria-expanded")) === "true";
+    await twisty.click();
+    await expect(twisty).toHaveAttribute(
+      "aria-expanded",
+      String(!wasExpanded),
+    );
+    await twisty.click();
+    await expect(twisty).toHaveAttribute(
+      "aria-expanded",
+      String(wasExpanded),
+    );
+
+    // Switching back to English restores English title and placeholders.
+    await page.locator(".mast .language").click();
+    await expect(page.locator("html")).toHaveAttribute("data-lang", "en");
+    expect(await page.title()).toContain("Training Dynamics");
+
+    expect(consoleErrors).toEqual([]);
+  });
 });

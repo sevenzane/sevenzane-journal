@@ -174,11 +174,26 @@ const sortId = idPrefix + "-sort";
   } from "../lib/catalog";
   import { currentLocale, translate } from "../lib/i18n";
 
-  const catalog: CatalogItem[] = JSON.parse(
-    document.getElementById("articles-catalog")!.textContent!,
-  );
-  const explorers = document.querySelectorAll<HTMLElement>(".article-explorer");
-  for (const explorer of explorers) {
+  let pageController: AbortController | undefined;
+  let boundMain: HTMLElement | null = null;
+  const initialized = new WeakSet<HTMLElement>();
+  function initExplorers() {
+    const main = document.getElementById("main-content");
+    if (main === boundMain) return;
+    pageController?.abort();
+    boundMain = main;
+    pageController = new AbortController();
+    const signal = pageController.signal;
+    const catalog: CatalogItem[] = JSON.parse(
+      document.getElementById("articles-catalog")!.textContent!,
+    );
+    const explorers = document.querySelectorAll<HTMLElement>(
+      "#main-content .article-explorer",
+    );
+    const countOfPages = explorers.length;
+    for (const explorer of explorers) {
+      if (initialized.has(explorer)) continue;
+      initialized.add(explorer);
     const {
       lockedCategory: category,
       lockedSubcategory: subcategory,
@@ -325,7 +340,7 @@ const sortId = idPrefix + "-sort";
       return search;
     }
     // Single explorers keep the public query format. Multiple instances own separate keys.
-    const prefix = explorers.length > 1 ? explorer.dataset.prefix + "." : "";
+    const prefix = countOfPages > 1 ? explorer.dataset.prefix + "." : "";
     const keys = ["q", "category", "subcategory", "tags", "sort"];
     function update(next: FilterState) {
       const filters = new URLSearchParams(render(next));
@@ -366,8 +381,8 @@ const sortId = idPrefix + "-sort";
     }
     input.addEventListener("input", (event) => {
       if (!event.isComposing) applyQuery();
-    });
-    input.addEventListener("compositionend", applyQuery);
+    }, { signal });
+    input.addEventListener("compositionend", applyQuery, { signal });
     sort.onchange = () => update({ ...state, sort: sort.value as SortKey });
     categories.forEach(
       (button) =>
@@ -392,19 +407,28 @@ const sortId = idPrefix + "-sort";
     empty.querySelector("button")!.onclick = reset;
     disclosure
       ?.querySelector("summary")
-      ?.addEventListener("click", () => (touched = true));
+      ?.addEventListener("click", () => (touched = true), { signal });
     compact.addEventListener("change", () => {
       touched = false;
       syncDisclosure(activeFilters().length);
-    });
+    }, { signal });
     document.addEventListener("localechange", () => {
       renderCount();
       renderChips();
-    });
-    window.addEventListener("popstate", restore);
+    }, { signal });
+    window.addEventListener("popstate", restore, { signal });
     restore();
     filters.hidden = false;
+    }
   }
+  initExplorers();
+  document.addEventListener("astro:before-swap", () => {
+    pageController?.abort();
+    pageController = undefined;
+    boundMain = null;
+  });
+  document.addEventListener("astro:after-swap", initExplorers);
+  document.addEventListener("astro:page-load", initExplorers);
 </script>
 
 <style>

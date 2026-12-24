@@ -157,137 +157,181 @@ const previous = group?.chapters[i - 1],
   </div>
   <script>
     import { currentLocale, translate } from "../../lib/i18n";
-    // The desktop aside and the mobile disclosure share one active heading.
-    const anchors = Array.from(
-      document.querySelectorAll<HTMLAnchorElement>(".toc a"),
-      (link) => ({ link, hash: link.hash }),
-    );
-    const headings = [
-      ...new Map(
-        anchors.map(({ hash }) => [
-          hash,
-          document.getElementById(decodeURIComponent(hash.slice(1))),
-        ]),
-      ),
-    ];
-    const article = document.querySelector<HTMLElement>(".reader article")!;
-    const progress = document.getElementById("reading-progress")!;
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      const { top, height } = article.getBoundingClientRect();
-      const distance = height - innerHeight;
-      const ratio =
-        distance > 0 ? Math.min(1, Math.max(0, -top / distance)) : 0;
-      progress.style.transform = "scaleX(" + ratio + ")";
-      progress.setAttribute("aria-valuenow", String(Math.round(100 * ratio)));
-      let current = anchors[0]?.hash;
-      for (const [hash, heading] of headings)
-        if (heading && heading.getBoundingClientRect().top <= 100) current = hash;
-      for (const { link, hash } of anchors) {
-        const active = hash === current;
-        link.classList.toggle("active", active);
-        if (active) link.setAttribute("aria-current", "location");
-        else link.removeAttribute("aria-current");
-      }
-    };
-    // Coalesce scroll, resize and layout notifications into one frame.
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(update);
-    };
-    update();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    new ResizeObserver(schedule).observe(article);
 
-    function bindCopy(
-      button: HTMLButtonElement,
-      value: () => string,
-      render: (state: "idle" | "copied" | "manual") => void,
-    ) {
-      let state: "idle" | "copied" | "manual" = "idle";
-      let timer: number;
-      const refresh = () => render(state);
-      refresh();
-      document.addEventListener("localechange", refresh);
-      button.onclick = async () => {
-        const text = value();
-        try {
-          await navigator.clipboard.writeText(text);
-          state = "copied";
-        } catch {
-          state = "manual";
+    let cleanup: (() => void) | undefined;
+
+    function initArticle() {
+      const article = document.querySelector<HTMLElement>(".reader article");
+      const progress = document.getElementById("reading-progress");
+      if (!article || !progress || article.dataset.enhanced) return;
+      article.dataset.enhanced = "true";
+      const controller = new AbortController();
+      const { signal } = controller;
+      cleanup?.();
+      cleanup = () => controller.abort();
+
+      // The desktop aside and the mobile disclosure share one active heading.
+      const anchors = Array.from(
+        document.querySelectorAll<HTMLAnchorElement>(".toc a"),
+        (link) => ({ link, hash: link.hash }),
+      );
+      const headings = [
+        ...new Map(
+          anchors.map(({ hash }) => [
+            hash,
+            document.getElementById(decodeURIComponent(hash.slice(1))),
+          ]),
+        ),
+      ];
+      let frame = 0;
+      const update = () => {
+        frame = 0;
+        const { top, height } = article.getBoundingClientRect();
+        const distance = height - innerHeight;
+        const ratio =
+          distance > 0 ? Math.min(1, Math.max(0, -top / distance)) : 0;
+        progress.style.transform = "scaleX(" + ratio + ")";
+        progress.setAttribute("aria-valuenow", String(Math.round(100 * ratio)));
+        const offset =
+          (parseFloat(
+            getComputedStyle(document.documentElement).getPropertyValue("--mast-h"),
+          ) || 76) + 32;
+        let current = anchors[0]?.hash;
+        for (const [hash, heading] of headings)
+          if (heading && heading.getBoundingClientRect().top <= offset)
+            current = hash;
+        for (const { link, hash } of anchors) {
+          const active = hash === current;
+          link.classList.toggle("active", active);
+          if (active) link.setAttribute("aria-current", "location");
+          else link.removeAttribute("aria-current");
         }
-        refresh();
-        clearTimeout(timer);
-        timer = window.setTimeout(() => {
-          state = "idle";
-          refresh();
-        }, 1800);
       };
-    }
-
-    for (const heading of document.querySelectorAll(
-      ".prose h2[id], .prose h3[id]",
-    )) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "heading-anchor";
-      button.dataset.pagefindIgnore = "";
-      bindCopy(
-        button,
+      // Coalesce scroll, resize and layout notifications into one frame.
+      const schedule = () => {
+        if (!frame) frame = requestAnimationFrame(update);
+      };
+      update();
+      window.addEventListener("scroll", schedule, { passive: true, signal });
+      window.addEventListener("resize", schedule, { signal });
+      const observer = new ResizeObserver(schedule);
+      observer.observe(article);
+      signal.addEventListener(
+        "abort",
         () => {
-          history.replaceState(history.state, "", "#" + heading.id);
-          return location.href;
+          cancelAnimationFrame(frame);
+          observer.disconnect();
         },
-        (state) => {
-          const locale = currentLocale();
-          const label = translate(
-            locale,
-            state === "idle"
-              ? "copyLink"
-              : state === "manual"
-                ? "manualLink"
-                : "copied",
-          );
-          button.lang = locale;
-          button.title = label;
-          button.setAttribute("aria-label", label);
-          button.dataset.state = state;
-          button.textContent =
-            state === "idle" ? "#" : state === "copied" ? "✓" : "!";
-        },
+        { once: true },
       );
-      // Keep the button feedback out of the heading name in screen reader navigation.
-      if (!heading.hasAttribute("aria-label") && heading.textContent?.trim())
-        heading.setAttribute("aria-label", heading.textContent.trim());
-      heading.append(button);
+
+      const timers = new Set<number>();
+      signal.addEventListener(
+        "abort",
+        () => {
+          for (const timer of timers) clearTimeout(timer);
+          timers.clear();
+        },
+        { once: true },
+      );
+
+      function bindCopy(
+        button: HTMLButtonElement,
+        value: () => string,
+        render: (state: "idle" | "copied" | "manual") => void,
+      ) {
+        let state: "idle" | "copied" | "manual" = "idle";
+        const refresh = () => render(state);
+        refresh();
+        document.addEventListener("localechange", refresh, { signal });
+        button.onclick = async () => {
+          const text = value();
+          try {
+            await navigator.clipboard.writeText(text);
+            state = "copied";
+          } catch {
+            state = "manual";
+          }
+          refresh();
+          const timer = window.setTimeout(() => {
+            timers.delete(timer);
+            state = "idle";
+            refresh();
+          }, 1800);
+          timers.add(timer);
+        };
+      }
+
+      for (const heading of article.querySelectorAll(
+        ".prose h2[id], .prose h3[id]",
+      )) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "heading-anchor";
+        button.dataset.pagefindIgnore = "";
+        bindCopy(
+          button,
+          () => {
+            history.replaceState(history.state, "", "#" + heading.id);
+            return location.href;
+          },
+          (state) => {
+            const locale = currentLocale();
+            const label = translate(
+              locale,
+              state === "idle"
+                ? "copyLink"
+                : state === "manual"
+                  ? "manualLink"
+                  : "copied",
+            );
+            button.lang = locale;
+            button.title = label;
+            button.setAttribute("aria-label", label);
+            button.dataset.state = state;
+            button.textContent =
+              state === "idle" ? "#" : state === "copied" ? "✓" : "!";
+          },
+        );
+        // Keep the button feedback out of the heading name in screen reader navigation.
+        if (!heading.hasAttribute("aria-label") && heading.textContent?.trim())
+          heading.setAttribute("aria-label", heading.textContent.trim());
+        heading.append(button);
+      }
+
+      for (const pre of article.querySelectorAll<HTMLPreElement>(
+        "pre.astro-code",
+      )) {
+        const bar = document.createElement("div"),
+          button = document.createElement("button");
+        bar.className = "codebar";
+        bar.dataset.pagefindIgnore = "";
+        const language = document.createElement("span");
+        bindCopy(
+          button,
+          () => pre.innerText,
+          (state) => {
+            const locale = currentLocale();
+            bar.lang = locale;
+            language.textContent =
+              pre.dataset.language || translate(locale, "code");
+            button.textContent = translate(
+              locale,
+              state === "idle" ? "copy" : state,
+            );
+          },
+        );
+        bar.append(language, button);
+        pre.before(bar);
+      }
     }
 
-    for (const pre of document.querySelectorAll<HTMLPreElement>(
-      "pre.astro-code",
-    )) {
-      const bar = document.createElement("div"),
-        button = document.createElement("button");
-      bar.className = "codebar";
-      bar.dataset.pagefindIgnore = "";
-      const language = document.createElement("span");
-      bindCopy(
-        button,
-        () => pre.innerText,
-        (state) => {
-          const locale = currentLocale();
-          bar.lang = locale;
-          language.textContent =
-            pre.dataset.language || translate(locale, "code");
-          button.textContent = translate(
-            locale,
-            state === "idle" ? "copy" : state,
-          );
-        },
-      );
-      bar.append(language, button);
-      pre.before(bar);
-    }
+    document.addEventListener("astro:before-swap", () => {
+      cleanup?.();
+      cleanup = undefined;
+    });
+    document.addEventListener("astro:after-swap", initArticle);
+    document.addEventListener("astro:page-load", initArticle);
+    initArticle();
   </script>
 </Layout>

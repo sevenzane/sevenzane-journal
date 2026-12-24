@@ -25,6 +25,7 @@ main {
   line-height: var(--reading-leading);
   min-height: 78vh;
   padding: 3.6rem 0 5rem;
+  scroll-margin-top: var(--mast-h);
 }
 h1,
 h2,
@@ -92,12 +93,14 @@ main:focus:not(:focus-visible) {
 }
 .mast {
   border-bottom: 1px solid var(--line);
-  position: relative;
-  z-index: 2;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: var(--paper);
 }
 .mast .wrap {
   position: relative;
-  height: 76px;
+  height: calc(var(--mast-h) - 1px);
   gap: 1rem;
 }
 .brand,
@@ -591,7 +594,7 @@ small,
 @media (max-width: 930px) {
   .mast .wrap {
     position: static;
-    height: 65px;
+    height: calc(var(--mast-h) - 1px);
     gap: 0.25rem;
   }
   .mast #menu,
@@ -819,6 +822,23 @@ body:lang(zh) {
   min-width: 0;
   container: page / inline-size;
 }
+/* ClientRouter swaps only the page column; chrome stays in place. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none !important;
+  mix-blend-mode: normal;
+}
+.page-column.page-enter {
+  animation: page-fade var(--dur-fast) var(--ease-out);
+}
+@keyframes page-fade {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
 html:has(#tree-drawer[open]) {
   overflow: hidden;
 }
@@ -901,6 +921,10 @@ html:has(#tree-drawer[open]) {
   *::after {
     box-shadow: none !important;
     transition: none !important;
+  }
+  .page-column {
+    animation: none !important;
+    opacity: 1 !important;
   }
   .select-panel,
   .mast,

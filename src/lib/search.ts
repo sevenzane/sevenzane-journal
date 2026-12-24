@@ -172,8 +172,12 @@ function articlePath(url: string) {
   );
 }
 
+let boundSearch: HTMLDialogElement | null = null;
+
 export function bindSearch() {
   const dialog = document.querySelector<HTMLDialogElement>("#site-search")!;
+  if (boundSearch === dialog) return;
+  boundSearch = dialog;
   const trigger = document.getElementById("open")!;
   const input = dialog.querySelector("input")!;
   const status = dialog.querySelector("p")!;

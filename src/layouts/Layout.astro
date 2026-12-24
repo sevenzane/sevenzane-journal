@@ -1,4 +1,5 @@
 ---
+import { ClientRouter } from "astro:transitions";
 import "@fontsource-variable/inter/index.css";
 import "@fontsource-variable/source-serif-4/index.css";
 import "../styles/global.css";
@@ -120,12 +121,13 @@ const nav = [
         }).replaceAll("<", "\\u003c")}
       />
     )}
+    <ClientRouter />
   </head>
   <body>
     <a class="skip-link" href="#main-content" data-pagefind-ignore>
       <Ui text="skipToContent" />
     </a>
-    <header class="mast" data-pagefind-ignore>
+    <header class="mast" transition:persist="masthead" data-pagefind-ignore>
       <div class="wrap flex items-center">
         <button
           id="sidebar-toggle"
@@ -231,7 +233,12 @@ const nav = [
     >
       <Icon name="arrow-up" />
     </button>
-    <dialog id="site-search" {...aria("searchArticles")} data-pagefind-ignore>
+    <dialog
+      id="site-search"
+      transition:persist="site-search"
+      {...aria("searchArticles")}
+      data-pagefind-ignore
+    >
       <div class="search-row">
         <Icon name="search" />
         <input
@@ -255,41 +262,54 @@ const nav = [
       </div>
     </dialog>
     <script is:inline>
-      // Snapshot the static English values before applying the initial preference.
-      const bindings = [];
-      for (const [suffix, attribute] of [
-        ["", null],
-        ["-aria", "aria-label"],
-        ["-title", "title"],
-        ["-placeholder", "placeholder"],
-      ]) {
-        const name = "data-zh" + suffix;
-        for (const el of document.querySelectorAll("[" + name + "]")) {
-          const en = attribute ? el.getAttribute(attribute) : el.textContent;
-          const zh = el.getAttribute(name);
-          bindings.push((chinese) => {
-            const value = chinese ? zh : en;
-            if (attribute) el.setAttribute(attribute, value);
-            else el.textContent = value;
-          });
-        }
-      }
+      // Snapshot English originals per element so ClientRouter-swapped content
+      // translates cleanly on every route without overwriting original strings.
+      const originals = new WeakMap();
+      const bindings = [
+        ["data-zh", null],
+        ["data-zh-aria", "aria-label"],
+        ["data-zh-title", "title"],
+        ["data-zh-placeholder", "placeholder"],
+      ];
       function syncLocale() {
         const chinese = root.dataset.lang === "zh";
-        for (const apply of bindings) apply(chinese);
+        for (const [name, attribute] of bindings) {
+          for (const el of document.querySelectorAll("[" + name + "]")) {
+            let map = originals.get(el);
+            if (!map) {
+              map = new Map();
+              originals.set(el, map);
+            }
+            if (!map.has(attribute)) {
+              map.set(
+                attribute,
+                attribute ? el.getAttribute(attribute) || "" : el.textContent || "",
+              );
+            }
+            const value = chinese
+              ? el.getAttribute(name) || ""
+              : map.get(attribute);
+            if (attribute) el.setAttribute(attribute, value);
+            else el.textContent = value;
+          }
+        }
         for (const label of document.querySelectorAll(".language span"))
           label.lang = chinese ? "en" : "zh-CN";
         document.dispatchEvent(new Event("localechange"));
       }
-      for (const button of document.querySelectorAll(".language")) {
-        button.onclick = () => {
-          setLocale(root.lang === "en" ? "zh-CN" : "en");
-          try {
-            localStorage.setItem("locale", root.lang);
-          } catch {}
-          syncLocale();
-        };
-      }
+      document.addEventListener("click", (event) => {
+        const button =
+          event.target instanceof Element
+            ? event.target.closest(".language")
+            : null;
+        if (!button) return;
+        setLocale(root.lang === "en" ? "zh-CN" : "en");
+        try {
+          localStorage.setItem("locale", root.lang);
+        } catch {}
+        syncLocale();
+      });
+      document.addEventListener("astro:after-swap", syncLocale);
       if (root.dataset.lang === "zh") syncLocale();
       delete root.dataset.localePending;
       const theme = document.getElementById("theme");
@@ -303,90 +323,182 @@ const nav = [
     </script>
     <script>
       import { bindSearch } from "../lib/search";
-      import { bindNavMenu } from "../lib/navmenu";
+      import { bindNavMenu, setNavOpen } from "../lib/navmenu";
       bindNavMenu();
-      const back = document.querySelector<HTMLButtonElement>("#back-to-top")!;
-      const inFlow =
-        document.querySelector<HTMLButtonElement>("#back-to-top-footer")!;
-      const main = document.getElementById("main-content")!;
-      const toTop = () => {
-        main.focus({ preventScroll: true });
-        window.scrollTo({ top: 0, behavior: "auto" });
-      };
-      back.onclick = toTop;
-      inFlow.onclick = toTop;
-      // The floating control may only sit in empty margin: never over text,
-      // media or another control. Elements that merely lay out children and
-      // paint nothing themselves do not count, so the footer copy takes over
-      // whenever the page column reaches the bottom-right corner.
-      // 44px control, its 1rem offset and 8px of clear gutter.
-      const footprint = 44 + 16 + 8;
-      const painted =
-        "a,button,input,select,textarea,summary,img,svg,canvas,video,label";
-      function paints(el: Element) {
-        if (el.matches(painted)) return true;
-        const style = getComputedStyle(el);
-        const border = ["top", "right", "bottom", "left"].reduce(
-          (sum, side) =>
-            sum + parseFloat(style.getPropertyValue("border-" + side + "-width")),
-          0,
-        );
-        return (
-          style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
-          style.backgroundImage !== "none" ||
-          style.boxShadow !== "none" ||
-          border > 0 ||
-          Array.from(el.childNodes).some(
-            (node) => node.nodeType === 3 && node.textContent!.trim() !== "",
-          )
-        );
+      bindSearch();
+
+      function syncNavCurrent() {
+        const current = location.pathname;
+        for (const link of document.querySelectorAll<HTMLAnchorElement>("#nav a")) {
+          const href = new URL(link.href, location.origin).pathname;
+          const active = href === "/" ? current === "/" : current.startsWith(href);
+          if (active) link.setAttribute("aria-current", "page");
+          else link.removeAttribute("aria-current");
+        }
       }
-      const footer = document.querySelector("footer")!;
-      function floats() {
-        if (window.innerWidth < 1280) return false;
-        // Layout boxes exclude a classic scrollbar, so compare against the
-        // client width rather than the window width.
-        const limit = document.documentElement.clientWidth - footprint;
-        for (const root of [main, footer]) {
-          for (const el of root.querySelectorAll("*")) {
-            // The in-flow copy is the fallback itself, never an obstacle.
-            if (el === inFlow || inFlow.contains(el)) continue;
-            const box = el.getBoundingClientRect();
-            if (box.right <= limit || (!box.width && !box.height)) continue;
-            if (getComputedStyle(el).position === "fixed") continue;
-            if (paints(el)) return false;
+
+      document.addEventListener("astro:before-swap", (event) => {
+        // Preserve live preferences and width on the incoming document root so
+        // swapRootAttributes never flashes theme, locale, width or sidebar state.
+        const from = document.documentElement;
+        const to = event.newDocument.documentElement;
+        for (const name of [
+          "data-theme",
+          "data-mode",
+          "data-lang",
+          "lang",
+          "data-width",
+          "data-sidebar",
+          "data-floating-top",
+        ]) {
+          const value = from.getAttribute(name);
+          if (value !== null) to.setAttribute(name, value);
+          else to.removeAttribute(name);
+        }
+        to.style.cssText = from.style.cssText;
+        to.removeAttribute("data-locale-pending");
+
+        setNavOpen(false);
+        const panel = document.getElementById("reading-panel");
+        if (panel) panel.hidden = true;
+        document
+          .getElementById("reading-toggle")
+          ?.setAttribute("aria-expanded", "false");
+        if ("popover" in HTMLElement.prototype) {
+          for (const popover of document.querySelectorAll<HTMLElement>(
+            ".select-panel:popover-open",
+          )) {
+            popover.hidePopover();
           }
         }
-        return true;
-      }
-      let floating = false;
-      let frame = 0;
-      let stale = true;
-      function render() {
-        frame = 0;
-        if (stale) {
-          floating = floats();
-          stale = false;
+        const search = document.querySelector<HTMLDialogElement>("#site-search");
+        if (search?.open) search.close();
+      });
+
+      let pageController: AbortController | undefined;
+      function initBackToTop() {
+        pageController?.abort();
+        const controller = new AbortController();
+        pageController = controller;
+        const { signal } = controller;
+        const back = document.querySelector<HTMLButtonElement>("#back-to-top")!;
+        const inFlow =
+          document.querySelector<HTMLButtonElement>("#back-to-top-footer")!;
+        const main = document.getElementById("main-content")!;
+        const footer = document.querySelector<HTMLElement>("footer")!;
+        if (!back || !inFlow || !main) return;
+        const toTop = () => {
+          main.focus({ preventScroll: true });
+          window.scrollTo({ top: 0, behavior: "auto" });
+        };
+        back.onclick = toTop;
+        inFlow.onclick = toTop;
+        // The floating control may only sit in empty margin: never over text,
+        // media or another control. Elements that merely lay out children and
+        // paint nothing themselves do not count, so the footer copy takes over
+        // whenever the page column reaches the bottom-right corner.
+        // 44px control, its 1rem offset and 8px of clear gutter.
+        const footprint = 44 + 16 + 8;
+        const painted =
+          "a,button,input,select,textarea,summary,img,svg,canvas,video,label";
+        function paints(el: Element) {
+          if (el.matches(painted)) return true;
+          const style = getComputedStyle(el);
+          const border = ["top", "right", "bottom", "left"].reduce(
+            (sum, side) =>
+              sum +
+              parseFloat(style.getPropertyValue("border-" + side + "-width")),
+            0,
+          );
+          return (
+            style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+            style.backgroundImage !== "none" ||
+            style.boxShadow !== "none" ||
+            border > 0 ||
+            Array.from(el.childNodes).some(
+              (node) =>
+                node.nodeType === 3 && node.textContent!.trim() !== "",
+            )
+          );
         }
-        back.hidden = !floating || window.scrollY <= 320;
-        inFlow.hidden = floating;
-        // The footer only reserves the corner while the float can appear.
-        document.documentElement.dataset.floatingTop = String(floating);
+        function floats() {
+          if (window.innerWidth < 1280) return false;
+          // Layout boxes exclude a classic scrollbar, so compare against the
+          // client width rather than the window width.
+          const limit = document.documentElement.clientWidth - footprint;
+          for (const container of [main, footer]) {
+            for (const el of container.querySelectorAll("*")) {
+              // The in-flow copy is the fallback itself, never an obstacle.
+              if (el === inFlow || inFlow.contains(el)) continue;
+              const box = el.getBoundingClientRect();
+              if (box.right <= limit || (!box.width && !box.height)) continue;
+              if (getComputedStyle(el).position === "fixed") continue;
+              if (paints(el)) return false;
+            }
+          }
+          return true;
+        }
+        let floating = false;
+        let frame = 0;
+        let stale = true;
+        function render() {
+          frame = 0;
+          if (stale) {
+            floating = floats();
+            stale = false;
+          }
+          back.hidden = !floating || window.scrollY <= 320;
+          inFlow.hidden = floating;
+          document.documentElement.dataset.floatingTop = String(floating);
+        }
+        function schedule(remeasure = false) {
+          stale = stale || remeasure;
+          if (!frame) frame = requestAnimationFrame(render);
+        }
+        render();
+        window.addEventListener("scroll", () => schedule(), {
+          passive: true,
+          signal,
+        });
+        window.addEventListener("resize", () => schedule(true), { signal });
+        const observer = new ResizeObserver(() => schedule(true));
+        observer.observe(main);
+        if (footer) observer.observe(footer);
+        observer.observe(document.body);
+        signal.addEventListener(
+          "abort",
+          () => {
+            cancelAnimationFrame(frame);
+            observer.disconnect();
+          },
+          { once: true },
+        );
       }
-      // Scrolling only toggles the float; layout changes remeasure it once per
-      // frame.
-      function schedule(remeasure = false) {
-        stale = stale || remeasure;
-        if (!frame) frame = requestAnimationFrame(render);
-      }
-      render();
-      window.addEventListener("scroll", () => schedule(), { passive: true });
-      window.addEventListener("resize", () => schedule(true));
-      const observer = new ResizeObserver(() => schedule(true));
-      observer.observe(main);
-      observer.observe(footer);
-      observer.observe(document.body);
-      bindSearch();
+      initBackToTop();
+
+      document.addEventListener("astro:before-swap", () => {
+        pageController?.abort();
+        pageController = undefined;
+      });
+      document.addEventListener("astro:after-swap", () => {
+        syncNavCurrent();
+        initBackToTop();
+        const column = document.querySelector<HTMLElement>(".page-column");
+        if (column) {
+          column.classList.remove("page-enter");
+          void column.offsetWidth;
+          column.classList.add("page-enter");
+          column.addEventListener(
+            "animationend",
+            () => column.classList.remove("page-enter"),
+            { once: true },
+          );
+        }
+      });
+      document.addEventListener("astro:page-load", () => {
+        syncNavCurrent();
+        initBackToTop();
+      });
     </script>
   </body>
 </html>

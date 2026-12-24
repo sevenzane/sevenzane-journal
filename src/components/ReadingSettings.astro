@@ -92,110 +92,114 @@ const adjustments = [
     type ReadingPrefs,
   } from "../lib/prefs";
   import { setNavOpen } from "../lib/navmenu";
-  const root = document.documentElement;
-  const toggle = document.querySelector<HTMLButtonElement>("#reading-toggle")!;
   const panel = document.querySelector<HTMLElement>("#reading-panel")!;
-  const close = panel.querySelector<HTMLButtonElement>("#reading-close")!;
-  const segments =
-    panel.querySelectorAll<HTMLButtonElement>("[data-mode-width]");
-  const controls = (["fontScale", "leading"] as const).map((key) => {
-    const input = panel.querySelector<HTMLInputElement>("#" + key)!;
-    const row = input.closest<HTMLElement>(".adjustment")!;
-    const [minus, plus] = row.querySelectorAll("button");
-    const output = row.querySelector("output")!;
-    const update = () => save({ ...prefs, [key]: input.valueAsNumber });
-    function adjust(increase: boolean) {
-      if (increase) input.stepUp();
-      else input.stepDown();
-      update();
+  if (!panel.dataset.bound) {
+    panel.dataset.bound = "true";
+    const root = document.documentElement;
+    const toggle = document.querySelector<HTMLButtonElement>("#reading-toggle")!;
+
+    const close = panel.querySelector<HTMLButtonElement>("#reading-close")!;
+    const segments =
+      panel.querySelectorAll<HTMLButtonElement>("[data-mode-width]");
+    const controls = (["fontScale", "leading"] as const).map((key) => {
+      const input = panel.querySelector<HTMLInputElement>("#" + key)!;
+      const row = input.closest<HTMLElement>(".adjustment")!;
+      const [minus, plus] = row.querySelectorAll("button");
+      const output = row.querySelector("output")!;
+      const update = () => save({ ...prefs, [key]: input.valueAsNumber });
+      function adjust(increase: boolean) {
+        if (increase) input.stepUp();
+        else input.stepDown();
+        update();
+      }
+      input.addEventListener("input", update);
+      minus.onclick = () => adjust(false);
+      plus.onclick = () => adjust(true);
+      row.addEventListener(
+        "wheel",
+        (event) => {
+          if (!event.deltaY || event.ctrlKey) return;
+          const increase = event.deltaY < 0;
+          if (increase ? plus.disabled : minus.disabled) return;
+          event.preventDefault();
+          adjust(increase);
+        },
+        { passive: false },
+      );
+      return () => {
+        const value = prefs[key];
+        input.value = String(value);
+        output.value =
+          key === "fontScale" ? Math.round(value * 100) + "%" : value.toFixed(2);
+        input.setAttribute("aria-valuetext", output.value);
+        minus.disabled = value <= Number(input.min);
+        plus.disabled = value >= Number(input.max);
+      };
+    });
+    let prefs = clampPrefs({
+      width: root.dataset.width,
+      fontScale: parseFloat(root.style.getPropertyValue("--font-scale")),
+      leading: parseFloat(root.style.getPropertyValue("--reading-leading")),
+    });
+    function render() {
+      segments.forEach((button) =>
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.modeWidth === prefs.width),
+        ),
+      );
+      controls.forEach((refresh) => refresh());
     }
-    input.addEventListener("input", update);
-    minus.onclick = () => adjust(false);
-    plus.onclick = () => adjust(true);
-    row.addEventListener(
-      "wheel",
-      (event) => {
-        if (!event.deltaY || event.ctrlKey) return;
-        const increase = event.deltaY < 0;
-        if (increase ? plus.disabled : minus.disabled) return;
-        event.preventDefault();
-        adjust(increase);
-      },
-      { passive: false },
-    );
-    return () => {
-      const value = prefs[key];
-      input.value = String(value);
-      output.value =
-        key === "fontScale" ? Math.round(value * 100) + "%" : value.toFixed(2);
-      input.setAttribute("aria-valuetext", output.value);
-      minus.disabled = value <= Number(input.min);
-      plus.disabled = value >= Number(input.max);
-    };
-  });
-  let prefs = clampPrefs({
-    width: root.dataset.width,
-    fontScale: parseFloat(root.style.getPropertyValue("--font-scale")),
-    leading: parseFloat(root.style.getPropertyValue("--reading-leading")),
-  });
-  function render() {
-    segments.forEach((button) =>
-      button.setAttribute(
-        "aria-pressed",
-        String(button.dataset.modeWidth === prefs.width),
-      ),
-    );
-    controls.forEach((refresh) => refresh());
-  }
-  function save(next: ReadingPrefs) {
-    prefs = clampPrefs(next);
-    applyPrefs(prefs);
+    function save(next: ReadingPrefs) {
+      prefs = clampPrefs(next);
+      applyPrefs(prefs);
+      render();
+      try {
+        localStorage.setItem(STORAGE_KEY, serializePrefs(prefs));
+      } catch {}
+    }
     render();
-    try {
-      localStorage.setItem(STORAGE_KEY, serializePrefs(prefs));
-    } catch {}
+    segments.forEach(
+      (button, i) =>
+        (button.onclick = () => save({ ...prefs, width: widths[i] })),
+    );
+    panel.querySelector<HTMLButtonElement>("#reading-reset")!.onclick = () =>
+      save(DEFAULT_PREFS);
+    function setOpen(open: boolean, restore = false) {
+      panel.hidden = !open;
+      toggle.setAttribute("aria-expanded", String(open));
+      if (open) {
+        setNavOpen(false);
+        close.focus({ preventScroll: true });
+      } else if (restore) toggle.focus({ preventScroll: true });
+    }
+    const themes = document.getElementById("theme-options")!;
+    themes.addEventListener("beforetoggle", (event) => {
+      if ((event as ToggleEvent).newState === "open") setOpen(false);
+    });
+    toggle.onclick = () => {
+      if ("popover" in HTMLElement.prototype && themes.matches(":popover-open"))
+        themes.hidePopover();
+      setOpen(!!panel.hidden);
+    };
+    close.onclick = () => setOpen(false, true);
+    document.addEventListener("keydown", (event) => {
+      if (!panel.hidden && event.key === "Escape" && !event.isComposing)
+        setOpen(false, true);
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")
+        setOpen(false);
+    });
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (
+        !panel.hidden &&
+        target instanceof Element &&
+        !panel.contains(target) &&
+        !target.closest("#reading-toggle,.mast .language")
+      )
+        setOpen(false);
+    });
   }
-  render();
-  segments.forEach(
-    (button, i) =>
-      (button.onclick = () => save({ ...prefs, width: widths[i] })),
-  );
-  panel.querySelector<HTMLButtonElement>("#reading-reset")!.onclick = () =>
-    save(DEFAULT_PREFS);
-  function setOpen(open: boolean, restore = false) {
-    panel.hidden = !open;
-    toggle.setAttribute("aria-expanded", String(open));
-    if (open) {
-      setNavOpen(false);
-      close.focus({ preventScroll: true });
-    } else if (restore) toggle.focus({ preventScroll: true });
-  }
-  const themes = document.getElementById("theme-options")!;
-  themes.addEventListener("beforetoggle", (event) => {
-    if ((event as ToggleEvent).newState === "open") setOpen(false);
-  });
-  toggle.onclick = () => {
-    if ("popover" in HTMLElement.prototype && themes.matches(":popover-open"))
-      themes.hidePopover();
-    setOpen(!!panel.hidden);
-  };
-  close.onclick = () => setOpen(false, true);
-  document.addEventListener("keydown", (event) => {
-    if (!panel.hidden && event.key === "Escape" && !event.isComposing)
-      setOpen(false, true);
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")
-      setOpen(false);
-  });
-  document.addEventListener("click", (event) => {
-    const target = event.target;
-    if (
-      !panel.hidden &&
-      target instanceof Element &&
-      !panel.contains(target) &&
-      !target.closest("#reading-toggle,.mast .language")
-    )
-      setOpen(false);
-  });
 </script>
 <style>
   #reading-toggle,
@@ -217,7 +221,7 @@ const adjustments = [
     position: absolute;
     top: calc(100% + 0.5rem);
     right: 0;
-    z-index: 3;
+    z-index: 30;
     width: min(324px, 100vw - 1.5rem);
     max-height: calc(100dvh - 100px);
     overflow: auto;

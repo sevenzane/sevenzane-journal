@@ -33,9 +33,9 @@
 }
 aside.toc {
   position: sticky;
-  top: 2rem;
+  top: calc(var(--mast-h) + 1.5rem);
   align-self: start;
-  max-height: 85vh;
+  max-height: calc(100dvh - var(--mast-h) - 2.5rem);
   overflow: auto;
 }
 .toc a {
@@ -87,10 +87,9 @@ details.toc {
     font-size: calc(1.4rem * var(--font-scale));
   }
 }
-.prose h2,
-.prose h3 {
+.prose :is(h2, h3) {
   margin: 1.65em 0 0.7em;
-  scroll-margin-top: 2rem;
+  scroll-margin-top: calc(var(--mast-h) + 1.5rem);
 }
 .prose a {
   text-decoration: underline;
@@ -457,8 +456,10 @@ html[data-lang="zh"] .simulator:lang(en) {
 
 #reading-progress {
   position: fixed;
-  inset: 0 0 auto;
-  z-index: 4;
+  left: 0;
+  right: 0;
+  top: var(--mast-h);
+  z-index: 21;
   height: 2px;
   pointer-events: none;
   background: var(--accent);

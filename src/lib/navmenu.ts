@@ -37,9 +37,12 @@ export function setNavOpen(open: boolean, restore = false) {
   else if (restore) menu.focus({ preventScroll: true });
 }
 
+let navBound = false;
 export function bindNavMenu() {
+  if (navBound) return;
   const { nav, menu } = parts();
   if (!nav || !menu) return;
+  navBound = true;
   const compact = matchMedia(COMPACT);
   const inside = (target: EventTarget | null) =>
     target instanceof Node && (menu.contains(target) || nav.contains(target));

@@ -33,15 +33,17 @@ const directMatches = [
   is:inline
   type="application/json"
   id="articles-catalog"
+  transition:persist="articles-catalog"
   data-pagefind-ignore
   set:html={catalog}
 />
 <dialog
   id="tree-drawer"
+  transition:persist="tree-drawer"
   data-pagefind-ignore
   {...aria("knowledgeTree")}
 ></dialog>
-<div class="sidebar-shell" data-pagefind-ignore>
+<div class="sidebar-shell" transition:persist="sidebar" data-pagefind-ignore>
   <aside id="knowledge-sidebar" data-pagefind-ignore aria-labelledby="tree-title">
     <div class="tree-head">
       <strong id="tree-title">
@@ -165,299 +167,337 @@ const directMatches = [
 
   const root = document.documentElement;
   const rail = document.getElementById("knowledge-sidebar")!;
-  const toggle = document.getElementById("sidebar-toggle")!;
-  const drawer = document.querySelector<HTMLDialogElement>("#tree-drawer")!;
-  const desktop = matchMedia("(min-width: 1280px)");
-  const shell = rail.parentElement!;
-  const workspace = shell.parentElement!;
-  const handle = document.getElementById("sidebar-resize")!;
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  let motionTimer: number;
-  function endMotion() {
-    clearTimeout(motionTimer);
-    delete root.dataset.sidebarAnimating;
-  }
-  workspace.addEventListener("transitionend", (event) => {
-    if (
-      event.target === workspace &&
-      event.propertyName === "grid-template-columns"
-    )
-      endMotion();
-  });
-  reduced.addEventListener("change", endMotion);
-
-  function revealCurrent() {
-    const link = rail.querySelector<HTMLElement>('a[aria-current="page"]');
-    if (!link || !rail.clientWidth) return;
-    const bounds = link.getBoundingClientRect();
-    const view = rail.getBoundingClientRect();
-    const top = view.top + parseFloat(getComputedStyle(rail).scrollPaddingTop);
-    const bottom = Math.min(view.bottom, window.innerHeight);
-    if (bounds.top >= top && bounds.bottom <= bottom) return;
-    // Keep article anchors and restored document scroll independent of the tree.
-    const options = {
-      block: "nearest",
-      behavior: "instant",
-      container: "nearest",
-    } as const;
-    link.scrollIntoView(options);
-    // Before the header scrolls away, part of the full-height rail is offscreen.
-    const excess = link.getBoundingClientRect().bottom - bottom;
-    if (excess > 0) rail.scrollTop += Math.ceil(excess);
-  }
-
-  function syncLayout() {
-    if (desktop.matches && drawer.open) drawer.close();
-    if (!drawer.open && rail.parentElement === drawer) shell.prepend(rail);
-    const expanded = desktop.matches
-      ? root.dataset.sidebar === "open"
-      : drawer.open;
-    shell.inert = !desktop.matches || !expanded;
-    rail.inert = !expanded;
-    toggle.setAttribute("aria-expanded", String(expanded));
-  }
-  function focusToggle() {
-    toggle.focus({ preventScroll: true });
-    if (toggle.matches(":focus-visible") && toggle.getBoundingClientRect().top < 0)
-      toggle.scrollIntoView({ block: "center", behavior: "instant" });
-  }
-  function dock() {
-    const collapsed = root.dataset.sidebar === "open";
-    if (!reduced.matches && !root.hasAttribute("data-resizing")) {
-      root.dataset.sidebarAnimating = "";
+  if (!rail.dataset.bound) {
+    rail.dataset.bound = "true";
+    const toggle = document.getElementById("sidebar-toggle")!;
+    const drawer = document.querySelector<HTMLDialogElement>("#tree-drawer")!;
+    const desktop = matchMedia("(min-width: 1280px)");
+    const shell = rail.parentElement!;
+    const workspace = shell.parentElement!;
+    const handle = document.getElementById("sidebar-resize")!;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let motionTimer: number;
+    function endMotion() {
       clearTimeout(motionTimer);
-      motionTimer = window.setTimeout(endMotion, 300);
+      delete root.dataset.sidebarAnimating;
     }
-    root.dataset.sidebar = collapsed ? "collapsed" : "open";
-    try {
-      localStorage.setItem("sidebar-collapsed", String(collapsed));
-    } catch {}
-    syncLayout();
-    if (collapsed) focusToggle();
-    else revealCurrent();
-  }
-  bindSidebarResize(handle, desktop, dock, endMotion);
-  toggle.onclick = () => {
-    if (desktop.matches) {
-      dock();
-      return;
-    }
-    setNavOpen(false);
-    drawer.append(rail);
-    rail.inert = false;
-    drawer.showModal();
-    closeButton.focus();
-    syncLayout();
-    layoutTags();
-    revealCurrent();
-  };
-  const closeButton = document.getElementById("tree-close")!;
-  closeButton.onclick = () => drawer.close();
-  document.getElementById("tree-collapse")!.onclick = dock;
-  drawer.onclose = syncLayout;
-  drawer.onclick = (event) => {
-    if (event.target === drawer) drawer.close();
-  };
-  drawer.onkeydown = (event) => {
-    if (event.key === "Escape" && !event.isComposing) {
-      event.preventDefault();
-      drawer.close();
-    }
-  };
-  desktop.addEventListener("change", () => {
-    endMotion();
-    syncLayout();
-    layoutTags();
-    if (desktop.matches) revealCurrent();
-  });
-  // Hiding the dock can clear document.activeElement before the media query fires.
-  shell.addEventListener("focusout", (event) => {
-    if (!event.relatedTarget && !desktop.matches && !drawer.open) {
-      focusToggle();
-    }
-  });
-  syncLayout();
+    workspace.addEventListener("transitionend", (event) => {
+      if (
+        event.target === workspace &&
+        event.propertyName === "grid-template-columns"
+      )
+        endMotion();
+    });
+    reduced.addEventListener("change", endMotion);
 
-  const catalog: CatalogItem[] = JSON.parse(
-    document.getElementById("articles-catalog")!.textContent!,
-  );
-  const controls = rail.querySelector<HTMLElement>(".tree-controls")!;
-  const input = controls.querySelector("input")!;
-  const sort = controls.querySelector<HTMLButtonElement>(".select-trigger")!;
-  const clear = document.getElementById("tree-clear")!;
-  const empty = document.getElementById("tree-empty")!;
-  const pills = controls.querySelectorAll<HTMLButtonElement>("[data-tree-tag]");
-  const tagControls = controls.querySelectorAll<HTMLButtonElement>(
-    "[data-tree-tag], [data-match-tag]",
-  );
-  const selected = new Set<string>();
-  const summary = document.getElementById("tree-summary")!;
-  const matchList = controls.querySelector<HTMLElement>(".tree-matches")!;
-  const directLinks = Array.from(
-    matchList.querySelectorAll<HTMLElement>("[data-match-name]"),
-    (link) => ({
-      link,
-      name: link.dataset.matchName!,
-      count: link.querySelector(".match-count")!,
-      ids: JSON.parse(link.dataset.matchPosts!) as string[],
-    }),
-  );
-  let counts: { articles: number; direct: number } | undefined;
-  function renderSummary() {
-    summary.textContent = counts
-      ? translate(currentLocale(), "treeSummary", counts.articles).replace(
-          "{matches}",
-          String(counts.direct),
-        )
-      : "";
-  }
-  document.addEventListener("localechange", renderSummary);
-
-  // The drawer wraps the tag row instead of scrolling it sideways: the first
-  // row stays visible with a toggle for the rest, and a selected tag never
-  // hides behind the fold.
-  const tagBox = controls.querySelector<HTMLElement>(".tree-tags")!;
-  const tagPills = Array.from(pills);
-  const moreTags = tagBox.querySelector<HTMLButtonElement>(".tree-tags-more")!;
-  let tagsExpanded = false;
-  function renderTagToggle(hidden: number) {
-    moreTags.hidden = desktop.matches || (hidden === 0 && !tagsExpanded);
-    moreTags.setAttribute("aria-expanded", String(tagsExpanded));
-    moreTags.textContent = tagsExpanded
-      ? translate(currentLocale(), "fewerTags")
-      : translate(currentLocale(), "moreTags", hidden);
-  }
-  function layoutTags() {
-    if (desktop.matches) {
-      for (const pill of tagPills) pill.hidden = false;
-      renderTagToggle(0);
-      return;
+    function revealCurrent() {
+      const link = rail.querySelector<HTMLElement>('a[aria-current="page"]');
+      if (!link || !rail.clientWidth) return;
+      const bounds = link.getBoundingClientRect();
+      const view = rail.getBoundingClientRect();
+      const top = view.top + parseFloat(getComputedStyle(rail).scrollPaddingTop);
+      const bottom = Math.min(view.bottom, window.innerHeight) - 4;
+      if (bounds.top >= top && bounds.bottom <= bottom) return;
+      // Keep article anchors and restored document scroll independent of the tree.
+      const options = {
+        block: "nearest",
+        behavior: "instant",
+        container: "nearest",
+      } as const;
+      link.scrollIntoView(options);
+      const excess = link.getBoundingClientRect().bottom - bottom;
+      if (excess > 0) rail.scrollTop += Math.ceil(excess);
     }
-    for (const pill of tagPills) pill.hidden = false;
-    moreTags.hidden = true;
-    if (!tagsExpanded) {
-      const first = tagPills[0]?.getBoundingClientRect().top ?? 0;
-      for (const pill of tagPills) {
-        const pressed = pill.getAttribute("aria-pressed") === "true";
-        pill.hidden =
-          !pressed &&
-          pill.getBoundingClientRect().top > first + pill.offsetHeight / 2;
+
+    const normalizePath = (path: string) =>
+      path.endsWith("/") ? path : path + "/";
+    function syncCurrent() {
+      const current = normalizePath(location.pathname);
+      for (const link of rail.querySelectorAll<HTMLAnchorElement>(
+        "a.branch-link[href], a[data-post][href]",
+      )) {
+        const href = normalizePath(new URL(link.href, location.origin).pathname);
+        if (href === current) link.setAttribute("aria-current", "page");
+        else link.removeAttribute("aria-current");
+      }
+      for (const row of rail.querySelectorAll<HTMLElement>(".branch-row")) {
+        const branch = row.parentElement!;
+        const ownCurrent =
+          row.querySelector<HTMLAnchorElement>(":scope > .branch-link")
+            ?.getAttribute("aria-current") === "page";
+        const holdsCurrent = !!branch.querySelector(
+          ':scope > .branches a[aria-current="page"]',
+        );
+        if (!ownCurrent && holdsCurrent) row.dataset.ancestor = "true";
+        else delete row.dataset.ancestor;
       }
     }
-    renderTagToggle(tagPills.filter((pill) => pill.hidden).length);
-  }
-  moreTags.onclick = () => {
-    tagsExpanded = !tagsExpanded;
-    layoutTags();
-  };
-  document.addEventListener("localechange", () =>
-    renderTagToggle(tagPills.filter((pill) => pill.hidden).length),
-  );
-  let tagFrame = 0;
-  window.addEventListener("resize", () => {
-    if (!tagFrame)
-      tagFrame = requestAnimationFrame(() => {
-        tagFrame = 0;
-        layoutTags();
-      });
-  });
-  const postLinks = rail.querySelectorAll<HTMLAnchorElement>("[data-post]");
-  const categoryLinks = new Map<string, HTMLAnchorElement>();
-  for (const link of postLinks)
-    if (link.closest('[data-group="categories"]'))
-      categoryLinks.set(link.dataset.post!, link);
+    document.addEventListener("astro:before-swap", () => {
+      if (drawer.open) drawer.close();
+      if (rail.parentElement === drawer) shell.prepend(rail);
+      syncLayout();
+    });
+    const onPageChange = () => {
+      syncCurrent();
+      revealCurrent();
+    };
+    document.addEventListener("astro:after-swap", onPageChange);
+    document.addEventListener("astro:page-load", onPageChange);
 
-  const branchNodes = rail.querySelectorAll<HTMLElement>(".tree-branch");
-  const folders = Array.from(branchNodes, (folder) => {
-    const branches = folder.querySelector<HTMLElement>(":scope > .branches")!;
-    const twisty = folder.querySelector<HTMLButtonElement>(".twisty")!;
-    const number = folder.querySelector(".number")!;
-    // Parent totals include all descendants, even when a child is collapsed.
-    const links = branches.querySelectorAll<HTMLAnchorElement>("[data-post]");
-    function expand(open: boolean) {
-      branches.hidden = !open;
-      twisty.setAttribute("aria-expanded", String(open));
+    function syncLayout() {
+      if (desktop.matches && drawer.open) drawer.close();
+      if (!drawer.open && rail.parentElement === drawer) shell.prepend(rail);
+      const expanded = desktop.matches
+        ? root.dataset.sidebar === "open"
+        : drawer.open;
+      shell.inert = !desktop.matches || !expanded;
+      rail.inert = !expanded;
+      toggle.setAttribute("aria-expanded", String(expanded));
     }
-    twisty.onclick = () => expand(!!branches.hidden);
-    return { folder, links, number, expand };
-  });
-  function render() {
-    const matches = sortCatalog(
-      filterCatalog(catalog, {
-        query: input.value,
-        category: "",
-        subcategory: "",
-        tags: [...selected],
-      }),
-      sort.value as SortKey,
+    function focusToggle() {
+      toggle.focus({ preventScroll: true });
+      if (toggle.matches(":focus-visible") && toggle.getBoundingClientRect().top < 0)
+        toggle.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+    function dock() {
+      const collapsed = root.dataset.sidebar === "open";
+      if (!reduced.matches && !root.hasAttribute("data-resizing")) {
+        root.dataset.sidebarAnimating = "";
+        clearTimeout(motionTimer);
+        motionTimer = window.setTimeout(endMotion, 300);
+      }
+      root.dataset.sidebar = collapsed ? "collapsed" : "open";
+      try {
+        localStorage.setItem("sidebar-collapsed", String(collapsed));
+      } catch {}
+      syncLayout();
+      if (collapsed) focusToggle();
+      else revealCurrent();
+    }
+    bindSidebarResize(handle, desktop, dock, endMotion);
+    toggle.onclick = () => {
+      if (desktop.matches) {
+        dock();
+        return;
+      }
+      setNavOpen(false);
+      drawer.append(rail);
+      rail.inert = false;
+      drawer.showModal();
+      closeButton.focus();
+      syncLayout();
+      layoutTags();
+      revealCurrent();
+    };
+    const closeButton = document.getElementById("tree-close")!;
+    closeButton.onclick = () => drawer.close();
+    document.getElementById("tree-collapse")!.onclick = dock;
+    drawer.onclose = syncLayout;
+    drawer.onclick = (event) => {
+      if (event.target === drawer) drawer.close();
+    };
+    drawer.onkeydown = (event) => {
+      if (event.key === "Escape" && !event.isComposing) {
+        event.preventDefault();
+        drawer.close();
+      }
+    };
+    desktop.addEventListener("change", () => {
+      endMotion();
+      syncLayout();
+      layoutTags();
+      if (desktop.matches) revealCurrent();
+    });
+    // Hiding the dock can clear document.activeElement before the media query fires.
+    shell.addEventListener("focusout", (event) => {
+      if (!event.relatedTarget && !desktop.matches && !drawer.open) {
+        focusToggle();
+      }
+    });
+    syncLayout();
+
+    const catalog: CatalogItem[] = JSON.parse(
+      document.getElementById("articles-catalog")!.textContent!,
     );
-    const query = input.value.trim().toLowerCase();
-    const active = !!query || selected.size > 0;
-    const visible = new Set(matches.map((item) => item.id));
-    let direct = 0;
-    for (const { link, name, ids, count } of directLinks) {
-      link.hidden = !query || !name.includes(query);
-      if (link.hidden) continue;
-      const total = ids.filter((id) => visible.has(id)).length;
-      link.hidden = total === 0;
-      if (!total) continue;
-      count.textContent = String(total);
-      direct++;
-    }
-    matchList.hidden = !query;
-    counts = query ? { articles: visible.size, direct } : undefined;
-    renderSummary();
-    clear.hidden = !active && sort.value === DEFAULT_FILTER.sort;
-    empty.hidden = matches.length > 0;
-    for (const pill of tagControls)
-      pill.setAttribute(
-        "aria-pressed",
-        String(selected.has(pill.dataset.treeTag ?? pill.dataset.matchTag!)),
-      );
-    // Series links stay in the chapter order supplied by journal().
-    for (const link of postLinks) link.hidden = !visible.has(link.dataset.post!);
-    for (const item of matches) {
-      const link = categoryLinks.get(item.id)!;
-      link.parentElement!.append(link);
-    }
-    for (const { folder, links, number, expand } of folders) {
-      let total = 0;
-      for (const link of links) if (!link.hidden) total++;
-      number.textContent = String(total);
-      folder.hidden = !total;
-      if (active && total) expand(true);
-    }
-    for (const group of rail.querySelectorAll<HTMLElement>("[data-group]"))
-      group.hidden = !group.querySelector(":scope > .tree-branch:not([hidden])");
-    // A tag selected while the row is collapsed stays in view.
-    layoutTags();
-  }
-  function reset() {
-    input.value = "";
-    setSelection(sort, DEFAULT_FILTER.sort);
-    selected.clear();
-    render();
-    input.focus();
-  }
-  tagControls.forEach(
-    (pill) =>
-      (pill.onclick = () => {
-        const tag = pill.dataset.treeTag ?? pill.dataset.matchTag!;
-        if (selected.has(tag)) selected.delete(tag);
-        else selected.add(tag);
-        render();
+    const controls = rail.querySelector<HTMLElement>(".tree-controls")!;
+    const input = controls.querySelector("input")!;
+    const sort = controls.querySelector<HTMLButtonElement>(".select-trigger")!;
+    const clear = document.getElementById("tree-clear")!;
+    const empty = document.getElementById("tree-empty")!;
+    const pills = controls.querySelectorAll<HTMLButtonElement>("[data-tree-tag]");
+    const tagControls = controls.querySelectorAll<HTMLButtonElement>(
+      "[data-tree-tag], [data-match-tag]",
+    );
+    const selected = new Set<string>();
+    const summary = document.getElementById("tree-summary")!;
+    const matchList = controls.querySelector<HTMLElement>(".tree-matches")!;
+    const directLinks = Array.from(
+      matchList.querySelectorAll<HTMLElement>("[data-match-name]"),
+      (link) => ({
+        link,
+        name: link.dataset.matchName!,
+        count: link.querySelector(".match-count")!,
+        ids: JSON.parse(link.dataset.matchPosts!) as string[],
       }),
-  );
-  input.addEventListener("input", (event) => {
-    if (!event.isComposing) render();
-  });
-  input.addEventListener("compositionend", render);
-  sort.onchange = render;
-  clear.onclick = reset;
-  empty.querySelector("button")!.onclick = reset;
-  controls.hidden = false;
-  layoutTags();
-  if (desktop.matches) document.fonts.ready.then(revealCurrent);
+    );
+    let counts: { articles: number; direct: number } | undefined;
+    function renderSummary() {
+      summary.textContent = counts
+        ? translate(currentLocale(), "treeSummary", counts.articles).replace(
+            "{matches}",
+            String(counts.direct),
+          )
+        : "";
+    }
+    document.addEventListener("localechange", renderSummary);
+
+    // The drawer wraps the tag row instead of scrolling it sideways: the first
+    // row stays visible with a toggle for the rest, and a selected tag never
+    // hides behind the fold.
+    const tagBox = controls.querySelector<HTMLElement>(".tree-tags")!;
+    const tagPills = Array.from(pills);
+    const moreTags = tagBox.querySelector<HTMLButtonElement>(".tree-tags-more")!;
+    let tagsExpanded = false;
+    function renderTagToggle(hidden: number) {
+      moreTags.hidden = desktop.matches || (hidden === 0 && !tagsExpanded);
+      moreTags.setAttribute("aria-expanded", String(tagsExpanded));
+      moreTags.textContent = tagsExpanded
+        ? translate(currentLocale(), "fewerTags")
+        : translate(currentLocale(), "moreTags", hidden);
+    }
+    function layoutTags() {
+      if (desktop.matches) {
+        for (const pill of tagPills) pill.hidden = false;
+        renderTagToggle(0);
+        return;
+      }
+      for (const pill of tagPills) pill.hidden = false;
+      moreTags.hidden = true;
+      if (!tagsExpanded) {
+        const first = tagPills[0]?.getBoundingClientRect().top ?? 0;
+        for (const pill of tagPills) {
+          const pressed = pill.getAttribute("aria-pressed") === "true";
+          pill.hidden =
+            !pressed &&
+            pill.getBoundingClientRect().top > first + pill.offsetHeight / 2;
+        }
+      }
+      renderTagToggle(tagPills.filter((pill) => pill.hidden).length);
+    }
+    moreTags.onclick = () => {
+      tagsExpanded = !tagsExpanded;
+      layoutTags();
+    };
+    document.addEventListener("localechange", () =>
+      renderTagToggle(tagPills.filter((pill) => pill.hidden).length),
+    );
+    let tagFrame = 0;
+    window.addEventListener("resize", () => {
+      if (!tagFrame)
+        tagFrame = requestAnimationFrame(() => {
+          tagFrame = 0;
+          layoutTags();
+        });
+    });
+    const postLinks = rail.querySelectorAll<HTMLAnchorElement>("[data-post]");
+    const categoryLinks = new Map<string, HTMLAnchorElement>();
+    for (const link of postLinks)
+      if (link.closest('[data-group="categories"]'))
+        categoryLinks.set(link.dataset.post!, link);
+
+    const branchNodes = rail.querySelectorAll<HTMLElement>(".tree-branch");
+    const folders = Array.from(branchNodes, (folder) => {
+      const branches = folder.querySelector<HTMLElement>(":scope > .branches")!;
+      const twisty = folder.querySelector<HTMLButtonElement>(".twisty")!;
+      const number = folder.querySelector(".number")!;
+      // Parent totals include all descendants, even when a child is collapsed.
+      const links = branches.querySelectorAll<HTMLAnchorElement>("[data-post]");
+      function expand(open: boolean) {
+        branches.hidden = !open;
+        twisty.setAttribute("aria-expanded", String(open));
+      }
+      twisty.onclick = () => expand(!!branches.hidden);
+      return { folder, links, number, expand };
+    });
+    function render() {
+      const matches = sortCatalog(
+        filterCatalog(catalog, {
+          query: input.value,
+          category: "",
+          subcategory: "",
+          tags: [...selected],
+        }),
+        sort.value as SortKey,
+      );
+      const query = input.value.trim().toLowerCase();
+      const active = !!query || selected.size > 0;
+      const visible = new Set(matches.map((item) => item.id));
+      let direct = 0;
+      for (const { link, name, ids, count } of directLinks) {
+        link.hidden = !query || !name.includes(query);
+        if (link.hidden) continue;
+        const total = ids.filter((id) => visible.has(id)).length;
+        link.hidden = total === 0;
+        if (!total) continue;
+        count.textContent = String(total);
+        direct++;
+      }
+      matchList.hidden = !query;
+      counts = query ? { articles: visible.size, direct } : undefined;
+      renderSummary();
+      clear.hidden = !active && sort.value === DEFAULT_FILTER.sort;
+      empty.hidden = matches.length > 0;
+      for (const pill of tagControls)
+        pill.setAttribute(
+          "aria-pressed",
+          String(selected.has(pill.dataset.treeTag ?? pill.dataset.matchTag!)),
+        );
+      // Series links stay in the chapter order supplied by journal().
+      for (const link of postLinks) link.hidden = !visible.has(link.dataset.post!);
+      for (const item of matches) {
+        const link = categoryLinks.get(item.id)!;
+        link.parentElement!.append(link);
+      }
+      for (const { folder, links, number, expand } of folders) {
+        let total = 0;
+        for (const link of links) if (!link.hidden) total++;
+        number.textContent = String(total);
+        folder.hidden = !total;
+        if (active && total) expand(true);
+      }
+      for (const group of rail.querySelectorAll<HTMLElement>("[data-group]"))
+        group.hidden = !group.querySelector(":scope > .tree-branch:not([hidden])");
+      // A tag selected while the row is collapsed stays in view.
+      layoutTags();
+    }
+    function reset() {
+      input.value = "";
+      setSelection(sort, DEFAULT_FILTER.sort);
+      selected.clear();
+      render();
+      input.focus();
+    }
+    tagControls.forEach(
+      (pill) =>
+        (pill.onclick = () => {
+          const tag = pill.dataset.treeTag ?? pill.dataset.matchTag!;
+          if (selected.has(tag)) selected.delete(tag);
+          else selected.add(tag);
+          render();
+        }),
+    );
+    input.addEventListener("input", (event) => {
+      if (!event.isComposing) render();
+    });
+    input.addEventListener("compositionend", render);
+    sort.onchange = render;
+    clear.onclick = reset;
+    empty.querySelector("button")!.onclick = reset;
+    controls.hidden = false;
+    layoutTags();
+    syncCurrent();
+    if (desktop.matches) document.fonts.ready.then(revealCurrent);
+  }
 </script>
 
 <style>
@@ -468,9 +508,10 @@ const directMatches = [
     font: 450 0.82rem/1.45 var(--sans);
     padding: 0 1rem 1.8rem;
     scroll-padding-top: 4rem;
-    overflow: auto;
+    overflow-y: auto;
+    overflow-x: hidden;
     overscroll-behavior: contain;
-    height: 100dvh;
+    height: 100%;
     scrollbar-width: thin;
   }
   #tree-drawer {
@@ -670,10 +711,10 @@ const directMatches = [
     }
     .sidebar-shell {
       position: sticky;
-      top: 0;
+      top: var(--mast-h);
       align-self: start;
       min-width: 0;
-      height: 100dvh;
+      height: calc(100dvh - var(--mast-h));
     }
     /* Keep the native scrollbar inside the splitter's five-pixel inset. */
     #knowledge-sidebar {
