@@ -47,8 +47,14 @@ Astro generates static pages from one validated Markdown and MDX collection. The
 | `src/components/Surface.astro` | Signature 3D loss-surface mesh reused by the illustration system |
 | `src/components/SelectMenu.astro` | Accessible top-layer popover dropdown used by every selector |
 | `src/components/CatalogSort.astro` | Bilingual sort selector shared by both explorers |
-| `src/components/content/` | Reusable article visuals and React islands |
+| `src/components/content/` | Reusable article visuals, KnowledgeCheck and React islands |
+| `src/dev/ComponentShowcase.astro` | Development-only `/dev/components/` component reference (never built) |
+| `scripts/validate-content.mjs` | Production content, publication parity, draft and search validator |
+| `docs/article-template.mdx` | Draft-first copy-ready article template (outside the collection) |
+| `docs/components.md` | Live component interfaces, references and showcase guide |
 | `tests/e2e.spec.ts` | Production browser and output checks |
+| `tests/authoring.spec.ts` | Showcase, KnowledgeCheck and production isolation checks |
+| `tests/content-validation.spec.ts` | Live and isolated-fixture content validator tests |
 
 The search button and **Cmd/Ctrl + K** open the command palette. With **All** selected, an empty search shows headings on the current article, up to six **Recently Viewed** articles and **Quick Links** to Articles, Topics, Series and Archive. Type to search articles, topics, series and current headings together. **Bookmarks** lists saved articles and searches their metadata locally, even when Pagefind is unavailable. Both scopes resolve local IDs against the flat `#articles-catalog` array. The separate persisted `#discovery-catalog` contains taxonomy destinations and counts from the same journal collection. The palette and article filters share suggested searches when a query has no matches.
 
@@ -99,7 +105,19 @@ In development, a **Draft** badge identifies unpublished entries. Production exc
 
 Set `featured: true` to highlight a post on Home. The newest featured post gets the only illustrated card, and additional featured posts appear as quiet companion cards. `TopicIllustration.astro` shows an authored `cover` when one exists; otherwise it picks a wireframe from the post's category, subcategory and tags — an agent hub and tool-contract network, a token generation and KV verification pipeline, or the signature loss surface — and records the choice in `data-illustration`. Every wireframe uses `currentColor` and CSS variables, so it adapts to both themes. Home's Topics column reads `categoryMeta()` from `src/lib/content.ts` for a stable icon and an optional one-line bilingual description, so reordering categories never changes their icons.
 
-Use Callout, ConceptCard, ComparisonTable and ArchitectureDiagram for static explanations. MermaidDiagram, Chart and GradientDescentSimulator hydrate when visible. Callouts distinguish note, tip, warning and concept with an icon and tinted border. Diagrams and charts reserve space while loading, expose busy state and link to their captions. Chart accepts optional `seriesName`, `xPrefix`, `unit`, `format` (`raw`, `percent` or `fixed`) and `decimals` so its tooltip and accessible label name the quantity and unit; the plotted values stay as authored. The simulator announces status changes politely. See [AGENTS.md](AGENTS.md) for the component API, editorial rules and verification checklist.
+Use Callout, ConceptCard, ComparisonTable and ArchitectureDiagram for static explanations. MermaidDiagram, Chart and GradientDescentSimulator hydrate when visible. Callouts distinguish note, tip, warning and concept with an icon and tinted border. Diagrams and charts reserve space while loading, expose busy state and link to their captions. Chart accepts optional `seriesName`, `xPrefix`, `unit`, `format` (`raw`, `percent` or `fixed`) and `decimals` so its tooltip and accessible label name the quantity and unit; the plotted values stay as authored. The simulator announces status changes politely.
+
+### KnowledgeCheck and component reference
+
+**KnowledgeCheck** (`src/components/content/KnowledgeCheck.astro`) adds a self-check question without a React island. Props: `question`, `options` (`{ text: string; correct?: boolean }[]`, 2–6 entries with exactly one `correct: true`), `explanation`, and optional `id`, `hint` and `lang` (default `"en"`). Render-time validation throws on invalid option counts, missing or multiple correct answers, empty text or malformed `id`. It renders a native `<fieldset>`/`<legend>` radio group (`name="kc-" + id`), optional hint and explanation in native `<details>` disclosures (explanation readable with JavaScript disabled), a **Check answer** button and a localized `aria-live="polite"` status (`unanswered`, `incorrect`, `correct`). Interface labels switch with `pair(en, zh)` strings while authored content keeps its `lang` and selected radio across `localechange`. The root carries `data-pagefind-ignore`, and print shows question, options and explanation while hiding the submit button and feedback controls.
+
+Start new articles from [docs/article-template.mdx](docs/article-template.mdx) (outside `src/content/`, with `draft: true`, optional `references`, component imports and heading rules). See [docs/components.md](docs/components.md) for all eight content components plus `References`, citations, illustration contracts and prop tables, and [AGENTS.md](AGENTS.md) for editorial rules.
+
+Preview every component and variant — including two independent KnowledgeChecks and sample References — at **`/dev/components/`** on `pnpm dev`. The showcase (`src/dev/ComponentShowcase.astro`) lives outside `src/pages/` and is registered by `astro.config.mjs` only when `command === "dev"`. It renders `noindex` and `data-pagefind-ignore`, never receives a production route (`/dev/components` and `/dev/components/` return 404 on `pnpm preview`), and sample articles never get injected quiz examples.
+
+### Content validation
+
+Run `pnpm check:content` after `pnpm build`. `scripts/validate-content.mjs` checks frontmatter (including HTTP/HTTPS-only reference URLs), case-folded IDs, taxonomy slugs, per-parent subcategory slugs, duplicate tags and `seriesOrder`, body/HTML heading rules, internal links, `#hash` targets and local assets, publication parity across HTML, `.md` exports (without frontmatter, starting with `# <title>`), `#articles-catalog`, `#discovery-catalog`, RSS and sitemaps, draft isolation (including gzip-decoded Pagefind fragments), the single-English Pagefind index (`page_count` and fragment URLs) and showcase isolation. Pass `--content <dir> --dist <dir> --public <dir>` to test isolated fixture directories without touching repository files.
 
 ## Verify
 
@@ -107,10 +125,11 @@ Use Callout, ConceptCard, ComparisonTable and ArchitectureDiagram for static exp
 pnpm exec playwright install chromium
 pnpm check
 pnpm build
+pnpm check:content
 pnpm test
 ```
 
-The check runs Astro diagnostics and strict TypeScript. TypeScript stays on 6.x for compatibility with Astro Check. Tests start their own preview at 127.0.0.1 on port 4437 and exercise desktop and mobile Chromium. The bundled samples supply the interaction fixtures. Update the corresponding test selectors and About project links if retiring samples. GitHub Actions repeats these steps on pushes and pull requests.
+The check runs Astro diagnostics and strict TypeScript. Content validation runs against the fresh production `dist/` build and fails with file-and-reason diagnostics on any error. Tests start their own development server at `127.0.0.1:4438` and production preview at `127.0.0.1:4437` and exercise desktop and mobile Chromium. `tests/authoring.spec.ts` covers `/dev/components/`, KnowledgeCheck interaction/localization/print/no-JS contracts and production showcase 404s; `tests/content-validation.spec.ts` checks the live build plus isolated negative fixtures in temporary directories. The bundled samples supply the remaining interaction fixtures. Update the corresponding test selectors and About project links if retiring samples. GitHub Actions runs `pnpm check`, `pnpm build`, `pnpm check:content`, Playwright installation and `pnpm test` on pushes and pull requests.
 
 ## Static hosting
 

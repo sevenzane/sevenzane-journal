@@ -1,0 +1,91 @@
+---
+title: Replace with a specific, descriptive title
+description: One or two sentences stating the question, result and scope of the article.
+publishedAt: 2026-12-25
+# updatedAt: 2026-12-26
+category: Machine Learning
+# subcategory: Optimization
+tags: [Optimization]
+draft: true
+# Pair series with a unique positive integer seriesOrder, or omit both.
+# series: neural-optimization
+# seriesOrder: 3
+featured: false
+sample: false
+# Optional cover: root-relative files live in public/ and ship even while a draft.
+# cover:
+#   src: /images/example-diagram.png
+#   alt: Diagram showing one optimizer update from parameters and gradients to new parameters.
+#   caption: Optional context or attribution for the illustration.
+# Optional primary references: text is required, url must use http or https.
+references:
+  - text: Kingma and Ba (2015), Adam: A Method for Stochastic Optimization.
+    url: https://arxiv.org/abs/1412.6980
+  - text: Nocedal and Wright (2006), Numerical Optimization, 2nd edition, Springer.
+---
+
+{/*
+Copy this file to src/content/articles/<your-kebab-slug>.mdx (or docs-adjacent
+path with adjusted relative imports). Keep draft: true while authoring and keep
+the dev server local.
+
+Heading rules enforced by `pnpm check:content`:
+- Never write an H1 (# heading) in the body; Layout renders the H1 from title.
+- Use H2 (##) for sections and H3 (###) for subsections, with no level skips.
+- Keep heading text descriptive, nonempty and unique within the article.
+
+Import paths below assume a top-level file in src/content/articles/.
+Adjust ../../ for nested directories. Keep .astro on static Astro components
+and omit the extension on React components. Remove unused imports.
+*/}
+
+import Callout from '../../components/content/Callout.astro'
+import ConceptCard from '../../components/content/ConceptCard.astro'
+import ComparisonTable from '../../components/content/ComparisonTable.astro'
+import ArchitectureDiagram from '../../components/content/ArchitectureDiagram.astro'
+import MermaidDiagram from '../../components/content/MermaidDiagram'
+import Chart from '../../components/content/Chart'
+import GradientDescentSimulator from '../../components/content/GradientDescentSimulator'
+import KnowledgeCheck from '../../components/content/KnowledgeCheck.astro'
+
+## First section
+
+Open with the claim, setup and assumptions. Define symbols and units (for
+example, learning rate $\eta$ and parameter $x \in \mathbb{R}$), state numerical
+results independently checked, and cite primary sources for empirical or
+version-sensitive claims. Link internal pages with root-relative URLs and
+verify heading fragments (`#section-id`) exist.
+
+<Callout type="note" title="Scope">
+  State the assumptions or boundary conditions readers need before reading on.
+</Callout>
+
+## Second section
+
+Use H3 subsections when a section splits into distinct parts. Prefer Markdown
+tables for simple comparisons, fenced code with a language tag, and inline
+`$...$` or display `$$...$$` math for equations.
+
+### Worked example
+
+State initial conditions and units, label illustrative data, and give readers a
+prediction they can test.
+
+<KnowledgeCheck
+  id="replace-with-stable-check-id"
+  question="Write a specific question whose answer follows from the section above."
+  options={[
+    { text: "First plausible distractor" },
+    { text: "The correct statement, with its reasoning summarized", correct: true },
+    { text: "A common misconception to correct" },
+  ]}
+  hint="Optional nudge toward the relevant definition or formula, not the letter answer."
+  explanation="Explain why the correct option holds and why each distractor fails. This disclosure is readable without JavaScript and prints automatically."
+/>
+
+## What to verify before publishing
+
+Run `pnpm check`, `pnpm build` and `pnpm check:content`, review the rendered
+article at 390px and 1440px in both languages and themes, confirm every reference
+URL resolves and no draft-only assets or notes sit in `public/`. Set
+`draft: false` only when ready to publish.

@@ -1,0 +1,155 @@
+---
+import Layout from "../layouts/Layout.astro";
+import References from "../components/References.astro";
+import Callout from "../components/content/Callout.astro";
+import ConceptCard from "../components/content/ConceptCard.astro";
+import ComparisonTable from "../components/content/ComparisonTable.astro";
+import ArchitectureDiagram from "../components/content/ArchitectureDiagram.astro";
+import MermaidDiagram from "../components/content/MermaidDiagram";
+import Chart from "../components/content/Chart";
+import GradientDescentSimulator from "../components/content/GradientDescentSimulator";
+import KnowledgeCheck from "../components/content/KnowledgeCheck.astro";
+import "../styles/prose.css";
+
+const references = [
+  {
+    text: "Vaswani et al. (2017), Attention Is All You Need.",
+    url: "https://arxiv.org/abs/1706.03762",
+  },
+  {
+    text: "Kingma and Ba (2015), Adam: A Method for Stochastic Optimization.",
+    url: "https://arxiv.org/abs/1412.6980",
+  },
+  { text: "Nocedal and Wright (2006), Numerical Optimization, 2nd edition, Springer." },
+];
+---
+
+<Layout
+  title="Component Showcase"
+  description="Development-only reference for authored article components."
+  noindex={true}
+  layout="collection"
+>
+  <div class="showcase prose" lang="en" data-pagefind-ignore>
+    <h1>Component showcase</h1>
+    <p>
+      Development-only reference for article figures, callouts and learning
+      checks. Authored content stays in English while interface labels follow
+      the journal language control.
+    </p>
+
+    <section>
+      <h2>Callout variants</h2>
+      <Callout type="note" title="Note">
+        Attention layers store key and value vectors per token during decoding.
+      </Callout>
+      <Callout type="tip" title="Tip">
+        State the sequence length and batch size alongside KV cache memory estimates.
+      </Callout>
+      <Callout type="warning" title="Warning">
+        Doubling the learning rate beyond twice the inverse curvature diverges on a quadratic.
+      </Callout>
+      <Callout type="concept" title="Concept">
+        Momentum blends the current gradient with the previous update direction.
+      </Callout>
+    </section>
+
+    <section>
+      <h2>ConceptCard</h2>
+      <ConceptCard
+        term="KV cache"
+        intuition="Reuse keys and values computed for earlier tokens instead of recomputing them at every decoding step."
+        takeaway="Cache memory grows linearly with sequence length and layer count."
+      >
+        <p>
+          Each token contributes one key and one value vector per layer. With 32
+          layers, 8 KV heads and head dimension 128 at FP16, each token occupies
+          2 × 32 × 8 × 128 × 2 bytes = 128 KiB.
+        </p>
+      </ConceptCard>
+    </section>
+
+    <section>
+      <h2>ComparisonTable</h2>
+      <ComparisonTable
+        caption="Greedy and sampling decoding compared at fixed model weights"
+        headers={["Strategy", "Selection rule", "Behavior"]}
+        rows={[
+          ["Greedy", "Argmax over logits", "Deterministic; can loop"],
+          ["Temperature sampling", "Sample scaled softmax", "Controlled diversity"],
+        ]}
+      />
+    </section>
+
+    <section>
+      <h2>ArchitectureDiagram</h2>
+      <ArchitectureDiagram
+        modules={["Prompt", "Prefill", "KV cache", "Decode"]}
+        caption="Prefill processes the prompt in parallel and populates the KV cache reused by autoregressive decode."
+      />
+    </section>
+
+    <section>
+      <h2>MermaidDiagram</h2>
+      <MermaidDiagram
+        client:visible
+        responsive={true}
+        source={"flowchart TD\n P[Compute gradient] --> U[Update weights]\n U --> S[Read schedule]\n S --> C{Budget left?}\n C -->|Yes| P\n C -->|No| E[Evaluate]"}
+        caption="An optimizer loop reads the scheduled learning rate at each step and stops when the compute budget ends."
+      />
+    </section>
+
+    <section>
+      <h2>Chart</h2>
+      <Chart
+        client:visible
+        labels={["1k", "2k", "4k", "8k", "16k", "32k"]}
+        values={[0.125, 0.25, 0.5, 1, 2, 4]}
+        seriesName="KV cache size"
+        xPrefix="Context "
+        unit="GiB"
+        format="raw"
+        decimals={3}
+        caption="Illustrative FP16 KV cache size in GiB for one sequence across context lengths from 1k to 32k tokens at 128 KiB per token; excludes model weights."
+      />
+    </section>
+
+    <section>
+      <h2>GradientDescentSimulator</h2>
+      <p>
+        Starting from x₀ = 2 on the quadratic objective, try η = 0.2 and η = 1.05
+        to compare smooth convergence with oscillation.
+      </p>
+      <GradientDescentSimulator client:visible />
+    </section>
+
+    <section>
+      <h2>KnowledgeCheck</h2>
+      <KnowledgeCheck
+        id="learning-rate-check"
+        question="On f(x) = x² / 2, which fixed learning rate keeps plain gradient descent converging toward x = 0?"
+        options={[
+          { text: "η = 0.4" },
+          { text: "η = 1.0", correct: true },
+          { text: "η = 2.5" },
+        ]}
+        hint="For f(x) = x² / 2 the update is xₜ₊₁ = (1 − η)xₜ, so convergence requires |1 − η| < 1."
+        explanation="The update contracts the distance to zero whenever |1 − η| < 1, which means 0 < η < 2. At η = 1 the update lands on the optimum in one step; η = 2.5 amplifies the step and diverges."
+      />
+      <KnowledgeCheck
+        id="kv-cache-check"
+        question="What happens to KV cache memory when sequence length doubles, holding layers, KV heads and precision fixed?"
+        options={[
+          { text: "It stays constant because keys are overwritten." },
+          { text: "It doubles because each token adds one K/V pair per layer.", correct: true },
+          { text: "It quadruples because attention scores scale quadratically." },
+          { text: "It halves because decode batches share one cache slot." },
+        ]}
+        hint="Separate the memory stored per token from the compute cost of comparing tokens."
+        explanation="The cache stores one key and one value vector per token in each layer, so cached bytes grow linearly with sequence length. Quadratic growth applies to attention score matrices, not to the stored KV cache."
+      />
+    </section>
+
+    <References references={references} />
+  </div>
+</Layout>

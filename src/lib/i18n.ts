@@ -217,6 +217,18 @@ export const ui = {
   oscillating: pair("Oscillating", "振荡"),
   running: pair("Running", "运行中"),
   ready: pair("Ready", "就绪"),
+  kcCheck: pair("Check answer", "核对答案"),
+  kcHint: pair("Hint", "提示"),
+  kcExplanation: pair("Explanation", "解析"),
+  kcUnanswered: pair(
+    "Select an answer, then check it.",
+    "请先选择一个答案，再核对结果。",
+  ),
+  kcIncorrect: pair(
+    "Not quite. Review the hint or explanation and try again.",
+    "回答不正确。请查看提示或解析后再试。",
+  ),
+  kcCorrect: pair("Correct! Well done.", "回答正确，很好！"),
 } satisfies Record<string, Copy>;
 export type Key = keyof typeof ui;
 export function translate(locale: Locale, key: Key, value?: number | string) {

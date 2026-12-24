@@ -73,10 +73,14 @@ Prefer Markdown for prose. MDX is executable project code, so review imports and
 | MermaidDiagram | Pass a trusted Mermaid source string and caption for branching or cyclic flows. Add `responsive` to a `flowchart TD` to switch to left-to-right layout in wide columns. |
 | Chart | Pass equally sized labels and numeric values arrays. Include axes, units and provenance in the caption or adjacent prose. Add `seriesName`, `xPrefix`, `unit`, `format` (`raw`, `percent`, `fixed`) and `decimals` so the tooltip and accessible label state the quantity and unit; the plotted values stay untouched. |
 | GradientDescentSimulator | Embed without props. Explain the initial conditions and give a prediction readers can test. |
+| KnowledgeCheck | Pass `question`, `options` (`{ text, correct? }[]`, 2–6 items with exactly one `correct: true`), `explanation`, and optional `id`, `hint` and `lang` (`"en"` default). |
+
+Full prop tables, accessibility contracts and `References`/citation details live in [docs/components.md](docs/components.md). A draft-first copy-ready template lives at [docs/article-template.mdx](docs/article-template.mdx) (outside `src/content/`); copy it into `src/content/articles/<slug>.mdx`, adjust relative imports for nesting and keep `draft: true` while authoring.
 
 ```mdx
 import Callout from '../../components/content/Callout.astro'
 import Chart from '../../components/content/Chart'
+import KnowledgeCheck from '../../components/content/KnowledgeCheck.astro'
 
 <Callout type="tip" title="Read the axes">
 
@@ -85,15 +89,54 @@ Each doubling of the token count doubles dense cache memory.
 </Callout>
 
 <Chart client:visible labels={["0", "1024", "2048"]} values={[0, 128, 256]} caption="Cache memory in MiB by token count at 128 KiB per token." />
+
+<KnowledgeCheck
+  id="kv-doubling-check"
+  question="What happens to dense KV cache bytes when sequence length doubles?"
+  options={[
+    { text: "They stay constant" },
+    { text: "They double", correct: true },
+    { text: "They grow with the square of sequence length" },
+  ]}
+  hint="Count stored K/V vectors per token, not attention score entries."
+  explanation="The cache stores one K and one V vector per token per layer, so bytes grow linearly with sequence length."
+/>
 ```
 
 Keep diagram and chart loading labels localized and outside Pagefind. Reserve space, expose `aria-busy` and connect each graphic to its authored caption with `aria-describedby`. Preserve the simulator’s polite live status.
 
-Reuse these components whenever their data model fits. Add a component only for a distinct recurring need. Keep static markup in Astro. Use React with `client:visible` for the three interactive components. Keep critical explanations readable before hydration. Use `src/styles/tokens.css` for theme values and `prose.css` for article styling. Avoid external runtime assets.
+### KnowledgeCheck and component showcase rules
+
+- KnowledgeCheck validates props during rendering and throws a descriptive `Error` when options are fewer than 2 or more than 6, correct options do not number exactly 1, `id` is malformed or question/option/hint/explanation text is empty. Use a stable explicit `id` so radio groups (`name="kc-" + id`) stay unique and deterministic.
+- Hint and explanation use native `<details>` disclosures so explanation is readable without JavaScript. The **Check answer** button reports `unanswered` / `incorrect` / `correct` in a localized `aria-live="polite"` status via `pair(en, zh)` keys (`ui.kcCheck`, `ui.kcUnanswered`, `ui.kcIncorrect`, `ui.kcCorrect`, etc.). Authored question, options, hint and explanation keep `lang` (default `"en"`) across `localechange`, and selected radios survive locale changes.
+- KnowledgeCheck roots carry `data-pagefind-ignore`. Never insert KnowledgeCheck examples into published articles under `src/content/articles/` just to demonstrate the component. `@media print` in `src/styles/prose.css` prints question, options and the expanded explanation while hiding the submit button and live feedback.
+- Preview all eight components and sample References at **`/dev/components/`** on the local dev server (`pnpm dev`). `src/dev/ComponentShowcase.astro` sits outside `src/pages/` and is injected only when `astro.config.mjs` sees `command === "dev"`. It uses `Layout` with `noindex` (`<meta name="robots" content="noindex, nofollow">`) and `data-pagefind-ignore`. Production builds never emit it; both `/dev/components` and `/dev/components/` must return 404 on `pnpm preview`.
+
+Reuse these components whenever their data model fits. Add a component only for a distinct recurring need. Keep static markup in Astro. Use React with `client:visible` for the three interactive React components. Keep critical explanations readable before hydration. Use `src/styles/tokens.css` for theme values and `prose.css` for article styling. Avoid external runtime assets.
 
 ## Verification and extensions
 
-Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, then `pnpm test`. Check catalog search locally and verify the new title and a body phrase in the production preview. For drafts, verify absence from generated HTML, catalog JSON, RSS, sitemaps and search results.
+Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, `pnpm check:content`, then `pnpm test`. CI runs `pnpm check:content` between `pnpm build` and Playwright browser installation. Check catalog search locally and verify the new title and a body phrase in the production preview. For drafts, verify absence from generated HTML, catalog JSON, discovery JSON, RSS, sitemaps, Markdown exports and search results.
+
+### Content validation (`pnpm check:content`)
+
+`scripts/validate-content.mjs` parses YAML frontmatter with the `yaml` package (`parse`) and uses a deterministic HTML scanner (never regex parsing of nested HTML) plus `node:zlib` gunzip for Pagefind fragments. It requires a fresh `pnpm build` and exits 1 with actionable `file: reason` diagnostics on any failure across eight groups:
+
+1. Frontmatter fields, dates, references (HTTP/HTTPS URLs only), covers, post IDs and paired `series`/`seriesOrder`.
+2. Uniqueness: case-folded post IDs, category/tag slugs, subcategory slugs per parent category, duplicate tags per post and duplicate `seriesOrder` per series.
+3. Headings: no body H1 outside code fences, no skipped heading levels (source or generated HTML), single H1 and nonempty unique headings in generated HTML.
+4. Links and assets: internal `href` destinations and `#hash` IDs in `dist/`, local `img`/`cover` assets in `dist/` or `public/`, and no `javascript:` or `data:` URLs in hrefs/references.
+5. Publication parity across `dist/articles/<id>/index.html`, `dist/articles/<id>.md` (starting with `# <title>` without frontmatter), `#articles-catalog`, `#discovery-catalog`, `rss.xml` and `sitemap-*.xml`.
+6. Draft isolation for draft IDs, titles, draft-only tags, draft-only subcategories and draft-only headings across HTML, catalogs, RSS, sitemaps, Markdown exports and gzip-decoded Pagefind fragments (`pagefind_dcd` + JSON in Pagefind 1.6.0). Undecodable fragment formats fail with a specific diagnostic.
+7. Search index: exactly one `en` language in `pagefind-entry.json`, `page_count` equal to published article count and fragment URLs matching published article URLs.
+8. Showcase isolation: `/dev/components` absent from `dist/`, sitemaps, RSS, catalogs and decompressed Pagefind fragments.
+
+Use `--content <dir> --dist <dir> --public <dir>` to run against isolated temporary fixture directories without touching the repository.
+
+### Authoring tests
+
+- `tests/authoring.spec.ts` covers the dev-only `/dev/components/` route (HTTP 200, `noindex`, all 8 components plus References, two independent KnowledgeChecks, localized polite feedback, hint and zero-JS explanation disclosures, selection across `localechange`, print rules, 390px/1440px overflow), production 404 for `/dev/components` and `/dev/components/`, and zero KnowledgeChecks on published sample articles.
+- `tests/content-validation.spec.ts` verifies the live validator exits 0 and builds isolated `fs.mkdtempSync` fixtures (cleaned up in `finally`) proving malformed YAML, duplicate taxonomy slugs, skipped headings, missing assets, broken `#hash` links, duplicate `seriesOrder`, draft leaks (HTML, catalog, Pagefind) and showcase leaks (dist, sitemap) each fail with specific diagnostics.
 
 Test both languages and themes at 320, 390, 931, 1280, 1440 and 1728 pixels across all three reading widths. Check horizontal overflow, drawer focus, sidebar collapse, sidebar resize bounds and the largest text size. Inspect long equations, diagrams, copy controls, dropdown and command palette keyboard navigation and the mobile contents disclosure at 1440×900 and 390×844.
 

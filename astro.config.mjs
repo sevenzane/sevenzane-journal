@@ -23,10 +23,30 @@ function wrapTables() {
   };
 }
 
+// Register the component reference only in `astro dev`, never in builds.
+function devComponentShowcase() {
+  return {
+    name: "dev-component-showcase",
+    hooks: {
+      "astro:config:setup": ({ command, injectRoute }) => {
+        if (command === "dev") {
+          injectRoute({
+            pattern: "/dev/components",
+            entrypoint: new URL(
+              "./src/dev/ComponentShowcase.astro",
+              import.meta.url,
+            ),
+          });
+        }
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: process.env.SITE_URL || "https://sevenzane.dev",
   output: "static",
-  integrations: [mdx(), react(), sitemap()],
+  integrations: [mdx(), react(), sitemap(), devComponentShowcase()],
   vite: { plugins: [tailwind()] },
   markdown: {
     processor: unified({

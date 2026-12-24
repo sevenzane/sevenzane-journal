@@ -8,6 +8,7 @@
     "check": "astro check && tsc --noEmit",
     "build": "astro build && pagefind --site dist --exclude-selectors .katex",
     "preview": "astro preview",
+    "check:content": "node scripts/validate-content.mjs",
     "test": "playwright test"
   },
   "dependencies": {
@@ -36,6 +37,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "pagefind": "^1.6.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "yaml": "^2.9.1"
   }
 }

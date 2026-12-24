@@ -863,4 +863,24 @@ html[data-lang="zh"] .simulator:lang(en) {
   [data-theme="dark"] .chart-canvas canvas {
     filter: grayscale(1) invert(1);
   }
+  /* KnowledgeCheck prints as self-contained study material without controls. */
+  .knowledge-check {
+    break-inside: avoid;
+    background: transparent !important;
+  }
+  .knowledge-check .kc-actions,
+  .knowledge-check .kc-check,
+  .knowledge-check .kc-status {
+    display: none !important;
+  }
+  .knowledge-check .kc-explanation:not([open]) > .kc-explanation-body,
+  .knowledge-check .kc-hint:not([open]) > .kc-hint-body {
+    display: block !important;
+    content-visibility: visible !important;
+  }
+  /* Modern Chromium hides closed <details> content via ::details-content. */
+  .knowledge-check details::details-content {
+    content-visibility: visible !important;
+    block-size: auto !important;
+  }
 }

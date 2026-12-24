@@ -1,0 +1,261 @@
+import { test, expect } from "@playwright/test";
+
+const DEV_ORIGIN = "http://127.0.0.1:4438";
+const PREVIEW_ORIGIN = "http://127.0.0.1:4437";
+const PUBLISHED_SLUGS = [
+  "gradient-descent",
+  "llm-inference",
+  "reliable-agents",
+  "training-dynamics",
+];
+
+test.describe("development component showcase", () => {
+  test("serves /dev/components/ only in development with noindex and every component", async ({
+    page,
+    request,
+  }) => {
+    const res = await request.get(`${DEV_ORIGIN}/dev/components/`);
+    expect(res.status()).toBe(200);
+
+    const response = await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('head meta[name="robots"]')).toHaveCount(1);
+    await expect(page.locator('head meta[name="robots"]')).toHaveAttribute(
+      "content",
+      "noindex, nofollow",
+    );
+
+    // Pagefind defense in depth on the showcase wrapper.
+    const showcaseRoot = page.locator("div.showcase[data-pagefind-ignore]");
+    await expect(showcaseRoot).toBeVisible();
+
+    // Single H1 and valid heading hierarchy inside main content (Astro's dev
+    // toolbar renders its own shadow-DOM H1 elements outside main).
+    const levels = await page
+      .locator("#main-content h1, #main-content h2, #main-content h3, #main-content h4, #main-content h5, #main-content h6")
+      .evaluateAll((els) => els.map((el) => Number(el.tagName[1])));
+    expect(levels[0]).toBe(1);
+    expect(levels.filter((l) => l === 1)).toHaveLength(1);
+    for (let i = 1; i < levels.length; i++) {
+      expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 1);
+    }
+
+    // 1. Callout (all four types)
+    for (const type of ["note", "tip", "warning", "concept"]) {
+      await expect(page.locator(`.callout.${type}`)).toHaveCount(1);
+      await expect(page.locator(`.callout.${type}`)).toBeVisible();
+    }
+    // 2. ConceptCard
+    await expect(page.locator(".term", { hasText: "KV cache" })).toBeVisible();
+    // 3. ComparisonTable
+    await expect(page.locator("table caption")).toBeVisible();
+    await expect(page.locator("table th[scope='col']")).toHaveCount(3);
+    // 4. ArchitectureDiagram (horizontal on wide viewports, vertical on narrow)
+    await expect(page.locator("svg.architecture:visible")).toHaveCount(1);
+    // 5. MermaidDiagram (client:visible island)
+    const mermaidView = page.locator(".mermaid-view");
+    await mermaidView.scrollIntoViewIfNeeded();
+    await expect(mermaidView.locator("svg").first()).toBeVisible({ timeout: 20000 });
+    // 6. Chart (client:visible island)
+    const chart = page.locator(".chart");
+    await chart.scrollIntoViewIfNeeded();
+    await expect(chart.locator("canvas").first()).toBeVisible({ timeout: 20000 });
+    // 7. GradientDescentSimulator
+    const simulator = page.locator(".simulator");
+    await simulator.scrollIntoViewIfNeeded();
+    await expect(simulator).toBeVisible();
+    // 8. KnowledgeCheck (two instances)
+    await expect(page.locator("fieldset[data-knowledge-check]")).toHaveCount(2);
+    // References
+    await expect(page.locator("section.references ol li")).toHaveCount(3);
+    await expect(page.locator("section.references ol li a")).toHaveCount(2);
+  });
+
+  test("returns HTTP 404 for both /dev/components and /dev/components/ in production preview", async ({
+    request,
+  }) => {
+    for (const path of ["/dev/components", "/dev/components/"]) {
+      const response = await request.get(`${PREVIEW_ORIGIN}${path}`);
+      expect(response.status(), path).toBe(404);
+    }
+  });
+
+  test("keeps published sample articles free of KnowledgeCheck", async ({ page }) => {
+    for (const slug of PUBLISHED_SLUGS) {
+      const response = await page.goto(`${PREVIEW_ORIGIN}/articles/${slug}/`);
+      expect(response?.status()).toBe(200);
+      await expect(page.locator("[data-knowledge-check]")).toHaveCount(0);
+      await expect(page.locator("fieldset.knowledge-check")).toHaveCount(0);
+    }
+  });
+
+  test("has zero horizontal overflow at 390px and 1440px on /dev/components/", async ({
+    page,
+  }) => {
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+      await page.goto(`${DEV_ORIGIN}/dev/components/`);
+      // Scroll real figures into view so client:visible islands hydrate.
+      await page.locator(".mermaid-view").scrollIntoViewIfNeeded();
+      await expect(page.locator(".mermaid-view svg").first()).toBeVisible({
+        timeout: 20000,
+      });
+      await page.locator(".chart").scrollIntoViewIfNeeded();
+      await expect(page.locator(".chart-canvas canvas").first()).toBeVisible({
+        timeout: 20000,
+      });
+      await page.locator(".simulator").scrollIntoViewIfNeeded();
+      await expect(page.locator(".simulator svg").first()).toBeVisible();
+      const metrics = await page.evaluate(() => ({
+        docScroll: document.documentElement.scrollWidth,
+        docClient: document.documentElement.clientWidth,
+        bodyScroll: document.body.scrollWidth,
+      }));
+      expect(metrics.docScroll, `html overflow at ${width}px`).toBeLessThanOrEqual(
+        metrics.docClient,
+      );
+      expect(metrics.bodyScroll, `body overflow at ${width}px`).toBeLessThanOrEqual(
+        metrics.docClient,
+      );
+    }
+  });
+});
+
+test.describe("KnowledgeCheck", () => {
+  test("supports independent radio groups, unanswered/incorrect/correct polite status and hint", async ({
+    page,
+  }) => {
+    await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    const first = page.locator("#kc-learning-rate-check");
+    const second = page.locator("#kc-kv-cache-check");
+
+    const firstRadios = first.locator('input[type="radio"]');
+    const secondRadios = second.locator('input[type="radio"]');
+    await expect(firstRadios.first()).toHaveAttribute("name", "kc-learning-rate-check");
+    await expect(secondRadios.first()).toHaveAttribute("name", "kc-kv-cache-check");
+    await expect(first).toHaveAttribute("data-pagefind-ignore", "");
+
+    const firstStatus = first.locator(".kc-status");
+    await expect(firstStatus).toHaveAttribute("role", "status");
+    await expect(firstStatus).toHaveAttribute("aria-live", "polite");
+
+    // Unanswered
+    await first.locator(".kc-check").click();
+    await expect(firstStatus).toContainText("Select an answer");
+    await expect(firstStatus).toHaveAttribute("data-state", "unanswered");
+
+    // Incorrect
+    await first.locator(".kc-option").nth(0).click();
+    await first.locator(".kc-check").click();
+    await expect(firstStatus).toContainText("Not quite");
+    await expect(firstStatus).toHaveAttribute("data-state", "incorrect");
+
+    // Second group selection is independent and does not disturb the first.
+    await second.locator(".kc-option").nth(1).click();
+    await expect(secondRadios.nth(1)).toBeChecked();
+    await expect(firstRadios.nth(0)).toBeChecked();
+    await second.locator(".kc-check").click();
+    await expect(second.locator(".kc-status")).toContainText("Correct");
+    await expect(second.locator(".kc-status")).toHaveAttribute("data-state", "correct");
+    await expect(firstStatus).toContainText("Not quite");
+
+    // Correct on the first group
+    await first.locator(".kc-option").nth(1).click();
+    await first.locator(".kc-check").click();
+    await expect(firstStatus).toContainText("Correct");
+    await expect(firstStatus).toHaveAttribute("data-state", "correct");
+
+    // Native hint disclosure
+    const hint = first.locator("details.kc-hint");
+    expect(await hint.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+    await hint.locator("summary").click();
+    expect(await hint.evaluate((el: HTMLDetailsElement) => el.open)).toBe(true);
+    await expect(hint.locator(".kc-hint-body")).toBeVisible();
+  });
+
+  test("makes explanation readable without JavaScript", async ({ browser }) => {
+    const context = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: 900 },
+    });
+    try {
+      const page = await context.newPage();
+      const response = await page.goto(`${DEV_ORIGIN}/dev/components/`);
+      expect(response?.status()).toBe(200);
+      const first = page.locator("#kc-learning-rate-check");
+      const explanation = first.locator("details.kc-explanation");
+      await expect(explanation.locator(".kc-explanation-body")).not.toBeVisible();
+      await explanation.locator("summary").click();
+      await expect(explanation.locator(".kc-explanation-body")).toBeVisible();
+      await expect(explanation.locator(".kc-explanation-body")).toContainText(
+        "contracts the distance to zero",
+      );
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("preserves selected radio and original language across localechange", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem("locale", "en");
+      } catch {}
+    });
+    await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    const first = page.locator("#kc-learning-rate-check");
+    const questionText = await first.locator(".kc-question").textContent();
+
+    await first.locator(".kc-option").nth(1).click();
+    await first.locator(".kc-check").click();
+    await expect(first.locator(".kc-status")).toHaveText("Correct! Well done.");
+
+    await page.locator(".mast-tools .language").click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await expect(first.locator('input[type="radio"]').nth(1)).toBeChecked();
+    await expect(first.locator(".kc-question")).toHaveAttribute("lang", "en");
+    await expect(first.locator(".kc-question")).toHaveText(questionText ?? "");
+    await expect(first.locator(".kc-options")).toHaveAttribute("lang", "en");
+    await expect(first.locator(".kc-status")).toHaveText("回答正确，很好！");
+    await expect(first.locator(".kc-status")).toHaveAttribute("lang", "zh-CN");
+    await expect(first.locator("details.kc-hint summary")).toContainText("提示");
+    await expect(first.locator(".kc-check")).toContainText("核对答案");
+
+    // Selection also survives a check in the new locale and switching back.
+    await first.locator(".kc-check").click();
+    await expect(first.locator(".kc-status")).toHaveText("回答正确，很好！");
+    await page.locator(".mast-tools .language").click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await expect(first.locator('input[type="radio"]').nth(1)).toBeChecked();
+    await expect(first.locator(".kc-status")).toHaveText("Correct! Well done.");
+  });
+
+  test("print hides submit and feedback controls while printing question, options and closed explanation", async ({
+    page,
+  }) => {
+    await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    const first = page.locator("#kc-learning-rate-check");
+    const explanation = first.locator("details.kc-explanation");
+    expect(await explanation.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
+
+    await page.emulateMedia({ media: "print" });
+    try {
+      await expect(first.locator(".kc-check")).toBeHidden();
+      await expect(first.locator(".kc-actions")).toBeHidden();
+      await expect(first.locator(".kc-status")).toBeHidden();
+      await expect(first.locator(".kc-question")).toBeVisible();
+      await expect(first.locator(".kc-option")).toHaveCount(3);
+      for (const option of await first.locator(".kc-option").all()) {
+        await expect(option).toBeVisible();
+      }
+      // Explanation is closed on screen, but print expands it cleanly.
+      await expect(explanation.locator(".kc-explanation-body")).toBeVisible();
+      await expect(explanation.locator(".kc-explanation-body")).toContainText(
+        "contracts the distance to zero",
+      );
+    } finally {
+      await page.emulateMedia({ media: "screen" });
+    }
+  });
+});

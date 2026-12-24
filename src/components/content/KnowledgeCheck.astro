@@ -1,0 +1,296 @@
+---
+import { ui } from "../../lib/i18n";
+import Ui from "../Ui.astro";
+
+export interface KnowledgeCheckOption {
+  text: string;
+  correct?: boolean;
+}
+
+interface Props {
+  id?: string;
+  question: string;
+  options: KnowledgeCheckOption[];
+  hint?: string;
+  explanation: string;
+  lang?: string;
+}
+
+const { id, question, options, hint, explanation, lang = "en" } = Astro.props;
+
+if (id !== undefined && (typeof id !== "string" || !/^[A-Za-z][A-Za-z0-9_-]*$/.test(id))) {
+  throw new Error(
+    `KnowledgeCheck id must be a nonempty alphanumeric, hyphen or underscore identifier starting with a letter; received ${JSON.stringify(id)}.`,
+  );
+}
+const localId =
+  id ?? `auto-${crypto.randomUUID().replaceAll("-", "").slice(0, 12)}`;
+const groupName = `kc-${localId}`;
+const rootId = `kc-${localId}`;
+
+if (typeof question !== "string" || !question.trim()) {
+  throw new Error(`KnowledgeCheck (${localId}): question must be a nonempty string.`);
+}
+if (typeof explanation !== "string" || !explanation.trim()) {
+  throw new Error(`KnowledgeCheck (${localId}): explanation must be a nonempty string.`);
+}
+if (!Array.isArray(options) || options.length < 2 || options.length > 6) {
+  throw new Error(
+    `KnowledgeCheck (${localId}): options must contain between 2 and 6 items (received ${Array.isArray(options) ? options.length : "non-array"}).`,
+  );
+}
+for (const [index, option] of options.entries()) {
+  if (!option || typeof option.text !== "string" || !option.text.trim()) {
+    throw new Error(
+      `KnowledgeCheck (${localId}): option ${index + 1} must have nonempty text.`,
+    );
+  }
+}
+const correctIndices = options.flatMap((option, index) =>
+  option.correct === true ? [index] : [],
+);
+if (correctIndices.length !== 1) {
+  throw new Error(
+    `KnowledgeCheck (${localId}): exactly one option must set correct: true (found ${correctIndices.length}).`,
+  );
+}
+const correctIndex = correctIndices[0];
+if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
+  throw new Error(`KnowledgeCheck (${localId}): hint must be nonempty when provided.`);
+}
+---
+
+<fieldset
+  class="knowledge-check"
+  id={rootId}
+  data-knowledge-check
+  data-correct={correctIndex}
+  data-state="unanswered"
+  data-pagefind-ignore
+>
+  <legend class="kc-question" lang={lang}>{question}</legend>
+  <div class="kc-body">
+    <div class="kc-options" lang={lang}>
+      {options.map((option, index) => (
+        <label class="kc-option">
+          <input
+            type="radio"
+            name={groupName}
+            value={String(index)}
+            id={`${rootId}-option-${index}`}
+          />
+          <span class="kc-option-text">{option.text}</span>
+        </label>
+      ))}
+    </div>
+    {hint !== undefined && (
+      <details class="kc-hint">
+        <summary><Ui text="kcHint" /></summary>
+        <p class="kc-hint-body" lang={lang}>{hint}</p>
+      </details>
+    )}
+    <div class="kc-actions">
+      <button type="button" class="kc-check"><Ui text="kcCheck" /></button>
+    </div>
+    <p
+      class="kc-status"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      data-state="unanswered"
+    >{ui.kcUnanswered.en}</p>
+    <details class="kc-explanation">
+      <summary><Ui text="kcExplanation" /></summary>
+      <div class="kc-explanation-body" lang={lang}>
+        <p>{explanation}</p>
+      </div>
+    </details>
+  </div>
+</fieldset>
+
+<style>
+  .knowledge-check {
+    min-inline-size: 0;
+    margin: 1.6rem 0;
+    padding: 1.15rem 1.25rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    background: var(--surface-subtle);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: calc(0.96rem * var(--font-scale));
+    line-height: 1.6;
+  }
+  .kc-question {
+    float: inline-start;
+    inline-size: 100%;
+    margin: 0 0 0.85rem;
+    padding: 0;
+    color: var(--ink);
+    font-weight: 650;
+    font-size: 1.05em;
+  }
+  .kc-body {
+    clear: both;
+  }
+  .kc-options {
+    display: grid;
+    gap: 0.5rem;
+  }
+  .kc-option {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 44px;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--paper);
+    cursor: pointer;
+  }
+  .kc-option:hover {
+    border-color: var(--border-control);
+    background: var(--surface-hover);
+  }
+  .kc-option:has(input:checked) {
+    border-color: var(--accent);
+    background: var(--surface-selected);
+  }
+  .kc-option input[type="radio"] {
+    flex: none;
+    inline-size: 1.15rem;
+    block-size: 1.15rem;
+    margin: 0;
+    accent-color: var(--accent);
+  }
+  .kc-option:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .kc-hint,
+  .kc-explanation {
+    margin-top: 0.65rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+  .knowledge-check summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .knowledge-check summary:focus-visible,
+  .kc-check:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .kc-hint-body {
+    margin: 0 0 0.75rem;
+    color: var(--ink);
+  }
+  .kc-explanation-body {
+    margin: 0 0 0.5rem;
+    color: var(--ink);
+  }
+  .kc-explanation-body p {
+    margin: 0 0 0.5rem;
+  }
+  .kc-actions {
+    margin-top: 0.85rem;
+  }
+  .kc-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    background: var(--surface-elevated);
+    color: var(--ink);
+    font: 600 0.92rem/1.2 var(--sans);
+    cursor: pointer;
+  }
+  .kc-check:hover {
+    background: var(--surface-hover);
+  }
+  .kc-status {
+    min-height: 1.5em;
+    margin: 0.6rem 0 0;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .knowledge-check[data-state="correct"] .kc-status {
+    color: var(--tip-border);
+  }
+  .knowledge-check[data-state="incorrect"] .kc-status {
+    color: var(--cue);
+  }
+</style>
+
+<script>
+  import { currentLocale, ui } from "../../lib/i18n";
+
+  const cleanups = new Map<HTMLElement, () => void>();
+
+  function bindKnowledgeChecks() {
+    for (const root of document.querySelectorAll<HTMLElement>("[data-knowledge-check]")) {
+      if (cleanups.has(root)) continue;
+      const button = root.querySelector<HTMLButtonElement>(".kc-check");
+      const status = root.querySelector<HTMLElement>(".kc-status");
+      if (!button || !status) continue;
+      const controller = new AbortController();
+      const { signal } = controller;
+
+      const renderStatus = (state: string) => {
+        const key =
+          state === "correct"
+            ? "kcCorrect"
+            : state === "incorrect"
+              ? "kcIncorrect"
+              : "kcUnanswered";
+        const locale = currentLocale();
+        status.textContent = ui[key][locale === "en" ? "en" : "zh"];
+        status.lang = locale;
+        status.dataset.state = state;
+        root.dataset.state = state;
+      };
+
+      button.addEventListener(
+        "click",
+        () => {
+          const checked = root.querySelector<HTMLInputElement>(
+            'input[type="radio"]:checked',
+          );
+          const state =
+            !checked
+              ? "unanswered"
+              : Number(checked.value) === Number(root.dataset.correct)
+                ? "correct"
+                : "incorrect";
+          renderStatus(state);
+        },
+        { signal },
+      );
+      document.addEventListener(
+        "localechange",
+        () => renderStatus(root.dataset.state ?? "unanswered"),
+        { signal },
+      );
+      renderStatus(root.dataset.state ?? "unanswered");
+      cleanups.set(root, () => controller.abort());
+    }
+  }
+
+  function unbindKnowledgeChecks() {
+    for (const dispose of cleanups.values()) dispose();
+    cleanups.clear();
+  }
+
+  document.addEventListener("astro:before-swap", unbindKnowledgeChecks);
+  document.addEventListener("astro:after-swap", bindKnowledgeChecks);
+  document.addEventListener("astro:page-load", bindKnowledgeChecks);
+  bindKnowledgeChecks();
+</script>
