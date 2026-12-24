@@ -17,8 +17,14 @@ interface Props {
   title?: string | Copy;
   description?: string;
   post?: Post;
+  layout?: "home" | "reader" | "collection";
 }
-const { title: heading, description = site.description.en, post } = Astro.props;
+const {
+  title: heading,
+  description = site.description.en,
+  post,
+  layout = "collection",
+} = Astro.props;
 const title = typeof heading === "string" ? heading : heading?.en;
 const zhTitle =
   typeof heading === "object" ? heading.zh + " · " + site.name : undefined;
@@ -165,27 +171,34 @@ const nav = [
             </a>
           ))}
         </nav>
-        <button id="open" {...aria("search")} aria-haspopup="dialog">
-          <Icon name="search" />
-          <Ui text="search" />
-          <kbd>⌘ K</kbd>
-        </button>
-        <ReadingSettings />
-        <Language />
-        <SelectMenu
-          id="theme"
-          label="theme"
-          iconOnly
-          options={(["system", "light", "dark"] as const).map((mode) => ({
-            value: mode, text: mode, icon: mode,
-          }))}
-        />
+        <div class="mast-tools">
+          <button id="open" {...aria("search")} aria-haspopup="dialog">
+            <Icon name="search" />
+            <Ui text="search" />
+            <kbd>⌘ K</kbd>
+          </button>
+          <ReadingSettings />
+          <Language />
+          <SelectMenu
+            id="theme"
+            label="theme"
+            iconOnly
+            options={(["system", "light", "dark"] as const).map((mode) => ({
+              value: mode, text: mode, icon: mode,
+            }))}
+          />
+        </div>
       </div>
     </header>
     <div class="workspace">
       <KnowledgeSidebar />
       <div class="page-column">
-        <main class="wrap" id="main-content" tabindex="-1">
+        <main
+          class="wrap"
+          id="main-content"
+          tabindex="-1"
+          data-layout={layout}
+        >
           <slot />
         </main>
         <footer

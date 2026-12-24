@@ -13,7 +13,7 @@ const [primary, ...secondary] = posts.filter((p) => p.data.featured);
 const latest = posts.filter((p) => !p.data.featured);
 ---
 
-<Layout>
+<Layout layout="home">
   <div class="intro">
     <h1 lang="en">
       {site.name}

@@ -206,7 +206,7 @@ const adjustments = [
   #reading-panel button {
     min-height: 44px;
     justify-content: center;
-    border-radius: var(--small);
+    border-radius: var(--radius-control);
   }
   #reading-toggle {
     width: 44px;
@@ -306,6 +306,12 @@ const adjustments = [
   @media (max-width: 930px) {
     #reading-panel {
       right: 0.75rem;
+    }
+  }
+  /* The toolbar now spans the workspace, so the panel keeps the header gutter. */
+  @media (min-width: 931px) {
+    #reading-panel {
+      right: clamp(1rem, 2.5vw, 2rem);
     }
   }
 </style>

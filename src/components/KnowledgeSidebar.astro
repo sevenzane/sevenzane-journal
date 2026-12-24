@@ -503,7 +503,7 @@ const directMatches = [
 <style>
   #knowledge-sidebar {
     width: 100%;
-    background: var(--paper);
+    background: var(--surface-sidebar);
     color: var(--ink);
     font: 450 0.82rem/1.45 var(--sans);
     padding: 0 1rem 1.8rem;
@@ -540,7 +540,7 @@ const directMatches = [
   }
   #tree-drawer #knowledge-sidebar,
   #tree-drawer .tree-head {
-    background: var(--surface-elevated);
+    background: var(--surface-sidebar);
   }
   .tree-head,
   .sort-line,
@@ -552,7 +552,7 @@ const directMatches = [
     position: sticky;
     top: 0;
     z-index: 1;
-    background: var(--paper);
+    background: var(--surface-sidebar);
     padding-top: 0.8rem;
     justify-content: space-between;
     margin-bottom: 0.6rem;
@@ -571,7 +571,7 @@ const directMatches = [
     color: var(--muted);
     width: 44px;
     height: 44px;
-    border-radius: var(--small);
+    border-radius: var(--radius-control);
     margin-right: -0.5rem;
   }
   label {
@@ -589,15 +589,29 @@ const directMatches = [
   .sort-line :global(.select-trigger) {
     flex: 1;
     padding-inline: 0.6rem;
+    background: var(--surface-subtle);
+    border-color: var(--border-subtle);
+    border-radius: var(--radius-control);
+  }
+  .sort-line :global(.select-trigger):is(:hover, [aria-expanded="true"]) {
+    background: var(--surface-hover);
+    color: var(--accent);
+    border-color: var(--border-control);
   }
   input {
     min-width: 0;
     width: 100%;
     height: 36px;
-    background: var(--paper);
-    border: 1px solid var(--border-control);
-    border-radius: var(--small);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
     padding: 0 0.6rem;
+    transition:
+      border-color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out);
+  }
+  input:hover {
+    border-color: var(--border-control);
   }
   input {
     padding-left: 2.1rem;
@@ -620,14 +634,19 @@ const directMatches = [
     flex-wrap: wrap;
     gap: 0.28rem;
   }
+  /* Repeated pills stay quiet: a soft tint at rest, no gray box per tag. */
   .tree-tags button {
     max-width: 100%;
     font-size: 0.74rem;
-    background: var(--soft);
-    border: 1px solid var(--border-control);
+    background: var(--surface-subtle);
+    border: 1px solid transparent;
     color: var(--muted);
-    border-radius: var(--small);
-    padding: 0.26rem 0.4rem;
+    border-radius: 999px;
+    padding: 0.26rem 0.55rem;
+  }
+  .tree-tags button:hover {
+    background: var(--surface-hover);
+    color: var(--accent);
   }
   .tree-tags button[aria-pressed="true"] {
     border-color: var(--accent);
@@ -654,7 +673,7 @@ const directMatches = [
     min-height: 44px;
     align-content: center;
     padding: 0.35rem 0.55rem;
-    border-radius: var(--small);
+    border-radius: var(--radius-control);
     background: var(--soft);
     color: var(--accent);
     font-weight: 550;
@@ -692,10 +711,9 @@ const directMatches = [
     font-size: 0.82rem;
   }
   .tree-head button:hover {
-    background: var(--soft);
+    background: var(--surface-hover);
     color: var(--accent);
   }
-  .tree-tags button:hover,
   #tree-clear:hover,
   #tree-empty button:hover {
     text-decoration: underline;
@@ -809,7 +827,8 @@ const directMatches = [
     }
     .tree-tags-more {
       color: var(--accent);
-      border-style: dashed;
+      background: transparent;
+      border: 1px dashed var(--border-control);
     }
     .tree-group {
       margin-top: 0.8rem;

@@ -2401,6 +2401,12 @@ test("control boundaries and badge text meet contrast thresholds", async ({
         paper: contrast("border-control", "paper"),
         soft: contrast("border-control", "soft"),
         badge: contrast("draft-ink", "draft-bg"),
+        rail: contrast("border-control", "surface-sidebar"),
+        control: contrast("border-control", "surface-subtle"),
+        railText: contrast("muted", "surface-sidebar"),
+        pillText: contrast("muted", "surface-subtle"),
+        selected: contrast("accent", "surface-selected"),
+        pressed: contrast("paper", "accent"),
       };
       probe.remove();
       return result;
@@ -2408,6 +2414,13 @@ test("control boundaries and badge text meet contrast thresholds", async ({
     expect(ratios.paper, theme).toBeGreaterThanOrEqual(3);
     expect(ratios.soft, theme).toBeGreaterThanOrEqual(3);
     expect(ratios.badge, theme).toBeGreaterThanOrEqual(4.5);
+    // The refined workspace surfaces keep the same non-text and text floors.
+    expect(ratios.rail, theme).toBeGreaterThanOrEqual(3);
+    expect(ratios.control, theme).toBeGreaterThanOrEqual(3);
+    expect(ratios.railText, theme).toBeGreaterThanOrEqual(4.5);
+    expect(ratios.pillText, theme).toBeGreaterThanOrEqual(4.5);
+    expect(ratios.selected, theme).toBeGreaterThanOrEqual(4.5);
+    expect(ratios.pressed, theme).toBeGreaterThanOrEqual(4.5);
   }
 });
 
@@ -3865,12 +3878,8 @@ test.describe("sticky workspace shell and ClientRouter", () => {
     };
 
     // Establish sidebar scroll and resized width to verify they survive swaps.
-    const railScroll = await page.evaluate(() => {
-      const rail = document.getElementById("knowledge-sidebar")!;
-      rail.scrollTop = 140;
-      return rail.scrollTop;
-    });
-    expect(railScroll).toBeGreaterThan(50);
+    // Resize first: a wider rail reflows long titles, so the scroll baseline
+    // has to be taken at the width the swap will keep.
     await page.locator("#sidebar-resize").focus();
     await page.keyboard.press("ArrowRight");
     expect(
@@ -3880,6 +3889,12 @@ test.describe("sticky workspace shell and ClientRouter", () => {
           .trim(),
       ),
     ).toBe("284px");
+    const railScroll = await page.evaluate(() => {
+      const rail = document.getElementById("knowledge-sidebar")!;
+      rail.scrollTop = 140;
+      return rail.scrollTop;
+    });
+    expect(railScroll).toBeGreaterThan(50);
 
     // Home -> Articles via masthead nav.
     await page.locator('#nav a[href="/articles/"]').click();
@@ -4075,4 +4090,190 @@ test.describe("sticky workspace shell and ClientRouter", () => {
 
     expect(consoleErrors).toEqual([]);
   });
+});
+
+test("each page declares its own layout tier", async ({ page }) => {
+  for (const [path, layout] of [
+    ["/", "home"],
+    [gradient, "reader"],
+    ["/articles/", "collection"],
+    [machineLearning, "collection"],
+    ["/topics/", "collection"],
+    [seriesPath, "collection"],
+    ["/archive/", "collection"],
+    ["/about/", "collection"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.locator("main.wrap")).toHaveAttribute("data-layout", layout);
+    await fits(page);
+  }
+});
+
+test("reading width never moves the navigation links", async ({ page }) => {
+  test.skip(mobile(page), "the compact header collapses the link row");
+  await page.goto(gradient);
+  await page.evaluate(() => document.fonts.ready);
+  await page.click("#reading-toggle");
+  const nav = () =>
+    page
+      .locator("#nav a")
+      .evaluateAll((links) =>
+        links.map((link) => Math.round(link.getBoundingClientRect().left)),
+      );
+  const baseline = await nav();
+  const mast = await page
+    .locator(".mast .wrap")
+    .evaluate((el) => Math.round(el.clientWidth));
+  const columns: number[] = [];
+  for (const width of ["narrow", "medium", "wide"]) {
+    await page.click(`[data-mode-width="${width}"]`);
+    await expect(page.locator("html")).toHaveAttribute("data-width", width);
+    const next = await nav();
+    expect(next, width).toHaveLength(baseline.length);
+    next.forEach((x, i) =>
+      expect(Math.abs(x - baseline[i]), `${width} link ${i}`).toBeLessThanOrEqual(
+        1,
+      ),
+    );
+    expect(
+      await page.locator(".mast .wrap").evaluate((el) => Math.round(el.clientWidth)),
+      width,
+    ).toBe(mast);
+    columns.push(
+      await page.locator("main.wrap").evaluate((el) => Math.round(el.clientWidth)),
+    );
+  }
+  // The header is decoupled, not the reader: the column still follows the mode.
+  expect(columns[0]).toBeLessThan(columns[1]);
+  expect(columns[1]).toBeLessThan(columns[2]);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#reading-panel")).toBeHidden();
+});
+
+test("search trigger is a wide field with a right-aligned keycap", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const open = page.locator("#open");
+  const box = (await open.boundingBox())!;
+  expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  if (mobile(page)) {
+    expect(box.width).toBeLessThanOrEqual(48);
+    await expect(open.locator("kbd")).toBeHidden();
+    await expect(open.locator("span")).toBeHidden();
+    await expect(open.locator("svg")).toBeVisible();
+    return;
+  }
+  expect(box.width).toBeGreaterThanOrEqual(170);
+  const kbd = open.locator("kbd");
+  await expect(kbd).toBeVisible();
+  await expect(kbd).toHaveText("⌘ K");
+  const key = (await kbd.boundingBox())!;
+  // The keycap hugs the right edge while the icon leads on the left.
+  expect(box.x + box.width - (key.x + key.width)).toBeLessThanOrEqual(12);
+  expect(key.x - box.x).toBeGreaterThan(box.width * 0.55);
+  const icon = (await open.locator("svg").boundingBox())!;
+  expect(icon.x - box.x).toBeLessThanOrEqual(20);
+  const style = await kbd.evaluate((el) => {
+    const css = getComputedStyle(el);
+    return {
+      background: css.backgroundColor,
+      border: css.borderTopWidth,
+      radius: parseFloat(css.borderTopLeftRadius),
+      marginLeft: css.marginLeft,
+    };
+  });
+  expect(style.border).toBe("1px");
+  expect(style.radius).toBeGreaterThan(0);
+  expect(style.background).not.toBe("rgba(0, 0, 0, 0)");
+  expect(style.marginLeft).not.toBe("0px");
+  const fill = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    probe.style.color = "var(--surface-subtle)";
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  });
+  await expect(open).toHaveCSS("background-color", fill);
+  // Hover promotes the resting whisper border to the control border.
+  const resting = await open.evaluate((el) => getComputedStyle(el).borderTopColor);
+  await open.hover();
+  await expect
+    .poll(() => open.evaluate((el) => getComputedStyle(el).borderTopColor))
+    .not.toBe(resting);
+  await page.mouse.move(2, 2);
+  await fits(page);
+});
+
+test("knowledge rail keeps its own surface, doc icons and never overflows", async ({
+  page,
+}) => {
+  test.slow();
+  await page.goto(gradient);
+  const tree = page.locator("#knowledge-sidebar");
+  const open = async () => {
+    if (mobile(page)) await page.click("#sidebar-toggle");
+    await expect(tree).toBeVisible();
+  };
+  for (const theme of ["light", "dark"]) {
+    await choose(page.locator("#theme"), theme);
+    for (const locale of ["en", "zh-CN"]) {
+      await expect(page.locator("html")).toHaveAttribute("lang", locale);
+      await open();
+      const colors = await page.evaluate(() => {
+        const probe = document.createElement("span");
+        document.body.append(probe);
+        const token = (name: string) => {
+          probe.style.color = `var(--${name})`;
+          return getComputedStyle(probe).color;
+        };
+        const result = {
+          sidebar: token("surface-sidebar"),
+          subtle: token("surface-subtle"),
+          paper: token("paper"),
+        };
+        probe.remove();
+        return result;
+      });
+      const where = [theme, locale].join(" ");
+      await expect(tree, where).toHaveCSS("background-color", colors.sidebar);
+      expect(colors.sidebar, where).not.toBe(colors.paper);
+      await expect(
+        page.locator(".tree-head"),
+        where,
+      ).toHaveCSS("background-color", colors.sidebar);
+      // Article leaves carry the doc glyph; folders keep the folder glyph.
+      const leaves = tree.locator("a[data-post]");
+      expect(await leaves.count(), where).toBeGreaterThan(0);
+      expect(
+        await tree.locator("a[data-post] svg").count(),
+        where,
+      ).toBe(await leaves.count());
+      await expect(tree.locator("a[data-post] svg").first()).toBeVisible();
+      await expect(
+        tree.locator(
+          `.branch-link[href="${machineLearning}"] svg`,
+        ),
+      ).toHaveCount(1);
+      await expect(
+        tree.locator(`.branch-link[href="${optimizationPath}"] svg`),
+      ).toHaveCount(0);
+      // Resting pills and controls stay quiet: soft fill, no gray box.
+      const pill = tree.locator("[data-tree-tag]").first();
+      await expect(pill, where).toHaveCSS("background-color", colors.subtle);
+      await expect(pill, where).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+      await expect(
+        tree.getByRole("searchbox"),
+        where,
+      ).toHaveCSS("background-color", colors.subtle);
+      expect(
+        await tree.evaluate((rail) => rail.scrollWidth <= rail.clientWidth),
+        where,
+      ).toBe(true);
+      await fits(page);
+      if (mobile(page)) await page.keyboard.press("Escape");
+      await switchLanguage(page);
+    }
+  }
 });

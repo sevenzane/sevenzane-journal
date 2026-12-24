@@ -59,8 +59,11 @@ const ancestor =
         aria-current={current(url(post))}
         data-post={post.id}
       >
-        {series && post.data.seriesOrder + ". "}
-        {post.data.title}
+        <Icon name="doc" />
+        <span>
+          {series && post.data.seriesOrder + ". "}
+          {post.data.title}
+        </span>
       </a>
     ))}
   </div>
@@ -79,7 +82,7 @@ const ancestor =
     display: flex;
     align-items: center;
     min-height: 36px;
-    border-radius: var(--small);
+    border-radius: var(--radius-control);
   }
   .twisty {
     justify-content: center;
@@ -94,9 +97,9 @@ const ancestor =
     transform: rotate(90deg);
   }
   .branch-link {
-    gap: 0.35rem;
+    gap: 0.4rem;
     font-weight: 600;
-    padding: 0.25rem;
+    padding: 0.25rem 0.35rem;
   }
   .branch-link :global(svg) {
     flex: none;
@@ -111,6 +114,8 @@ const ancestor =
     font: 500 0.75rem var(--sans);
     font-variant-numeric: tabular-nums;
     color: var(--muted);
+    min-width: 1.4rem;
+    text-align: end;
     padding-right: 0.25rem;
   }
   .branches {
@@ -118,25 +123,49 @@ const ancestor =
     margin-inline-start: var(--tree-indent);
     margin-bottom: 0.4rem;
   }
+  /* Article leaves sit beside the guide line as quiet pills, so a long title
+     wraps inside the rail instead of pushing it sideways. */
   [data-post]:not([hidden]) {
-    padding: 0.35rem 0.5rem 0.35rem 0.75rem;
-    border-inline-start: 2px solid transparent;
-    margin-inline-start: -1px;
-    border-radius: 0 var(--small) var(--small) 0;
+    align-items: flex-start;
+    gap: 0.45rem;
+    padding: 0.55rem 0.5rem;
+    margin-inline-start: 0.3rem;
+  }
+  [data-post] :global(svg) {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    margin-top: 0.12rem;
+    color: var(--muted);
+  }
+  [data-post] > span {
+    min-width: 0;
   }
   .twisty:hover,
-  a:hover,
-  a[aria-current] {
-    background: var(--soft);
+  .branch-link:hover,
+  [data-post]:hover {
+    background: var(--surface-hover);
+    color: var(--accent);
+  }
+  .twisty:hover :global(svg),
+  [data-post]:hover :global(svg) {
+    color: var(--accent);
+  }
+  .branch-link[aria-current] {
+    background: var(--surface-selected);
     color: var(--accent);
   }
   [data-post][aria-current]:not([hidden]) {
-    border-inline-start-color: var(--accent);
+    background: var(--surface-selected);
+    color: var(--accent);
     font-weight: 600;
+  }
+  [data-post][aria-current] :global(svg) {
+    color: var(--accent);
   }
   /* Mark the path to the current page with a tint and an accented guide line. */
   .branch-row[data-ancestor="true"] {
-    background: color-mix(in srgb, var(--soft) 55%, transparent);
+    background: color-mix(in srgb, var(--surface-selected) 60%, transparent);
   }
   .branch-row[data-ancestor="true"] + .branches {
     border-inline-start-color: color-mix(in srgb, var(--accent) 45%, var(--line));
