@@ -48,7 +48,7 @@ const years = [...(await journal()).archive].map(([year, months]) => ({
                   <Ui text={archiveDateCopy(p.data.publishedAt)} />
                 </time>
                 <div class="archive-row-title">
-                  <a href={url(p)} lang="en">{p.data.title}</a>
+                  <a href={url(p)} lang={p.data.lang}>{p.data.title}</a>
                   {p.data.draft && <DraftBadge />}
                 </div>
                 <div class="archive-row-meta muted">

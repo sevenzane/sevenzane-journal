@@ -275,3 +275,54 @@ test.describe("scoped layout preferences", () => {
     await expect(page.locator(".measure-value")).toHaveText("840px");
     expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--reader-measure"))).toBe("840px");
   });
+
+test("mid-drag blur and ClientRouter swap restore startPref with no phantom state", async ({ page }) => {
+  await clearPrefs(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(routes.articles);
+  const handle = page.locator('main[data-layout-scope="articles"] [data-layout-edge="right"]');
+  await expect(handle).toBeVisible();
+  await expect(handle).toHaveAttribute("aria-valuenow", "980");
+  const box = (await handle.boundingBox())!;
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.round(box.y) + 40;
+  const rootMeasure = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--page-measure"));
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 40, y, { steps: 4 });
+  await expect.poll(rootMeasure).not.toBe("980px");
+  await expect(page.locator("html")).toHaveAttribute("data-resizing-layout", "");
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  expect(await rootMeasure()).toBe("980px");
+  await expect(handle).toHaveAttribute("aria-valuenow", "980");
+  await expect(page.locator("html")).not.toHaveAttribute("data-resizing-layout");
+  await page.mouse.up();
+
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 50, y, { steps: 4 });
+  await expect.poll(rootMeasure).not.toBe("980px");
+  await expect(page.locator("html")).toHaveAttribute("data-resizing-layout", "");
+  await page.evaluate(() => document.querySelector<HTMLAnchorElement>('#nav a[href="/topics/"]')!.click());
+  await expect(page.locator("main")).toHaveAttribute("data-layout-scope", "topics");
+  await page.mouse.up();
+
+  await expect(page.locator("html")).not.toHaveAttribute("data-resizing-layout");
+  await expect(page.locator("html")).not.toHaveAttribute("data-resizing-reader");
+  const saved = await prefs(page);
+  expect(saved === null || saved.layouts.articles.measure === 980).toBe(true);
+  await page.locator('#nav a[href="/articles/"]').click();
+  await expect(page.locator("main")).toHaveAttribute("data-layout-scope", "articles");
+  expect(await rootMeasure()).toBe("980px");
+  expect(await page.evaluate(() => performance.getEntriesByType("navigation").length)).toBe(1);
+});
+
+test("legacy string-only reading-prefs migrates to reader wide and retires after write", async ({ page }) => {
+  await clearPrefs(page);
+  await page.evaluate(() => localStorage.setItem("reading-prefs", JSON.stringify({ width: "wide" })));
+  await page.goto(routes.reader);
+  await expect(page.locator("html")).toHaveAttribute("data-width", "wide");
+  expect((await prefs(page)).layouts.reader).toEqual({ width: "wide", measure: 900 });
+  expect(await page.evaluate(() => localStorage.getItem("reading-prefs"))).toBeNull();
+});

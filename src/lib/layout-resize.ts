@@ -211,9 +211,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
   observer?.observe(column);
   signal.addEventListener("abort", () => {
     observer?.disconnect();
-    cancelAnimationFrame(frame);
-    drag = undefined;
-    stop();
+    cancelDrag(true);
   }, { once: true });
   sync();
 }

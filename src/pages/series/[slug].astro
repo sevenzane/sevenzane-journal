@@ -107,10 +107,10 @@ const initial = computeSeriesProgress(chapters.map((p) => p.id));
                     </>
                   )}
                 </span>
-                <h3 lang="en">
+                <h3 lang={p.data.lang}>
                   <a href={url(p)}>{p.data.title}</a>
                 </h3>
-                <p lang="en">{p.data.description}</p>
+                <p lang={p.data.lang}>{p.data.description}</p>
               </div>
               <label class="chapter-complete" data-pagefind-ignore>
                 <input

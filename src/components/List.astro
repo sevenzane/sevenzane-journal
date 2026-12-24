@@ -14,15 +14,15 @@ const { posts, compact, headingLevel = 3 } = Astro.props;
   <article class="row" data-article-id={post.id}>
     <Meta post={post} />
     {headingLevel === 2 ? (
-      <h2 lang="en">
+      <h2 lang={post.data.lang}>
         <a href={url(post)}>{post.data.title}</a>
       </h2>
     ) : (
-      <h3 lang="en">
+      <h3 lang={post.data.lang}>
         <a href={url(post)}>{post.data.title}</a>
       </h3>
     )}
-    <p lang="en">{post.data.description}</p>
+    <p lang={post.data.lang}>{post.data.description}</p>
     {!compact && (
       <div class="links">
         {post.data.tags.map((tag) => (

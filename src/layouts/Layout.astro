@@ -454,6 +454,9 @@ const nav = [
       }
 
       document.addEventListener("astro:before-swap", (event) => {
+        // End and restore any in-progress section drag before reading prefs.
+        layoutController?.abort();
+        layoutController = undefined;
         // Preserve global display state across swaps, while the target SSR scope
         // selects its own saved width before the new page paints.
         const from = document.documentElement;
@@ -601,8 +604,6 @@ const nav = [
       document.addEventListener("astro:before-swap", () => {
         pageController?.abort();
         pageController = undefined;
-        layoutController?.abort();
-        layoutController = undefined;
       });
       document.addEventListener("astro:after-swap", () => {
         syncNavCurrent();

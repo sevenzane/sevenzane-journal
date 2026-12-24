@@ -713,3 +713,45 @@ test("print media restores the ordinary single column", async ({ page }) => {
   expect(pages, "training fits two A4 pages without an orphan page").toHaveLength(2);
   await page.emulateMedia({ media: null });
 });
+
+test('Full reader never renders an empty TOC grid track', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem("sz:user-prefs:v1", JSON.stringify({
+      version: 1,
+      fontScale: 1,
+      leading: 1.8,
+      layouts: { reader: { width: "full", measure: 1080 } },
+    }));
+  });
+  await page.goto(gradient);
+  await expect(page.locator("html")).toHaveAttribute("data-width", "full");
+  const measure = () => page.evaluate(() => {
+    const reader = document.querySelector<HTMLElement>(".reader")!;
+    const template = getComputedStyle(reader).gridTemplateColumns;
+    return {
+      tocDisplay: getComputedStyle(document.querySelector("aside.toc")!).display,
+      columns: template.split(/\s+/).filter(Boolean).length,
+      template,
+    };
+  });
+  // At a 1000px container the compact 931-1092px band shows a real 180px TOC track.
+  const at1000 = await measure();
+  expect(at1000.tocDisplay).toBe("block");
+  expect(at1000.columns, at1000.template).toBe(2);
+  await fits(page);
+
+  // Viewport > 1092px with container <= 930px: TOC is display:none and Full must collapse to 1 column.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => {
+    localStorage.setItem("sidebar-collapsed", "false");
+    localStorage.setItem("sidebar-width", "400");
+  });
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-width", "full");
+  const narrowContainer = await measure();
+  expect(await page.evaluate(() => document.querySelector<HTMLElement>(".page-column")!.clientWidth)).toBeLessThanOrEqual(930);
+  expect(narrowContainer.tocDisplay).toBe("none");
+  expect(narrowContainer.columns, narrowContainer.template).toBe(1);
+  await fits(page);
+});

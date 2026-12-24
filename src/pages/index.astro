@@ -30,10 +30,10 @@ const latest = posts.filter((p) => !p.data.featured);
           <Icon name="star" />
           <Ui text="featured" />
         </div>
-        <h2 lang="en">
+        <h2 lang={primary.data.lang}>
           <a href={url(primary)}>{primary.data.title}</a>
         </h2>
-        <p lang="en">{primary.data.description}</p>
+        <p lang={primary.data.lang}>{primary.data.description}</p>
         <Meta post={primary} />
       </div>
       <TopicIllustration post={primary} />
@@ -43,7 +43,7 @@ const latest = posts.filter((p) => !p.data.featured);
     <div class="feature-secondary">
       {secondary.map((post) => (
         <article>
-          <h2 lang="en">
+          <h2 lang={post.data.lang}>
             <Icon name="star" />
             <a href={url(post)}>{post.data.title}</a>
           </h2>

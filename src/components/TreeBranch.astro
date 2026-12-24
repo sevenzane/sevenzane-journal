@@ -55,7 +55,7 @@ const ancestor =
     {(folder.directPosts ?? folder.posts).map((post) => (
       <a
         href={url(post)}
-        lang="en"
+        lang={post.data.lang}
         aria-current={current(url(post))}
         data-post={post.id}
         class={series ? "series-leaf" : undefined}
