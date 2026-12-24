@@ -3,7 +3,7 @@
   display: grid;
   grid-template-columns: minmax(0, var(--reader-measure)) minmax(180px, 225px);
   justify-content: center;
-  gap: var(--gap);
+  gap: var(--gutter-reader);
   font-family: var(--serif);
   font-size: calc(19px * var(--font-scale));
   line-height: var(--reading-leading);
@@ -17,6 +17,9 @@
 .reader article {
   min-width: 0;
   position: relative;
+  /* Inline-size container for the opt-in wide tier. Containment never clips,
+     so the edge handles keep painting and hit-testing outside the article. */
+  container: article / inline-size;
 }
 /* Symmetric reading-column edge handles: invisible until the boundary is near. */
 .reader-edge {
@@ -134,10 +137,19 @@ aside.toc {
   border-left: 2px solid var(--line);
   color: var(--muted);
 }
-.toc a.active,
 .toc a:hover {
+  /* Neutral hover: readable ink and a control-grade edge, never an accent wash. */
+  color: var(--ink);
+  border-left-color: var(--border-control);
+}
+.toc a.active,
+.toc a[aria-current="location"] {
+  /* Parity with the left tree's current row: accent text, an inset accent
+     bar and weight, on the same quiet surface — no heavy background. */
   color: var(--accent);
-  border-color: var(--accent);
+  font-weight: 600;
+  border-left-color: transparent;
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 .toc strong {
   display: block;
@@ -306,6 +318,31 @@ details.toc {
   padding: 1.2rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
+}
+.prose > .wide-content,
+.prose > astro-island > .wide-content {
+  /* Opt-in wide tier for eligible learning blocks. Ordinary prose, code and
+     tables never leave the reading measure, and an opted-in block stays at
+     the ordinary column width unless a safe breakout is available. */
+  width: 100%;
+}
+/* The breakout needs the TOC column gone: in Focus Mode the centered article
+   owns symmetric free margin on both sides. --wide-bleed stays within the
+   reader gutter tier (article-relative), the 10rem cap and the centered
+   slack guard, so the block can never reach the viewport edge — and it never
+   shrinks below the ordinary column. */
+:root[data-focus="true"] .prose > .wide-content,
+:root[data-focus="true"] .prose > astro-island > .wide-content {
+  --wide-bleed: max(
+    0px,
+    min(
+      clamp(1.5rem, 3cqi, 3.5rem),
+      5rem,
+      calc((100vw - 100cqi - 3rem) / 2)
+    )
+  );
+  width: calc(100% + 2 * var(--wide-bleed));
+  margin-inline: calc(-1 * var(--wide-bleed));
 }
 .panel p:last-child {
   margin-bottom: 0;
@@ -540,7 +577,8 @@ html[data-lang="zh"] .simulator:lang(en) {
 @container page (930px < width <= 1092px) {
   .reader {
     grid-template-columns: minmax(0, var(--reader-measure)) 180px;
-    gap: 2rem;
+    /* The compact TOC track leaves less room, so tighten the gutter. */
+    --gutter-reader: 1.25rem;
   }
 }
 
@@ -678,8 +716,12 @@ html[data-lang="zh"] .simulator:lang(en) {
     --callout-bg: var(--soft);
     --callout-border: var(--border-control);
   }
+  .wide-content {
+    width: 100% !important;
+    margin-inline: 0 !important;
+  }
   .mermaid-view {
-    --mermaid-primaryColor: var(--soft);
+    --mermaid-primaryColor: var(--surface-subtle);
     --mermaid-primaryBorderColor: var(--border-control);
     --mermaid-lineColor: var(--ink);
     --mermaid-edgeLabelBackground: var(--paper);

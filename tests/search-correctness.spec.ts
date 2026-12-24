@@ -89,7 +89,7 @@ test("production search rejects implausible prefixes and keeps real stems, plura
         "Training Dynamics and Learning Rate Schedules",
       );
       await expect(hit.locator(".excerpt")).toContainText("optimizer");
-      expect(marks).toEqual(["optimizer"]);
+      expect(marks).toEqual(["optimizer", "optimizer"]);
     }
     if (item.query === "rates") {
       await expect(
@@ -281,7 +281,7 @@ for (const locale of ["en", "zh-CN"] as const) {
       "Training Dynamics and Learning Rate Schedules",
     );
     await expect(hit.locator(".excerpt")).toContainText("optimizer");
-    expect(await excerptMarks(page)).toEqual(["optimizer"]);
+    expect(await excerptMarks(page)).toEqual(["optimizer", "optimizer"]);
   });
 }
 

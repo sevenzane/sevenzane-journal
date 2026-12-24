@@ -18,7 +18,10 @@ A flat training curve can hide two different runs. In one, noise pushes the para
 
 ## One optimizer step
 
-<ArchitectureDiagram modules={["Mini-batch","Model","Loss","Backward"]} caption="The backward pass computes gradients for the parameters used in the forward pass."/>
+<ArchitectureDiagram
+  modules={["Mini-batch", "Model", "Loss", "Backward", "Update"]}
+  caption="The forward pass computes the loss, the backward pass computes gradients, and the optimizer updates the parameters."
+/>
 
 Let $g_t$ be the average gradient of the batch loss. For plain stochastic gradient descent the update norm is $\eta_t\|g_t\|$. With momentum or adaptive scaling, record the actual parameter difference instead. The raw gradient alone no longer tells us how far the optimizer moved.
 

@@ -86,7 +86,7 @@ export default function GradientDescentSimulator() {
   const span = bound * 0.18;
   return (
     <section
-      className="panel simulator"
+      className="panel simulator wide-content"
       lang={locale}
       aria-label={tLabel("simulator")}
       data-pagefind-ignore=""

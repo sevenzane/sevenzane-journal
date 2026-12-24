@@ -6,7 +6,7 @@ interface Props {
 const { modules, caption } = Astro.props;
 ---
 
-<figure class="panel">
+<figure class="panel wide-content">
   {[false, true].map((vertical) => (
     <svg
       class:list={["architecture", { vertical }]}
@@ -30,8 +30,8 @@ const { modules, caption } = Astro.props;
             width="122"
             height="56"
             rx="7"
-            fill="var(--soft)"
-            stroke="var(--accent)"
+            fill="var(--surface-subtle)"
+            stroke="var(--border-control)"
           />
           <text
             x="61"
@@ -48,7 +48,7 @@ const { modules, caption } = Astro.props;
                 vertical ? "M61 56v20m-6-6 6 6 6-6" : "M122 28h28m-7-6 7 6-7 6"
               }
               fill="none"
-              stroke="var(--accent)"
+              stroke="var(--muted)"
               stroke-width="2"
             />
           )}

@@ -41,6 +41,10 @@
     "Source Serif 4 Variable", "Songti SC", "Noto Serif CJK SC",
     "Source Han Serif SC", serif;
   --gap: clamp(1.2rem, 4vw, 3.5rem);
+  /* Reader gutter between the article column and the TOC rail. Theme-neutral,
+     and container-relative: the cqi unit resolves against the page column at
+     the use site, so the gutter tracks the available column, not the viewport. */
+  --gutter-reader: clamp(1.5rem, 3cqi, 3.5rem);
   --radius: 14px;
   --small: 7px;
   /* Radius tiers: controls stay compact, cards and dialogs stay soft. */

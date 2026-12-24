@@ -33,8 +33,10 @@ export function initReaderResize(
   }
 
   function maxAvailable() {
-    // Match the two 0.75rem reader gutters. The current wrap grows with the
-    // measure, so its rendered width is not a ceiling for outward gestures.
+    // Match the two 0.75rem page gutters beside the reader wrap. The adaptive
+    // --gutter-reader gap and the rendered TOC track are read live through
+    // tocReserve(), and the current wrap grows with the measure, so its
+    // rendered width is not a ceiling for outward gestures.
     const limit = Math.floor(pageColumn.clientWidth - 24 - tocReserve());
     return Math.max(MEASURE_MIN, Math.min(MEASURE_MAX, limit));
   }

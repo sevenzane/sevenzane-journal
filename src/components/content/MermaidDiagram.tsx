@@ -55,8 +55,8 @@ export default function MermaidDiagram({
           },
           themeVariables: {
             darkMode: theme === "dark",
-            primaryColor: color("soft"),
-            primaryBorderColor: color("accent"),
+            primaryColor: color("surface-subtle"),
+            primaryBorderColor: color("border-control"),
             primaryTextColor: color("ink"),
             lineColor: color(theme === "dark" ? "ink" : "muted"),
             edgeLabelBackground: color("paper"),
@@ -75,7 +75,7 @@ export default function MermaidDiagram({
     };
   }, [theme, source, responsive, wide]);
   return (
-    <figure className="panel diagram-frame">
+    <figure className="panel diagram-frame wide-content">
       <div
         ref={container}
         className="mermaid-view"
