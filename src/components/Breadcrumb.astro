@@ -7,7 +7,7 @@ type Segment =
       label: "articles" | "topics" | "categories" | "tags" | "series";
       href: string;
     }
-  | { name: string; href?: string };
+  | { name: string; href?: string; lang?: string };
 interface Props {
   segments: Segment[];
 }
@@ -23,11 +23,11 @@ interface Props {
             <Ui text={segment.label} />
           </a>
         ) : segment.href ? (
-          <a lang="en" href={segment.href}>
+          <a lang={segment.lang ?? "en"} href={segment.href}>
             {segment.name}
           </a>
         ) : (
-          <span lang="en" aria-current="page">
+          <span lang={segment.lang ?? "en"} aria-current="page">
             {segment.name}
           </span>
         )}

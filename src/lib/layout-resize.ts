@@ -7,6 +7,7 @@ import {
   updateLayoutPref,
   type LayoutWidthPref,
 } from "./prefs";
+import { currentLocale, translate } from "./i18n";
 
 export function initLayoutResize(container: HTMLElement, signal: AbortSignal): void {
   const scope = (container.dataset.layoutScope || currentScope()) as ReturnType<typeof currentScope>;
@@ -20,8 +21,10 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
   const aside = () => container.querySelector<HTMLElement>(":scope > aside.toc");
 
   function availableWidth() {
-    let reserve = 24;
+    // Non-reader main.wrap subtracts 2 * clamp(1.25rem, 3.5vw, 2.75rem).
+    let reserve = Math.ceil(2 * Math.min(44, Math.max(20, window.innerWidth * 0.035)));
     if (isReader) {
+      reserve = 24;
       const toc = aside();
       if (toc && getComputedStyle(toc).display !== "none") {
         reserve += Math.ceil(toc.getBoundingClientRect().width);
@@ -55,7 +58,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
       handle.setAttribute("aria-valuemin", String(config.min));
       handle.setAttribute("aria-valuemax", String(config.max));
       handle.setAttribute("aria-valuenow", String(value));
-      handle.setAttribute("aria-valuetext", pref.width === "full" ? `Full (${value}px)` : `${value}px`);
+      handle.setAttribute("aria-valuetext", pref.width === "full" ? translate(currentLocale(), "widthFullValue", value) : `${value}px`);
     }
     syncGutterGuard();
   }
@@ -86,12 +89,13 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
     for (const handle of handles) delete handle.dataset.dragging;
   }
 
-  function cancelDrag() {
+  function cancelDrag(restore = true) {
     if (!drag) return;
     const active = drag;
     drag = undefined;
     cancelAnimationFrame(frame);
     frame = 0;
+    if (restore) updateLayoutPref(scope, active.startPref, false);
     for (const handle of handles) {
       if (handle.hasPointerCapture(active.id)) {
         try { handle.releasePointerCapture(active.id); } catch {}
@@ -137,7 +141,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
   for (const handle of handles) {
     handle.addEventListener("pointerdown", (event) => {
       if (!event.isPrimary || event.button !== 0 || !canUseHandles()) return;
-      cancelDrag();
+      cancelDrag(false);
       event.preventDefault();
       handle.focus({ preventScroll: true });
       handle.setPointerCapture(event.pointerId);
@@ -176,7 +180,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
     handle.addEventListener("dblclick", (event) => {
       if (!canUseHandles()) return;
       event.preventDefault();
-      cancelDrag();
+      cancelDrag(false);
       resetScopePref(scope);
     }, { signal });
 
@@ -202,6 +206,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
   window.addEventListener("blur", () => cancelDrag(), { signal });
   window.addEventListener("resize", sync, { signal });
   window.addEventListener("readingprefschange", sync, { signal });
+  document.addEventListener("localechange", sync, { signal });
   const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(sync);
   observer?.observe(column);
   signal.addEventListener("abort", () => {

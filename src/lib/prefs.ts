@@ -66,7 +66,7 @@ function migrateLegacy(raw: unknown): UserPrefs | undefined {
   if (!raw || typeof raw !== "object") return undefined;
   const legacy = raw as Record<string, unknown>;
   const base = normalizePrefs({ fontScale: legacy.fontScale, leading: legacy.leading });
-  if (legacy.width === "full" || typeof legacy.measure === "number") {
+  if (typeof legacy.width === "string" || typeof legacy.measure === "number") {
     base.layouts.reader = normalizeLayout({ width: legacy.width, measure: legacy.measure }, "reader");
   }
   return base;
@@ -75,8 +75,22 @@ const store = createStore<UserPrefs>(STORAGE_KEY, (value) => {
   if (!value || typeof value !== "object") return undefined;
   return normalizePrefs(value);
 });
+function persistMigrated(migrated: UserPrefs) {
+  try {
+    const raw = JSON.stringify(migrated);
+    localStorage.setItem(STORAGE_KEY, raw);
+    // Retire the legacy key only once the new key is confirmed on disk.
+    if (localStorage.getItem(STORAGE_KEY) === raw) localStorage.removeItem(LEGACY_STORAGE_KEY);
+  } catch {}
+}
 function readLegacy() {
-  try { const raw = localStorage.getItem(LEGACY_STORAGE_KEY); return raw ? migrateLegacy(JSON.parse(raw)) : undefined; } catch { return undefined; }
+  try {
+    const raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (!raw) return undefined;
+    const migrated = migrateLegacy(JSON.parse(raw));
+    if (migrated) persistMigrated(migrated);
+    return migrated;
+  } catch { return undefined; }
 }
 let livePrefs: UserPrefs | undefined;
 if (typeof window !== "undefined") {
@@ -183,5 +197,5 @@ export function presetForMeasure(measure: number, scope: LayoutScope = currentSc
 
 export function preferenceScript() {
   const config = { SCOPES, SCOPE_CONFIGS, FONT_MIN, FONT_MAX, FONT_STEP, LEADING_MIN, LEADING_MAX, LEADING_STEP, STORAGE_KEY, LEGACY_STORAGE_KEY };
-  return `(() => { const C=${JSON.stringify(config)}; const root=document.documentElement; const round=(v,min,max,step)=>Number((min+Math.round((Math.min(max,Math.max(min,v))-min)/step)*step).toFixed(2)); const norm=(raw,scope)=>{const c=C.SCOPE_CONFIGS[scope],v=raw&&typeof raw==='object'?raw:{}; if(v.width==='full')return{width:'full',measure:c.max}; const fixed=v.width==='narrow'||v.width==='medium'||v.width==='wide'?v.width:null; const m=fixed?c[fixed]:(typeof v.measure==='number'&&Number.isFinite(v.measure)?round(v.measure,c.min,c.max,c.step):c.medium); return {width:fixed||['narrow','medium','wide'].find(k=>c[k]===m)||'custom',measure:m};}; const clean=(raw)=>{const s=raw&&typeof raw==='object'?raw:{},ls={}; C.SCOPES.forEach(k=>ls[k]=norm(s.layouts&&s.layouts[k],k)); const fs=typeof s.fontScale==='number'&&Number.isFinite(s.fontScale)?round(s.fontScale,C.FONT_MIN,C.FONT_MAX,C.FONT_STEP):1,le=typeof s.leading==='number'&&Number.isFinite(s.leading)?round(s.leading,C.LEADING_MIN,C.LEADING_MAX,C.LEADING_STEP):1.8; return {version:1,fontScale:fs,leading:le,layouts:ls};}; let raw=${prepaintRead(STORAGE_KEY)}; let prefs=clean(raw); if (!raw || typeof raw!=='object') {try {const legacy=JSON.parse(localStorage.getItem(C.LEGACY_STORAGE_KEY)); if(legacy&&typeof legacy==='object'){prefs=clean({fontScale:legacy.fontScale,leading:legacy.leading,layouts:{reader:{width:legacy.width,measure:legacy.measure}}});}} catch {}} const scope=C.SCOPES.includes(root.dataset.layoutScope)?root.dataset.layoutScope:'reader',layout=prefs.layouts[scope]; root.dataset.width=layout.width; root.style.setProperty('--font-scale',prefs.fontScale); root.style.setProperty('--reading-leading',prefs.leading); root.style.setProperty('--page-measure',layout.measure+'px'); root.style.setProperty('--reader-measure',layout.measure+'px'); root.style.setProperty('--reader-width',layout.measure+'px'); })();`;
+  return `(() => { const C=${JSON.stringify(config)}; const root=document.documentElement; const round=(v,min,max,step)=>Number((min+Math.round((Math.min(max,Math.max(min,v))-min)/step)*step).toFixed(2)); const norm=(raw,scope)=>{const c=C.SCOPE_CONFIGS[scope],v=raw&&typeof raw==='object'?raw:{}; if(v.width==='full')return{width:'full',measure:c.max}; const fixed=v.width==='narrow'||v.width==='medium'||v.width==='wide'?v.width:null; const m=fixed?c[fixed]:(typeof v.measure==='number'&&Number.isFinite(v.measure)?round(v.measure,c.min,c.max,c.step):c.medium); return {width:fixed||['narrow','medium','wide'].find(k=>c[k]===m)||'custom',measure:m};}; const clean=(raw)=>{const s=raw&&typeof raw==='object'?raw:{},ls={}; C.SCOPES.forEach(k=>ls[k]=norm(s.layouts&&s.layouts[k],k)); const fs=typeof s.fontScale==='number'&&Number.isFinite(s.fontScale)?round(s.fontScale,C.FONT_MIN,C.FONT_MAX,C.FONT_STEP):1,le=typeof s.leading==='number'&&Number.isFinite(s.leading)?round(s.leading,C.LEADING_MIN,C.LEADING_MAX,C.LEADING_STEP):1.8; return {version:1,fontScale:fs,leading:le,layouts:ls};}; let raw=${prepaintRead(STORAGE_KEY)}; let prefs=clean(raw); if (!raw || typeof raw!=='object') {try {const legacy=JSON.parse(localStorage.getItem(C.LEGACY_STORAGE_KEY)); if(legacy&&typeof legacy==='object'){prefs=clean({fontScale:legacy.fontScale,leading:legacy.leading,layouts:{reader:{width:typeof legacy.width==='string'?legacy.width:undefined,measure:legacy.measure}}}); try {const out=JSON.stringify(prefs); localStorage.setItem(C.STORAGE_KEY,out); if(localStorage.getItem(C.STORAGE_KEY)===out) localStorage.removeItem(C.LEGACY_STORAGE_KEY);} catch {}}} catch {}} const scope=C.SCOPES.includes(root.dataset.layoutScope)?root.dataset.layoutScope:'reader',layout=prefs.layouts[scope]; root.dataset.width=layout.width; root.style.setProperty('--font-scale',prefs.fontScale); root.style.setProperty('--reading-leading',prefs.leading); root.style.setProperty('--page-measure',layout.measure+'px'); root.style.setProperty('--reader-measure',layout.measure+'px'); root.style.setProperty('--reader-width',layout.measure+'px'); })();`;
 }

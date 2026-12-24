@@ -1729,8 +1729,8 @@ html:has(#tree-drawer[open]) {
   transition: opacity var(--dur-fast) var(--ease-out);
 }
 main.wrap[data-layout-scope] { position: relative; }
-.layout-edge[data-layout-edge="left"] { left: 0; }
-.layout-edge[data-layout-edge="right"] { right: 0; }
+.layout-edge[data-layout-edge="left"] { left: -16px; }
+.layout-edge[data-layout-edge="right"] { right: -16px; }
 .layout-edge::before { content: ""; position: absolute; inset: 0 5px; background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 2px; }
 .layout-edge::after { content: ""; position: absolute; top: 50%; left: 50%; width: 8px; height: 52px; transform: translate(-50%, -50%); border-radius: 999px; background: var(--surface-elevated); border: 1.5px solid var(--accent); box-shadow: var(--shadow-popover); }
 .layout-edge:is(:hover, :focus-visible), .layout-edge[data-dragging], :root[data-resizing-layout] .layout-edge { opacity: 1; }

@@ -657,6 +657,11 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
   .reader .links {
     margin: 0.2rem 0 0;
   }
+  .reader .links .series-link:not(:last-child) {
+    padding-inline-end: 0;
+    margin-inline-end: 0;
+    border-inline-end: 0;
+  }
   .article-toolbar {
     margin-bottom: 0;
     padding-bottom: 0;
@@ -824,6 +829,11 @@ html[data-lang="zh"] .simulator:lang(en) {
     max-width: none;
     font-size: 11pt;
   }
+  .reader .simulator {
+    max-width: 680px;
+    margin-inline: auto;
+    break-inside: avoid;
+  }
   .prose p {
     margin-block: 0.65em;
   }
@@ -931,12 +941,4 @@ html[data-lang="zh"] .simulator:lang(en) {
     content-visibility: visible !important;
     block-size: auto !important;
   }
-}
-:root[data-width="full"]:not([data-focus="true"]) .reader {
-  /* Full prefers the reader maximum, so the measure track fills the
-     available space without ever widening past the preferred ceiling. */
-  grid-template-columns: minmax(0, var(--reader-measure)) minmax(180px, 225px);
-}
-@media (max-width: 1092px) {
-  :root[data-width="full"]:not([data-focus="true"]) .reader { grid-template-columns: minmax(0, var(--reader-measure)); }
 }

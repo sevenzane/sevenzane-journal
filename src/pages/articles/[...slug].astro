@@ -99,7 +99,7 @@ const previous = group?.chapters[i - 1],
                 href: categoryUrl(post.data.category, post.data.subcategory),
               }]
             : []),
-          { name: title },
+          { name: title, lang: articleLang },
         ]}
       />
       <Meta post={post} detail showTaxonomy={false} />

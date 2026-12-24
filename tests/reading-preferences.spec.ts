@@ -95,6 +95,7 @@ test("Full shrinks from the visible edge on the first key or drag and survives o
     await expect(page.locator("html")).toHaveAttribute("data-sidebar", "open");
     await settle();
     const start = await width();
+    expect(start).toBeGreaterThan(720);
     expect(start).toBeLessThanOrEqual(1080);
     const expected = Math.round((Math.floor(start) - 20) / 20) * 20;
     await edge.press("ArrowLeft");
@@ -132,8 +133,10 @@ test("Full shrinks from the visible edge on the first key or drag and survives o
     await page.click('[data-mode-width="full"]');
     await page.keyboard.press("Escape");
   }
+  const beforeCollapse = await width();
   await page.click("#sidebar-toggle");
-  await expect.poll(width).toBeGreaterThan(0);
+  await expect.poll(async () => Math.round(await width())).toBeGreaterThanOrEqual(Math.floor(beforeCollapse));
+  await expect.poll(async () => Math.round(await width())).toBe(1080);
   expect(await saved()).toMatchObject(full);
   await page.keyboard.press(shortcut);
   await page.setViewportSize({ width: 1093, height: 900 });
