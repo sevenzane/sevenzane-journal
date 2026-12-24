@@ -38,7 +38,7 @@ const years = [...(await journal()).archive].map(([year, months]) => ({
             <h2>{year}</h2>
             <span class="archive-year-meta">
               <span class="archive-year-count">{posts.length}</span>
-              <Ui text="articlesLabel" />
+              <Ui text={posts.length === 1 ? "articleLabel" : "articlesLabel"} />
             </span>
           </summary>
           <ol class="archive-rows">

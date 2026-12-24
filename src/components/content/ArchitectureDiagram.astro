@@ -45,11 +45,12 @@ const { modules, caption } = Astro.props;
           {i < modules.length - 1 && (
             <path
               d={
-                vertical ? "M61 56v20m-6-6 6 6 6-6" : "M122 28h28m-7-6 7 6-7 6"
+                vertical ? "M61 60v13m-6-6 6 6 6-6" : "M126 28h21m-7-6 7 6-7 6"
               }
               fill="none"
               stroke="var(--muted)"
               stroke-width="2"
+              stroke-linejoin="round"
             />
           )}
         </g>

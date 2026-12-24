@@ -329,32 +329,44 @@ function decodeFragment(file) {
     return { file, ok: false, reason: `fragment gunzip decompression failed (${err.message})` };
   }
   const text = inflated.toString("utf8");
-  const payload = text.startsWith(PAGEFIND_PREFIX) ? text.slice(PAGEFIND_PREFIX.length) : text;
-  const trimmed = payload.trimStart();
-  if (trimmed.startsWith("{")) {
-    try {
-      const data = JSON.parse(trimmed);
-      return {
-        file,
-        ok: true,
-        text: trimmed,
-        data,
-        url: typeof data?.url === "string" ? data.url : undefined,
-      };
-    } catch (err) {
-      return {
-        file,
-        ok: false,
-        reason: `unsupported Pagefind fragment format: invalid JSON after ${PAGEFIND_PREFIX} header (${err.message.split("\n")[0]})`,
-      };
-    }
+  if (!text.startsWith(PAGEFIND_PREFIX)) {
+    return {
+      file,
+      ok: false,
+      reason: `unsupported Pagefind fragment format: missing ${PAGEFIND_PREFIX} header (expected gzip-compressed ${PAGEFIND_PREFIX} JSON)`,
+    };
   }
-  const printableUtf8 = !inflated.includes(0);
-  if (printableUtf8) return { file, ok: true, text, data: null, url: undefined };
+  const payload = text.slice(PAGEFIND_PREFIX.length);
+  let data;
+  try {
+    data = JSON.parse(payload);
+  } catch (err) {
+    return {
+      file,
+      ok: false,
+      reason: `unsupported Pagefind fragment format: invalid JSON after ${PAGEFIND_PREFIX} header (${err.message.split("\n")[0]})`,
+    };
+  }
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    return {
+      file,
+      ok: false,
+      reason: `unsupported Pagefind fragment format: JSON payload after ${PAGEFIND_PREFIX} must be an object`,
+    };
+  }
+  if (typeof data.url !== "string" || !data.url.trim()) {
+    return {
+      file,
+      ok: false,
+      reason: `Pagefind fragment missing required string "url" field after ${PAGEFIND_PREFIX} header`,
+    };
+  }
   return {
     file,
-    ok: false,
-    reason: `unsupported Pagefind fragment format: expected gzip-compressed ${PAGEFIND_PREFIX} JSON`,
+    ok: true,
+    text: payload,
+    data,
+    url: data.url,
   };
 }
 
@@ -373,8 +385,13 @@ function parseHttpUrl(value) {
 function isValidDateValue(value) {
   if (value instanceof Date) return !Number.isNaN(value.getTime());
   if (typeof value !== "string" || !value.trim()) return false;
-  if (!/^\d{4}-\d{2}-\d{2}/.test(value.trim())) return false;
-  return !Number.isNaN(new Date(value).getTime());
+  const trimmed = value.trim();
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(trimmed);
+  if (!m) return false;
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) return false;
+  const expectedDay = `${m[1]}-${m[2]}-${m[3]}`;
+  return date.toISOString().slice(0, 10) === expectedDay;
 }
 
 const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
@@ -421,10 +438,10 @@ for (const post of posts) {
     report(post.rel, 'Frontmatter: "subcategory" must be a nonempty string when present');
   }
   if (!isValidDateValue(d.publishedAt)) {
-    report(post.rel, 'Frontmatter: "publishedAt" must be a parseable YYYY-MM-DD or ISO date');
+    report(post.rel, `Frontmatter: "publishedAt" must be a valid calendar date in YYYY-MM-DD format, got ${JSON.stringify(d.publishedAt)}`);
   }
   if (d.updatedAt !== undefined && !isValidDateValue(d.updatedAt)) {
-    report(post.rel, 'Frontmatter: "updatedAt" must be a parseable YYYY-MM-DD or ISO date');
+    report(post.rel, `Frontmatter: "updatedAt" must be a valid calendar date in YYYY-MM-DD format, got ${JSON.stringify(d.updatedAt)}`);
   }
   if (d.tags !== undefined) {
     if (!Array.isArray(d.tags) || d.tags.some((t) => !isNonEmptyString(t))) {
@@ -605,37 +622,35 @@ for (const [file, info] of parsedHtml) {
   }
 }
 
-// Catalog JSON extraction from inline script elements --------------------------------
-function extractCatalogById(scriptId) {
-  const ordered = [
-    path.join(dirs.dist, "index.html"),
-    path.join(dirs.dist, "articles", "index.html"),
-    ...distHtmlFiles,
-  ];
-  const tried = new Set();
-  for (const file of ordered) {
-    if (tried.has(file) || !parsedHtml.has(file)) continue;
-    tried.add(file);
-    const script = findElement(parsedHtml.get(file).doc, (el) => el.tag === "script" && el.attrs.id === scriptId);
-    if (!script) continue;
-    let parsed = null;
-    try {
-      parsed = JSON.parse(script.rawText);
-    } catch (err) {
-      report(toPosix(path.relative(dirs.dist, file)), `Publication: #${scriptId} contains invalid JSON (${err.message.split("\n")[0]})`);
-      return { raw: script.rawText, data: null, found: true };
-    }
-    if (!Array.isArray(parsed)) {
-      report(toPosix(path.relative(dirs.dist, file)), `Publication: #${scriptId} must contain a JSON array`);
-      return { raw: script.rawText, data: null, found: true };
-    }
-    return { raw: script.rawText, data: parsed, found: true };
+// Catalog JSON extraction from inline script elements (every instance in every file) ---
+function collectCatalogsById(scriptId) {
+  const instances = [];
+  for (const [file, info] of parsedHtml) {
+    walkElements(info.doc, (el) => {
+      if (el.tag !== "script" || el.attrs.id !== scriptId) return;
+      const rel = toPosix(path.relative(dirs.dist, file));
+      let data = null;
+      let valid = false;
+      try {
+        data = JSON.parse(el.rawText);
+        if (!Array.isArray(data)) {
+          report(rel, `Publication: #${scriptId} must contain a JSON array`);
+          data = null;
+        } else {
+          valid = true;
+        }
+      } catch (err) {
+        report(rel, `Publication: #${scriptId} contains invalid JSON (${err.message.split("\n")[0]})`);
+        data = null;
+      }
+      instances.push({ file, rel, raw: el.rawText, data, valid });
+    }, new Set(["style", "template", "noscript"]));
   }
-  return { raw: "", data: null, found: false };
+  return instances;
 }
 
-const articlesCatalog = extractCatalogById("articles-catalog");
-const discoveryCatalog = extractCatalogById("discovery-catalog");
+const articlesCatalogs = collectCatalogsById("articles-catalog");
+const discoveryCatalogs = collectCatalogsById("discovery-catalog");
 
 // Group 4: Links & assets ------------------------------------------------------------
 function resolveInternalHtmlOrFile(pathname) {
@@ -651,7 +666,12 @@ function resolveInternalHtmlOrFile(pathname) {
   return null;
 }
 const assetExists = (pathname) => {
-  const clean = decodeURIComponent(pathname).replace(/^\/+/, "");
+  let clean;
+  try {
+    clean = decodeURIComponent(pathname).replace(/^\/+/, "");
+  } catch {
+    return false;
+  }
   return existsFile(path.join(dirs.dist, clean)) || existsFile(path.join(dirs.public, clean));
 };
 
@@ -690,7 +710,13 @@ for (const [file, info] of parsedHtml) {
         return;
       }
       if (url.hash) {
-        const fragment = decodeURIComponent(url.hash.slice(1));
+        let fragment;
+        try {
+          fragment = decodeURIComponent(url.hash.slice(1));
+        } catch {
+          report(rel, `Links: invalid percent-encoding in fragment of href ${JSON.stringify(rawHref)}`);
+          return;
+        }
         if (fragment) {
           if (!target.endsWith(".html")) {
             report(rel, `Links: fragment #${fragment} targets non-HTML file ${url.pathname}`);
@@ -753,14 +779,18 @@ for (const frag of fragments) {
 const sitemapFiles = fs.existsSync(dirs.dist)
   ? fs.readdirSync(dirs.dist).filter((f) => /^sitemap-.*\.xml$/.test(f) && f !== "sitemap-index.xml").sort().map((f) => path.join(dirs.dist, f))
   : [];
-const sitemapXmls = sitemapFiles.map((f) => {
+const readSitemapXml = (f) => {
   try {
     return { file: f, text: fs.readFileSync(f, "utf8") };
   } catch (err) {
     report(f, `Publication: cannot read sitemap (${err.message})`);
     return { file: f, text: "" };
   }
-});
+};
+const sitemapXmls = sitemapFiles.map(readSitemapXml);
+const sitemapIndexFile = path.join(dirs.dist, "sitemap-index.xml");
+const sitemapIndexXml = existsFile(sitemapIndexFile) ? readSitemapXml(sitemapIndexFile) : null;
+const allSitemapXmls = sitemapIndexXml ? [...sitemapXmls, sitemapIndexXml] : sitemapXmls;
 const rssFile = path.join(dirs.dist, "rss.xml");
 const rssText = fs.existsSync(rssFile) ? fs.readFileSync(rssFile, "utf8") : null;
 
@@ -812,19 +842,22 @@ const toArticleSlug = (urlPath) => {
     }
   }
 
-  if (!articlesCatalog.found) {
+  if (!articlesCatalogs.length) {
     report(dirs.dist, "Publication: #articles-catalog script not found in generated HTML");
-  } else if (articlesCatalog.data) {
-    const urls = articlesCatalog.data.map((item) => item?.url).filter((u) => typeof u === "string");
-    const actualUrls = new Set(urls);
-    const missing = [...publishedUrls].filter((u) => !actualUrls.has(u));
-    const extra = [...actualUrls].filter((u) => !publishedUrls.has(u));
-    if (missing.length || extra.length || urls.length !== articlesCatalog.data.length) {
-      report("#articles-catalog", `Publication: catalog article set differs from published source set (missing: ${missing.join(", ") || "none"}; unexpected: ${extra.join(", ") || "none"})`);
-    }
-    for (const item of articlesCatalog.data) {
-      if (item && typeof item === "object" && "draft" in item) {
-        report("#articles-catalog", 'Publication: catalog item contains forbidden "draft" publication flag');
+  } else {
+    for (const catalog of articlesCatalogs) {
+      if (!catalog.data) continue;
+      const urls = catalog.data.map((item) => item?.url).filter((u) => typeof u === "string");
+      const actualUrls = new Set(urls);
+      const missing = [...publishedUrls].filter((u) => !actualUrls.has(u));
+      const extra = [...actualUrls].filter((u) => !publishedUrls.has(u));
+      if (missing.length || extra.length || urls.length !== catalog.data.length || actualUrls.size !== urls.length) {
+        report(catalog.rel, `Publication: #articles-catalog article set differs from published source set (missing: ${missing.join(", ") || "none"}; unexpected: ${extra.join(", ") || "none"})`);
+      }
+      for (const item of catalog.data) {
+        if (item && typeof item === "object" && "draft" in item) {
+          report(catalog.rel, 'Publication: #articles-catalog item contains forbidden "draft" publication flag');
+        }
       }
     }
   }
@@ -844,15 +877,18 @@ const toArticleSlug = (urlPath) => {
     }
     if (isNonEmptyString(d.series)) expectedDiscoveryUrls.add(`/series/${d.series}/`);
   }
-  if (!discoveryCatalog.found) {
+  if (!discoveryCatalogs.length) {
     report(dirs.dist, "Publication: #discovery-catalog script not found in generated HTML");
-  } else if (discoveryCatalog.data) {
-    const urls = discoveryCatalog.data.map((item) => item?.url).filter((u) => typeof u === "string");
-    const actual = new Set(urls);
-    const missing = [...expectedDiscoveryUrls].filter((u) => !actual.has(u));
-    const extra = [...actual].filter((u) => !expectedDiscoveryUrls.has(u));
-    if (missing.length || extra.length) {
-      report("#discovery-catalog", `Publication: discovery taxonomy set differs from published source set (missing: ${missing.join(", ") || "none"}; unexpected: ${extra.join(", ") || "none"})`);
+  } else {
+    for (const catalog of discoveryCatalogs) {
+      if (!catalog.data) continue;
+      const urls = catalog.data.map((item) => item?.url).filter((u) => typeof u === "string");
+      const actual = new Set(urls);
+      const missing = [...expectedDiscoveryUrls].filter((u) => !actual.has(u));
+      const extra = [...actual].filter((u) => !expectedDiscoveryUrls.has(u));
+      if (missing.length || extra.length || urls.length !== catalog.data.length) {
+        report(catalog.rel, `Publication: #discovery-catalog discovery taxonomy set differs from published source set (missing: ${missing.join(", ") || "none"}; unexpected: ${extra.join(", ") || "none"})`);
+      }
     }
   }
 
@@ -883,51 +919,192 @@ const toArticleSlug = (urlPath) => {
 }
 
 // Group 6: Draft isolation -----------------------------------------------------------
+// Match structured identifiers/URLs, draft-only taxonomy destinations and
+// article-body/heading content (never generic UI chrome such as headers/nav).
 {
-  const publishedTagLower = new Set(published.flatMap((p) => (Array.isArray(p.data.tags) ? p.data.tags : [])).map((t) => t.toLowerCase()));
+  const publishedTagLower = new Set(
+    published.flatMap((p) => (Array.isArray(p.data.tags) ? p.data.tags : [])).filter(isNonEmptyString).map((t) => t.toLowerCase()),
+  );
+  const publishedCategoryLower = new Set(published.map((p) => p.data.category).filter(isNonEmptyString).map((s) => s.toLowerCase()));
   const publishedSubLower = new Set(published.map((p) => p.data.subcategory).filter(isNonEmptyString).map((s) => s.toLowerCase()));
+  const publishedSeriesLower = new Set(published.map((p) => p.data.series).filter(isNonEmptyString).map((s) => s.toLowerCase()));
   const publishedHeadingsLower = new Set(published.flatMap((p) => p.headings.map((h) => h.text.toLowerCase()).filter(Boolean)));
 
-  const surfaces = [];
-  for (const [file] of parsedHtml) {
-    const text = fs.readFileSync(file, "utf8");
-    surfaces.push({ label: `production HTML ${toPosix(path.relative(dirs.dist, file))}`, text });
+  const CHROME_TAGS = new Set(["header", "nav", "footer", "aside"]);
+  const isChromeOrIgnored = (el) =>
+    CHROME_TAGS.has(el.tag) || el.attrs["data-pagefind-ignore"] !== undefined || el.attrs.role === "navigation";
+
+  const htmlContentText = (doc) => {
+    const mains = [];
+    walkElements(doc, (el) => {
+      if (el.tag === "main" || el.tag === "article") mains.push(el);
+    });
+    // Prefer top-level main/article regions; avoid duplicating nested articles.
+    const roots = mains.filter((el) => {
+      let p = el.parent;
+      while (p) {
+        if (p.tag === "main" || p.tag === "article") return false;
+        p = p.parent;
+      }
+      return true;
+    });
+    if (roots.length) return roots.map((el) => normalizeText(textContent(el, isChromeOrIgnored))).join(" ");
+    const body = findElement(doc, (el) => el.tag === "body") ?? doc;
+    return normalizeText(textContent(body, isChromeOrIgnored));
+  };
+
+  // Extract URL paths (absolute or root-relative) from arbitrary text (JSON, XML, Markdown).
+  const extractPathCandidates = (text) => {
+    const paths = [];
+    if (!text) return paths;
+    const re = /(?:https?:\/\/[^\s"'<>)\]]+)?\/(?:articles|topics\/categories|topics\/tags|series)\/[^\s"'<>)\]}\\]*/g;
+    for (const m of text.matchAll(re)) {
+      const raw = m[0];
+      const q = raw.search(/[?#]/);
+      const cleanUrl = q === -1 ? raw : raw.slice(0, q);
+      const pathname = pathnameOf(cleanUrl).replace(/\/+$/, "");
+      paths.push(pathname);
+    }
+    return paths;
+  };
+
+  const htmlSurfaces = [];
+  for (const [file, info] of parsedHtml) {
+    const hrefPaths = [];
+    walkElements(info.doc, (el) => {
+      if ((el.tag === "a" || el.tag === "area" || el.tag === "link") && typeof el.attrs.href === "string") {
+        const href = el.attrs.href.trim();
+        if (href && !/^(?:javascript|data|mailto|tel):/i.test(href)) {
+          const q = href.search(/[?#]/);
+          hrefPaths.push(pathnameOf(q === -1 ? href : href.slice(0, q)).replace(/\/+$/, ""));
+        }
+      }
+    });
+    const rawHtml = fs.readFileSync(file, "utf8");
+    const paths = [...new Set([...hrefPaths, ...extractPathCandidates(rawHtml)])];
+    const label = `production HTML ${toPosix(path.relative(dirs.dist, file))}`;
+    htmlSurfaces.push({ label, text: htmlContentText(info.doc), paths });
   }
-  surfaces.push({ label: "#articles-catalog", text: articlesCatalog.raw });
-  surfaces.push({ label: "#discovery-catalog", text: discoveryCatalog.raw });
-  if (rssText !== null) surfaces.push({ label: "rss.xml", text: rssText });
-  for (const s of sitemapXmls) surfaces.push({ label: toPosix(path.relative(dirs.dist, s.file)), text: s.text });
+
+  const textSurfaces = [];
+  for (const cat of articlesCatalogs) textSurfaces.push({ label: `${cat.rel} #articles-catalog`, text: cat.raw });
+  for (const cat of discoveryCatalogs) textSurfaces.push({ label: `${cat.rel} #discovery-catalog`, text: cat.raw });
+  if (rssText !== null) textSurfaces.push({ label: "rss.xml", text: rssText });
   for (const file of listFiles(dirs.dist, (f) => f.endsWith(".md"))) {
-    surfaces.push({ label: `Markdown export ${toPosix(path.relative(dirs.dist, file))}`, text: fs.readFileSync(file, "utf8") });
+    textSurfaces.push({ label: `Markdown export ${toPosix(path.relative(dirs.dist, file))}`, text: fs.readFileSync(file, "utf8") });
   }
   for (const frag of fragments) {
-    if (frag.ok) surfaces.push({ label: `Pagefind fragment ${toPosix(path.relative(dirs.dist, frag.file))}`, text: frag.text });
+    if (frag.ok) textSurfaces.push({ label: `Pagefind fragment ${toPosix(path.relative(dirs.dist, frag.file))}`, text: frag.text });
   }
+  const nonHtmlUrlSurfaces = [];
+  for (const t of textSurfaces) {
+    nonHtmlUrlSurfaces.push({ label: t.label, paths: extractPathCandidates(t.text) });
+  }
+  if (rssText !== null) {
+    const rssLinks = [...rssText.matchAll(/<(?:link|guid)>([\s\S]*?)<\/(?:link|guid)>/g)].map((m) => pathnameOf(decodeEntities(m[1]).trim()).replace(/\/+$/, ""));
+    nonHtmlUrlSurfaces.find((s) => s.label === "rss.xml")?.paths.push(...rssLinks);
+  }
+  for (const s of allSitemapXmls) {
+    const locPaths = extractLocs(s.text).map((loc) => pathnameOf(loc).replace(/\/+$/, ""));
+    nonHtmlUrlSurfaces.push({ label: toPosix(path.relative(dirs.dist, s.file)), paths: [...locPaths, ...extractPathCandidates(s.text)] });
+  }
+  for (const frag of fragments) {
+    if (frag.ok && frag.url) {
+      const target = nonHtmlUrlSurfaces.find((s) => s.label === `Pagefind fragment ${toPosix(path.relative(dirs.dist, frag.file))}`);
+      if (target) target.paths.push(pathnameOf(frag.url).replace(/\/+$/, ""));
+    }
+  }
+  // Catalog item IDs (not only URLs) must not reference draft IDs.
+  const catalogItemIds = new Set();
+  for (const cat of [...articlesCatalogs, ...discoveryCatalogs]) {
+    if (!Array.isArray(cat.data)) continue;
+    for (const item of cat.data) {
+      if (item && typeof item === "object" && typeof item.id === "string") catalogItemIds.add(item.id);
+    }
+  }
+
+  const allUrlSurfaces = [
+    ...htmlSurfaces.map((s) => ({ label: s.label, paths: s.paths })),
+    ...nonHtmlUrlSurfaces,
+  ];
+  const allLabelSurfaces = [
+    ...htmlSurfaces.map((s) => ({ label: s.label, text: s.text })),
+    ...textSurfaces,
+  ];
 
   for (const draft of drafts) {
     const d = draft.data;
-    const tokens = [];
-    if (draft.id) tokens.push({ kind: "draft ID", value: draft.id });
-    if (isNonEmptyString(d.title)) tokens.push({ kind: "draft title", value: d.title.trim() });
+    const labels = [];
+    if (isNonEmptyString(d.title)) labels.push({ kind: "draft title", value: d.title.trim() });
     if (Array.isArray(d.tags)) {
       for (const tag of d.tags) {
         if (isNonEmptyString(tag) && !publishedTagLower.has(tag.toLowerCase())) {
-          tokens.push({ kind: "draft-only tag", value: tag });
+          labels.push({ kind: "draft-only tag", value: tag.trim() });
         }
       }
     }
+    if (isNonEmptyString(d.category) && !publishedCategoryLower.has(d.category.toLowerCase())) {
+      labels.push({ kind: "draft-only category", value: d.category.trim() });
+    }
     if (isNonEmptyString(d.subcategory) && !publishedSubLower.has(d.subcategory.toLowerCase())) {
-      tokens.push({ kind: "draft-only subcategory", value: d.subcategory });
+      labels.push({ kind: "draft-only subcategory", value: d.subcategory.trim() });
+    }
+    if (isNonEmptyString(d.series) && !publishedSeriesLower.has(d.series.toLowerCase())) {
+      labels.push({ kind: "draft-only series", value: d.series.trim() });
     }
     for (const h of draft.headings) {
       if (h.text && !publishedHeadingsLower.has(h.text.toLowerCase())) {
-        tokens.push({ kind: "draft-only heading", value: h.text });
+        labels.push({ kind: "draft-only heading", value: h.text });
       }
     }
-    for (const { kind, value } of tokens) {
-      for (const surface of surfaces) {
+
+    for (const { kind, value } of labels) {
+      for (const surface of allLabelSurfaces) {
         if (surface.text && surface.text.includes(value)) {
           report(draft.rel, `Draft isolation: ${kind} "${value}" leaked into ${surface.label}`);
+        }
+      }
+    }
+
+    if (draft.id) {
+      if (catalogItemIds.has(draft.id)) {
+        report(draft.rel, `Draft isolation: draft ID "${draft.id}" leaked into catalog entries`);
+      }
+      const idPath = `/articles/${draft.id}`;
+      const mdPath = `/articles/${draft.id}.md`;
+      for (const surface of allUrlSurfaces) {
+        if (surface.paths.some((p) => p === idPath || p === mdPath)) {
+          report(draft.rel, `Draft isolation: draft ID "${draft.id}" URL leaked into ${surface.label}`);
+        }
+      }
+    }
+
+    const categorySlug = isNonEmptyString(d.category) && !publishedCategoryLower.has(d.category.toLowerCase()) ? slug(d.category) : null;
+    const subSlug = isNonEmptyString(d.subcategory) && !publishedSubLower.has(d.subcategory.toLowerCase()) ? slug(d.subcategory) : null;
+    const tagSlugs = Array.isArray(d.tags)
+      ? d.tags.filter((t) => isNonEmptyString(t) && !publishedTagLower.has(t.toLowerCase())).map((t) => slug(t)).filter(Boolean)
+      : [];
+    const seriesSlug = isNonEmptyString(d.series) && !publishedSeriesLower.has(d.series.toLowerCase()) ? slug(d.series) : null;
+
+    for (const surface of allUrlSurfaces) {
+      for (const p of surface.paths) {
+        let destKind = null;
+        let destValue = null;
+        if (categorySlug && (p === `/topics/categories/${categorySlug}` || p.startsWith(`/topics/categories/${categorySlug}/`))) {
+          destKind = "draft-only category";
+          destValue = d.category;
+        } else if (subSlug && p.startsWith("/topics/categories/") && (p === `/topics/categories/${categorySlug}/${subSlug}` || p.endsWith(`/${subSlug}`))) {
+          destKind = "draft-only subcategory";
+          destValue = d.subcategory;
+        } else if (tagSlugs.some((ts) => ts && (p === `/topics/tags/${ts}` || p.startsWith(`/topics/tags/${ts}/`)))) {
+          destKind = "draft-only tag";
+          destValue = p.split("/topics/tags/")[1].split("/")[0];
+        } else if (seriesSlug && (p === `/series/${seriesSlug}` || p.startsWith(`/series/${seriesSlug}/`))) {
+          destKind = "draft-only series";
+          destValue = d.series;
+        }
+        if (destKind) {
+          report(draft.rel, `Draft isolation: ${destKind} "${destValue}" destination leaked into ${surface.label}`);
         }
       }
     }
@@ -957,11 +1134,26 @@ const toArticleSlug = (urlPath) => {
     }
   }
 
+  if (fragments.length !== published.length) {
+    report(fragmentDir, `Search index: Pagefind fragment cardinality ${fragments.length} does not equal published article count ${published.length}`);
+  }
   const indexedUrls = [];
   for (const frag of fragments) {
-    if (frag.ok && frag.url) indexedUrls.push(normPathname(pathnameOf(frag.url)));
+    if (!frag.ok) continue;
+    if (!frag.url || typeof frag.url !== "string") {
+      report(frag.file, "Search index: Pagefind fragment is missing a URL");
+      continue;
+    }
+    const normalized = normPathname(pathnameOf(frag.url));
+    if (!publishedUrls.has(normalized)) {
+      report(frag.file, `Search index: Pagefind fragment URL ${frag.url} is not a published article URL`);
+    }
+    indexedUrls.push(normalized);
   }
   const indexedSet = new Set(indexedUrls);
+  if (indexedSet.size !== indexedUrls.length) {
+    report(fragmentDir, `Search index: Pagefind fragment URLs are not unique (${indexedUrls.length} URLs, ${indexedSet.size} distinct)`);
+  }
   const missingUrls = [...publishedUrls].filter((u) => !indexedSet.has(u));
   const extraUrls = [...indexedSet].filter((u) => !publishedUrls.has(u));
   if (missingUrls.length || extraUrls.length) {
@@ -979,17 +1171,21 @@ const toArticleSlug = (urlPath) => {
       report(f, "Showcase isolation: /dev/components must not be generated in production dist/");
     }
   }
-  for (const s of sitemapXmls) {
+  for (const s of allSitemapXmls) {
     if (s.text.includes(showcaseNeedle)) report(s.file, "Showcase isolation: /dev/components appears in sitemap XML");
   }
   if (rssText !== null && rssText.includes(showcaseNeedle)) {
     report(rssFile, "Showcase isolation: /dev/components appears in rss.xml");
   }
-  if (articlesCatalog.raw.includes(showcaseNeedle)) {
-    report("#articles-catalog", "Showcase isolation: /dev/components appears in #articles-catalog");
+  for (const cat of articlesCatalogs) {
+    if (cat.raw.includes(showcaseNeedle)) {
+      report(cat.rel, "Showcase isolation: /dev/components appears in #articles-catalog");
+    }
   }
-  if (discoveryCatalog.raw.includes(showcaseNeedle)) {
-    report("#discovery-catalog", "Showcase isolation: /dev/components appears in #discovery-catalog");
+  for (const cat of discoveryCatalogs) {
+    if (cat.raw.includes(showcaseNeedle)) {
+      report(cat.rel, "Showcase isolation: /dev/components appears in #discovery-catalog");
+    }
   }
   for (const frag of fragments) {
     if (frag.ok && (frag.text.includes(showcaseNeedle) || frag.url?.includes(showcaseNeedle))) {

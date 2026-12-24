@@ -150,6 +150,7 @@ function bindScopes(root: ParentNode, signal: AbortSignal) {
             scope.dataset.seriesId ?? "",
             input.dataset.chapterComplete ?? "",
             input.checked,
+            chaptersFor(scope).map((chapter) => chapter.id),
           );
         },
         { signal },

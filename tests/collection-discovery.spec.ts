@@ -151,6 +151,10 @@ test("Topics cards have stable icons, bilingual notes, one category anchor and p
     const href = `/topics/categories/${category}/`;
     await expect(card.locator(`a[href="${href}"]`)).toHaveCount(1);
     await expect(card.locator(".category-description")).not.toBeEmpty();
+    const count = await card.locator(".category-count").innerText();
+    await expect(card.locator(".category-footer-meta [data-zh]")).toHaveText(
+      count === "1" ? "article" : "articles",
+    );
   }
 
   // Cards in the same grid row stretch to equal heights and pin their footers.
@@ -191,6 +195,9 @@ test("Topics cards have stable icons, bilingual notes, one category anchor and p
 
   await switchLanguage(page);
   await expect(page.locator("#tags > h2")).toHaveText("按标签探索");
+  await expect(cards.locator(".category-footer-meta [data-zh]")).toHaveText([
+    "篇文章", "篇文章", "篇文章",
+  ]);
   await expect(
     page.locator('.category-card[data-category="ai-agents"] .category-description'),
   ).toContainText("工具契约");
@@ -268,6 +275,16 @@ test("chapter checkboxes drive Start, Continue and Review across pages, reload a
   await boxes.nth(0).check();
   await expect(cta).toHaveText("Continue reading");
   await expect(cta).toHaveAttribute("data-mode", "continue");
+  const completedTitle = page.locator('[data-chapter-row][data-completed="true"] h3 a');
+  const muted = await page.locator("main").evaluate((main) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--muted)";
+    main.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect(completedTitle).toHaveCSS("color", muted);
   expect(new URL((await cta.getAttribute("href"))!, page.url()).pathname).toBe(
     chapterTwo,
   );
@@ -385,29 +402,90 @@ test("series progress store validates bounds and rejects malformed IDs and value
       );
       const initial = store.readSeriesProgress("neural-optimization");
 
-      const many: Record<string, unknown> = {};
+      const many: Record<string, string[]> = {};
       for (let i = 0; i < 55; i++)
-        many["series-" + i] = Array.from({ length: 210 }, (_, n) => "p-" + n);
-      localStorage.setItem(key, JSON.stringify(many));
+        many["series-" + i] = Array.from({ length: 210 }, (_, n) => n.toString(36));
+      const raw = JSON.stringify(many);
+      localStorage.setItem(key, raw);
       store.setChapterCompleted("active-series", "chapter-1", true);
       store.setChapterCompleted("active-series", "../invalid", true);
       store.setChapterCompleted("invalid/id", "chapter-1", true);
       const stored = JSON.parse(localStorage.getItem(key)!);
       store.setChapterCompleted("active-series", "chapter-1", false);
       const afterRemove = store.readSeriesProgress("active-series");
-      return { initial, stored, afterRemove };
+      return { initial, stored, afterRemove, length: raw.length };
     },
     { path: "/src/lib/reader-store.ts", key: progressKey },
   );
   expect(result.initial).toEqual(["gradient-descent"]);
-  expect(Object.keys(result.stored).length).toBeLessThanOrEqual(50);
-  expect(Object.keys(result.stored)).toContain("active-series");
-  for (const value of Object.values(result.stored)) {
-    expect(Array.isArray(value)).toBe(true);
-    expect((value as string[]).length).toBeLessThanOrEqual(200);
-    for (const id of value as string[]) expect(id).not.toContain("..");
-  }
+  expect(result.length).toBeLessThanOrEqual(65_536);
+  expect(Object.keys(result.stored)).toEqual([
+    "active-series",
+    ...Array.from({ length: 49 }, (_, i) => "series-" + i),
+  ]);
+  expect(result.stored["active-series"]).toEqual(["chapter-1"]);
+  const expected = Array.from({ length: 200 }, (_, n) => n.toString(36));
+  for (let i = 0; i < 49; i++)
+    expect(result.stored["series-" + i]).toEqual(expected);
   expect(result.afterRemove).toEqual([]);
+});
+
+test("completing a chapter prunes stale IDs before the chapter limit", async ({ page }) => {
+  await page.addInitScript((key) => {
+    const stale = Array.from({ length: 200 }, (_, n) => "removed-" + n);
+    localStorage.setItem(key, JSON.stringify({ "neural-optimization": stale }));
+  }, progressKey);
+  await page.goto(seriesPath);
+  const first = page.locator('input[data-chapter-complete="gradient-descent"]');
+  await first.check();
+  await expect(first).toBeChecked();
+  const saved = () => page.evaluate((key) =>
+    JSON.parse(localStorage.getItem(key)!)["neural-optimization"], progressKey);
+  expect(await saved()).toEqual(["gradient-descent"]);
+  await page.locator('input[data-chapter-complete="training-dynamics"]').check();
+  expect(await saved()).toEqual(["training-dynamics", "gradient-descent"]);
+});
+
+test("progress prioritizes new completions at chapter and serialized limits", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4438/series/");
+  const result = await page.evaluate(async ({ path, key }) => {
+    const store: typeof import("../src/lib/reader-store") = await import(path);
+    const chapters = Array.from({ length: 200 }, (_, n) => String(n).padStart(160, "x"));
+    localStorage.setItem(key, JSON.stringify({ full: chapters }));
+    store.setChapterCompleted("full", "newest", true);
+    const full = store.readSeriesProgress("full");
+
+    localStorage.setItem(key, JSON.stringify({ full: [...chapters, "still-current"] }));
+    store.setChapterCompleted("full", "newest", true, ["still-current", "newest"]);
+    const pruned = store.readSeriesProgress("full");
+
+    const near = {
+      recent: chapters,
+      older: chapters,
+      oldest: [chapters[0]],
+      stale: chapters.slice(0, 2),
+    };
+    const newest = "n".repeat(160);
+    const raw = JSON.stringify(near);
+    localStorage.setItem(key, raw);
+    store.setChapterCompleted("active", newest, true);
+    const saved = localStorage.getItem(key)!;
+    return {
+      full, pruned, before: raw.length, after: saved.length,
+      untrimmed: JSON.stringify({ active: [newest], ...near }).length,
+      keys: Object.keys(JSON.parse(saved)),
+      active: store.readSeriesProgress("active"),
+    };
+  }, { path: "/src/lib/reader-store.ts", key: progressKey });
+  expect(result.full).toHaveLength(200);
+  expect(result.full[0]).toBe("newest");
+  expect(result.full.at(-1)).toBe("198".padStart(160, "x"));
+  expect(result.pruned).toEqual(["newest", "still-current"]);
+  expect(result.before).toBeGreaterThan(65_536);
+  expect(result.untrimmed).toBeGreaterThan(65_536);
+  expect(result.after).toBeLessThanOrEqual(65_536);
+  expect(result.keys).toEqual(["active", "recent", "older"]);
+  expect(result.active).toEqual(["n".repeat(160)]);
 });
 
 test("stale and draft chapter IDs never inflate rendered series progress", async ({
@@ -484,6 +562,15 @@ for (const failure of ["corrupt", "blocked", "quota"]) {
   });
 }
 
+test("compact archive titles have 44px link targets", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/archive/");
+  const links = page.locator(".archive-row a");
+  await expect(links).toHaveCount(4);
+  for (const link of await links.all())
+    expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
 test("archive groups collapsible years with UTC dates, jumps and print restoration", async ({
   page,
 }) => {
@@ -493,6 +580,7 @@ test("archive groups collapsible years with UTC dates, jumps and print restorati
   await expect(years).toHaveCount(2);
   await expect(page.locator(".archive-year h2")).toHaveText(["2026", "2025"]);
   await expect(page.locator(".archive-year-count")).toHaveText(["3", "1"]);
+  await expect(page.locator(".archive-year-meta [data-zh]")).toHaveText(["articles", "article"]);
   await expect(page.locator(".archive-row time")).toHaveText([
     "DEC 16",
     "NOV 24",

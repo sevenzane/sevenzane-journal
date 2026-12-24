@@ -117,8 +117,9 @@ const references = [
     <section>
       <h2>GradientDescentSimulator</h2>
       <p>
-        Starting from x₀ = 2 on the quadratic objective, try η = 0.2 and η = 1.05
-        to compare smooth convergence with oscillation.
+        Starting from x₀ = 2 on the steep quadratic objective (f(x) = 2x²) with
+        momentum β = 0, compare η = 0.2 and η = 0.4 (both within the simulator's
+        0.01–1 range) to see smooth contraction versus oscillating convergence.
       </p>
       <GradientDescentSimulator client:visible />
     </section>
@@ -127,14 +128,14 @@ const references = [
       <h2>KnowledgeCheck</h2>
       <KnowledgeCheck
         id="learning-rate-check"
-        question="On f(x) = x² / 2, which fixed learning rate keeps plain gradient descent converging toward x = 0?"
+        question="On f(x) = x² / 2 with x₀ ≠ 0, which fixed learning rate makes plain gradient descent reach x = 0 in a single update?"
         options={[
           { text: "η = 0.4" },
           { text: "η = 1.0", correct: true },
           { text: "η = 2.5" },
         ]}
-        hint="For f(x) = x² / 2 the update is xₜ₊₁ = (1 − η)xₜ, so convergence requires |1 − η| < 1."
-        explanation="The update contracts the distance to zero whenever |1 − η| < 1, which means 0 < η < 2. At η = 1 the update lands on the optimum in one step; η = 2.5 amplifies the step and diverges."
+        hint="For f(x) = x² / 2 the update is xₜ₊₁ = (1 − η)xₜ. What value of η makes xₜ₊₁ = 0 in one step for every starting xₜ?"
+        explanation="The update is xₜ₊₁ = (1 − η)xₜ, which reaches x = 0 in one step only when 1 − η = 0, i.e. η = 1. Any other rate with 0 < η < 2 contracts the distance to zero gradually—η = 0.4 multiplies xₜ by 0.6 each update—without landing on zero immediately, whereas η = 2.5 amplifies the step and diverges."
       />
       <KnowledgeCheck
         id="kv-cache-check"

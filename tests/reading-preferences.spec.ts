@@ -112,7 +112,9 @@ test("Full shrinks from the visible edge on the first key or drag and survives o
   await page.keyboard.press(shortcut);
   await page.setViewportSize({ width: 1093, height: 900 });
   await expect(edge).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1093);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(1093);
 });
 
 for (const collapsed of [false, true]) {

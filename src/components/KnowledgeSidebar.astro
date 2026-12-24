@@ -114,7 +114,7 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
           <Ui text="clear" />
         </button>
       </div>
-      <div class="tree-tags" role="group" {...aria("tags")}>
+      <div id="tree-tags" class="tree-tags" role="group" {...aria("tags")}>
         {tags.map(({ name }) => (
           <button data-tree-tag={slug(name)} lang="en" aria-pressed="false">
             #{name}
@@ -123,6 +123,7 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
         <button
           type="button"
           class="tree-tags-more"
+          aria-controls="tree-tags"
           aria-expanded="false"
           hidden
         ></button>
@@ -508,7 +509,8 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
       }
       return { folder, path, links, number, expand, twisty, branches };
     });
-    const foldersStore = createStore<string[]>("sz:tree-folders:v1", (value) => {
+    const foldersKey = "sz:tree-folders:v1";
+    const foldersStore = createStore<string[]>(foldersKey, (value) => {
       if (!Array.isArray(value)) return undefined;
       const paths: string[] = [];
       for (const path of value) {
@@ -524,29 +526,34 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
       }
       return paths;
     });
-    function persistCollapsed() {
-      foldersStore.write([...collapsed].sort());
-    }
-    const collapsed = new Set<string>();
     const folderPaths = new Set(folders.map((entry) => entry.path));
-    for (const path of foldersStore.read() ?? [])
-      if (folderPaths.has(path)) collapsed.add(path);
+    function readCollapsed() {
+      return new Set((foldersStore.read() ?? []).filter((path) => folderPaths.has(path)));
+    }
+    let collapsed = readCollapsed();
+    window.addEventListener("sz:store-change", (event) => {
+      const { key } = (event as CustomEvent).detail;
+      if (key !== foldersKey && key !== null) return;
+      collapsed = readCollapsed();
+      render();
+    });
     for (const { path, expand, twisty, branches } of folders) {
       twisty.onclick = () => {
         const open = !!branches.hidden;
-        if (open) collapsed.delete(path);
-        else collapsed.add(path);
-        persistCollapsed();
+        // Merge this choice with any writes whose storage event is still pending.
+        const latest = readCollapsed();
+        if (open) latest.delete(path);
+        else latest.add(path);
+        foldersStore.write([...latest].sort());
         expand(open);
       };
       expand(!collapsed.has(path));
     }
     document.getElementById("tree-collapse-all")!.onclick = () => {
-      for (const { path } of folders) collapsed.add(path);
-      persistCollapsed();
-      render();
+      foldersStore.write([...folderPaths].sort());
     };
     document.getElementById("tree-reveal")!.onclick = () => {
+      const latest = readCollapsed();
       let changed = false;
       for (const link of rail.querySelectorAll<HTMLAnchorElement>(
         'a[aria-current="page"]',
@@ -554,13 +561,13 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
         let branch = link.closest<HTMLElement>(".tree-branch");
         while (branch) {
           const path = branch.dataset.folderPath;
-          if (path && collapsed.delete(path)) changed = true;
+          if (path && latest.delete(path)) changed = true;
           folders.find((entry) => entry.folder === branch)?.expand(true);
           branch =
             branch.parentElement?.closest<HTMLElement>(".tree-branch") ?? null;
         }
       }
-      if (changed) persistCollapsed();
+      if (changed) foldersStore.write([...latest].sort());
       revealCurrent();
     };
     function render() {
@@ -877,6 +884,14 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
       min-height: 36px;
       height: 36px;
       padding-block: 0;
+    }
+    /* Use the rail padding for the outer edges of the 44px controls. */
+    .tree-head {
+      margin-inline: -0.25rem -0.75rem;
+    }
+    .tree-head > strong {
+      font-size: 0.875rem;
+      white-space: normal;
     }
     .sidebar-shell {
       position: sticky;

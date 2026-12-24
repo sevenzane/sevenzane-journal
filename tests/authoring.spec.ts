@@ -165,6 +165,20 @@ test.describe("KnowledgeCheck", () => {
     await expect(firstStatus).toContainText("Correct");
     await expect(firstStatus).toHaveAttribute("data-state", "correct");
 
+    // Changing radio selection after grading resets feedback to unanswered.
+    await first.locator(".kc-option").nth(0).click();
+    await expect(first).toHaveAttribute("data-state", "unanswered");
+    await expect(firstStatus).toHaveAttribute("data-state", "unanswered");
+    await expect(firstStatus).toHaveText("");
+    await first.locator(".kc-option").nth(1).click();
+    await first.locator(".kc-check").click();
+    await expect(firstStatus).toHaveAttribute("data-state", "correct");
+
+    // JS-dependent controls are unhidden and enabled once initialized.
+    await expect(first.locator(".kc-actions")).toBeVisible();
+    await expect(first.locator(".kc-check")).toBeEnabled();
+    await expect(firstStatus).toBeVisible();
+
     // Native hint disclosure
     const hint = first.locator("details.kc-hint");
     expect(await hint.evaluate((el: HTMLDetailsElement) => el.open)).toBe(false);
@@ -183,6 +197,17 @@ test.describe("KnowledgeCheck", () => {
       const response = await page.goto(`${DEV_ORIGIN}/dev/components/`);
       expect(response?.status()).toBe(200);
       const first = page.locator("#kc-learning-rate-check");
+      // Without JS the Check button and live status stay hidden/disabled,
+      // while native hint and explanation disclosures remain usable.
+      await expect(first.locator(".kc-actions")).toBeHidden();
+      await expect(first.locator(".kc-check")).toBeHidden();
+      await expect(first.locator(".kc-check")).toBeDisabled();
+      await expect(first.locator(".kc-status")).toBeHidden();
+
+      const hint = first.locator("details.kc-hint");
+      await hint.locator("summary").click();
+      await expect(hint.locator(".kc-hint-body")).toBeVisible();
+
       const explanation = first.locator("details.kc-explanation");
       await expect(explanation.locator(".kc-explanation-body")).not.toBeVisible();
       await explanation.locator("summary").click();
@@ -229,6 +254,67 @@ test.describe("KnowledgeCheck", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(first.locator('input[type="radio"]').nth(1)).toBeChecked();
     await expect(first.locator(".kc-status")).toHaveText("Correct! Well done.");
+  });
+
+  test("feedback text meets 4.5:1 contrast in correct and incorrect states across light and dark themes", async ({
+    page,
+  }) => {
+    await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    const first = page.locator("#kc-learning-rate-check");
+
+    const measureContrast = async () =>
+      first.locator(".kc-status").evaluate((el) => {
+        const parseRgb = (s: string) => {
+          const m = s.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
+          return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
+        };
+        const lum = (r: number, g: number, b: number) => {
+          const f = (v: number) => {
+            const c = v / 255;
+            return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          };
+          return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+        };
+        let node: Element | null = el;
+        let bg = { r: 255, g: 255, b: 255, a: 1 };
+        while (node) {
+          const c = parseRgb(getComputedStyle(node).backgroundColor);
+          if (c.a > 0) {
+            bg = c;
+            break;
+          }
+          node = node.parentElement;
+        }
+        const fg = parseRgb(getComputedStyle(el).color);
+        const l1 = lum(fg.r, fg.g, fg.b);
+        const l2 = lum(bg.r, bg.g, bg.b);
+        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+      });
+
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => {
+        document.documentElement.setAttribute("data-theme", t);
+      }, theme);
+
+      // Incorrect feedback state, then radio change resets to unanswered.
+      await first.locator(".kc-option").nth(0).click();
+      await first.locator(".kc-check").click();
+      await expect(first.locator(".kc-status")).toHaveAttribute("data-state", "incorrect");
+      const incorrectRatio = await measureContrast();
+      expect(incorrectRatio, `${theme} incorrect contrast`).toBeGreaterThanOrEqual(4.5);
+
+      await first.locator(".kc-option").nth(1).click();
+      await expect(first.locator(".kc-status")).toHaveAttribute("data-state", "unanswered");
+
+      // Correct feedback state, then radio change resets again.
+      await first.locator(".kc-check").click();
+      await expect(first.locator(".kc-status")).toHaveAttribute("data-state", "correct");
+      const correctRatio = await measureContrast();
+      expect(correctRatio, `${theme} correct contrast`).toBeGreaterThanOrEqual(4.5);
+
+      await first.locator(".kc-option").nth(0).click();
+      await expect(first.locator(".kc-status")).toHaveAttribute("data-state", "unanswered");
+    }
   });
 
   test("print hides submit and feedback controls while printing question, options and closed explanation", async ({

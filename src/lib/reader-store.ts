@@ -46,25 +46,60 @@ export function onBookmarksChange(sync: () => void, signal: AbortSignal) {
 }
 
 export const SERIES_PROGRESS_KEY = "sz:series-progress:v1";
-const seriesProgress = createStore<Record<string, string[]>>(
-  SERIES_PROGRESS_KEY,
-  (value) => {
-    if (!value || typeof value !== "object" || Array.isArray(value))
-      return;
-    const result: Record<string, string[]> = {};
-    for (const [seriesId, completed] of Object.entries(value)) {
-      if (Object.keys(result).length >= 50) break;
-      if (!validSeriesId(seriesId) || !Array.isArray(completed)) continue;
-      const clean = [...new Set(completed.filter(validPostId))].slice(0, 200);
-      if (clean.length) result[seriesId] = clean;
-    }
-    return result;
-  },
-);
+const seriesLimit = 50;
+const chapterLimit = 200;
+// Match the serialized character limit enforced by storage.ts.
+const progressMaxLength = 65_536;
+
+function sanitizeProgress(
+  value: unknown,
+  activeSeries?: string,
+  currentChapterIds?: readonly string[],
+) {
+  const available = currentChapterIds && new Set(currentChapterIds);
+  if (!value || typeof value !== "object" || Array.isArray(value)) return;
+  const result: Record<string, string[]> = {};
+  for (const [seriesId, completed] of Object.entries(value)) {
+    if (Object.keys(result).length >= seriesLimit) break;
+    if (!validSeriesId(seriesId) || !Array.isArray(completed)) continue;
+    // Prune before truncation, even for an oversized list already on disk.
+    const valid = completed.filter(validPostId);
+    const chapters = seriesId === activeSeries && available
+      ? valid.filter((id) => available.has(id))
+      : valid;
+    const clean = [...new Set(chapters)].slice(0, chapterLimit);
+    if (clean.length) result[seriesId] = clean;
+  }
+  return result;
+}
+
+function progressStore(activeSeries?: string, currentChapterIds?: readonly string[]) {
+  return createStore<Record<string, string[]>>(
+    SERIES_PROGRESS_KEY,
+    (value) => sanitizeProgress(value, activeSeries, currentChapterIds),
+  );
+}
+
+function readProgress(
+  activeSeries?: string,
+  currentChapterIds?: readonly string[],
+) {
+  try {
+    const raw = localStorage.getItem(SERIES_PROGRESS_KEY);
+    if (raw) return sanitizeProgress(
+      JSON.parse(raw),
+      activeSeries,
+      currentChapterIds,
+    ) ?? {};
+  } catch {}
+  return progressStore(activeSeries, currentChapterIds).read() ?? {};
+}
+
+const seriesProgress = progressStore();
 
 export function readSeriesProgress(seriesId: string): string[] {
   if (!validSeriesId(seriesId)) return [];
-  const current = seriesProgress.read() ?? {};
+  const current = readProgress();
   const list = Object.hasOwn(current, seriesId) ? current[seriesId] : undefined;
   return Array.isArray(list) ? [...list] : [];
 }
@@ -73,19 +108,22 @@ export function setChapterCompleted(
   seriesId: string,
   postId: string,
   completed: boolean,
+  currentChapterIds?: readonly string[],
 ) {
   if (!validSeriesId(seriesId) || !validPostId(postId)) return;
-  const current = seriesProgress.read() ?? {};
-  const previous = Object.hasOwn(current, seriesId)
-    ? current[seriesId]
-    : undefined;
-  const rest = Object.fromEntries(
-    Object.entries(current).filter(([key]) => key !== seriesId),
-  );
-  const next = completed
-    ? [...(previous ?? []).filter((id) => id !== postId), postId].slice(0, 200)
-    : (previous ?? []).filter((id) => id !== postId);
-  seriesProgress.write(next.length ? { [seriesId]: next, ...rest } : rest);
+  const current = readProgress(seriesId, currentChapterIds);
+  const previous = Object.hasOwn(current, seriesId) ? current[seriesId] : [];
+  const next = previous.filter((id) => id !== postId);
+  if (completed) next.unshift(postId);
+
+  // Trim in priority order before numeric object keys can reorder the entries.
+  // A single series of 200 valid IDs (at most 160 chars each) always fits.
+  const entries = Object.entries(current).filter(([key]) => key !== seriesId);
+  if (next.length) entries.unshift([seriesId, next.slice(0, chapterLimit)]);
+  entries.length = Math.min(entries.length, seriesLimit);
+  while (JSON.stringify(Object.fromEntries(entries)).length > progressMaxLength)
+    entries.pop();
+  seriesProgress.write(Object.fromEntries(entries));
 }
 
 export function onSeriesProgressChange(

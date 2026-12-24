@@ -89,8 +89,8 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
         <p class="kc-hint-body" lang={lang}>{hint}</p>
       </details>
     )}
-    <div class="kc-actions">
-      <button type="button" class="kc-check"><Ui text="kcCheck" /></button>
+    <div class="kc-actions" hidden>
+      <button type="button" class="kc-check" disabled><Ui text="kcCheck" /></button>
     </div>
     <p
       class="kc-status"
@@ -98,6 +98,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
       aria-live="polite"
       aria-atomic="true"
       data-state="unanswered"
+      hidden
     >{ui.kcUnanswered.en}</p>
     <details class="kc-explanation">
       <summary><Ui text="kcExplanation" /></summary>
@@ -223,10 +224,16 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
     font-weight: 600;
   }
   .knowledge-check[data-state="correct"] .kc-status {
-    color: var(--tip-border);
+    color: #2d6255;
   }
   .knowledge-check[data-state="incorrect"] .kc-status {
-    color: var(--cue);
+    color: #9a3d12;
+  }
+  :global([data-theme="dark"]) .knowledge-check[data-state="correct"] .kc-status {
+    color: #8abfab;
+  }
+  :global([data-theme="dark"]) .knowledge-check[data-state="incorrect"] .kc-status {
+    color: #ffa46c;
   }
 </style>
 
@@ -241,10 +248,14 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
       const button = root.querySelector<HTMLButtonElement>(".kc-check");
       const status = root.querySelector<HTMLElement>(".kc-status");
       if (!button || !status) continue;
+      const actions = root.querySelector<HTMLElement>(".kc-actions");
+      if (actions) actions.hidden = false;
+      status.hidden = false;
+      button.disabled = false;
       const controller = new AbortController();
       const { signal } = controller;
 
-      const renderStatus = (state: string) => {
+      const renderStatus = (state: string, quiet = false) => {
         const key =
           state === "correct"
             ? "kcCorrect"
@@ -252,7 +263,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
               ? "kcIncorrect"
               : "kcUnanswered";
         const locale = currentLocale();
-        status.textContent = ui[key][locale === "en" ? "en" : "zh"];
+        status.textContent = quiet ? "" : ui[key][locale === "en" ? "en" : "zh"];
         status.lang = locale;
         status.dataset.state = state;
         root.dataset.state = state;
@@ -274,9 +285,21 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
         },
         { signal },
       );
+      root.addEventListener(
+        "change",
+        (event) => {
+          if (
+            event.target instanceof HTMLInputElement &&
+            event.target.type === "radio"
+          ) {
+            renderStatus("unanswered", true);
+          }
+        },
+        { signal },
+      );
       document.addEventListener(
         "localechange",
-        () => renderStatus(root.dataset.state ?? "unanswered"),
+        () => renderStatus(root.dataset.state ?? "unanswered", !status.textContent),
         { signal },
       );
       renderStatus(root.dataset.state ?? "unanswered");

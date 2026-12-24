@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const scriptPath = path.join(repoRoot, "scripts/validate-content.mjs");
@@ -434,6 +435,184 @@ test.describe("content validator", () => {
       expect(result.status).not.toBe(0);
       expect(result.output).toMatch(/Showcase isolation: \/dev\/components appears in sitemap XML/i);
       expect(result.output).toMatch(/Showcase isolation: \/dev\/components appears in decompressed Pagefind fragment/i);
+    });
+  });
+
+  test("R01: actual docs/article-template.mdx frontmatter parses and validates cleanly as a draft", () => {
+    const templateFile = path.join(repoRoot, "docs", "article-template.mdx");
+    const raw = fs.readFileSync(templateFile, "utf8");
+    const match = /^\uFEFF?---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(raw);
+    expect(match, "template has frontmatter").not.toBeNull();
+    const data = parseYaml(match![1]);
+    expect(data).toBeTruthy();
+    expect(data.draft).toBe(true);
+    expect(data.references[0].text).toContain("Adam: A Method");
+
+    withFixture((fixture) => {
+      writeFile(path.join(fixture.content, "copied-template.mdx"), raw);
+      const result = runValidator(fixture.args);
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).toContain("Content validation passed");
+    });
+  });
+
+  test("R10: draft heading 'Search' causes no false positives and draft-only category 'Inference Experiments' fails", () => {
+    withFixture((fixture) => {
+      const draftPath = path.join(fixture.content, "secret-notes.md");
+      const draftSrc = fs.readFileSync(draftPath, "utf8").replace(`## ${DRAFT_HEADING}`, "## Search");
+      writeFile(draftPath, draftSrc);
+      const passResult = runValidator(fixture.args);
+      expect(passResult.status, passResult.output).toBe(0);
+    });
+
+    withFixture((fixture) => {
+      const draftPath = path.join(fixture.content, "secret-notes.md");
+      const draftSrc = fs
+        .readFileSync(draftPath, "utf8")
+        .replace("category: Secret Experiments", "category: Inference Experiments");
+      writeFile(draftPath, draftSrc);
+      writeFile(
+        path.join(fixture.dist, "index.html"),
+        makeCatalogHtml('<main><p>Inference Experiments</p><a href="/topics/categories/inference-experiments/">Topics</a></main>'),
+      );
+      const result = runValidator(fixture.args);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/Draft isolation: draft-only category "Inference Experiments"/i);
+    });
+  });
+
+  test("R10: draft-only series, subcategory and tag destinations leak-detection covers catalogs, sitemaps and Pagefind", () => {
+    withFixture((fixture) => {
+      writeFile(
+        path.join(fixture.content, "draft-series.md"),
+        [
+          "---",
+          'title: "Private Series Chapter"',
+          "description: Private series draft.",
+          "publishedAt: 2026-02-11",
+          "category: Machine Learning",
+          "subcategory: Private Subcategory",
+          "tags: [PrivateSeriesTag]",
+          "series: private-draft-series",
+          "seriesOrder: 1",
+          "draft: true",
+          "---",
+          "",
+          "## Private series section",
+          "",
+        ].join("\n"),
+      );
+      // Inject draft-only series URL into discovery catalog and subcategory URL into sitemap.
+      const htmlPath = path.join(fixture.dist, "index.html");
+      const html = fs.readFileSync(htmlPath, "utf8").replace(
+        '"url":"/series/alpha-series/"',
+        '"url":"/series/private-draft-series/"',
+      );
+      writeFile(htmlPath, html);
+      const sitemapPath = path.join(fixture.dist, "sitemap-0.xml");
+      writeFile(
+        sitemapPath,
+        fs.readFileSync(sitemapPath, "utf8").replace(
+          "</urlset>",
+          "<url><loc>https://example.test/topics/categories/machine-learning/private-subcategory/</loc></url></urlset>",
+        ),
+      );
+      const result = runValidator(fixture.args);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/draft-only series.*destination leaked into .*#discovery-catalog|draft-only series.*leaked into .*#discovery-catalog/i);
+      expect(result.output).toMatch(/draft-only subcategory.*destination leaked into .*sitemap-0\.xml/i);
+    });
+  });
+
+  test("R11: validates non-first #articles-catalog instances and inspects sitemap-index.xml", () => {
+    withFixture((fixture) => {
+      // Put a bad #articles-catalog only in archive/index.html (index.html stays clean).
+      const badCatalog = JSON.stringify([
+        { id: "alpha", url: "/articles/alpha/", title: "Alpha Guide", draft: false },
+      ]);
+      const goodDiscovery = JSON.stringify([
+        { kind: "category", title: "Machine Learning", url: "/topics/categories/machine-learning/" },
+        { kind: "tag", title: "Optimization", url: "/topics/tags/optimization/" },
+        { kind: "series", title: "alpha series", url: "/series/alpha-series/" },
+      ]);
+      writeFile(
+        path.join(fixture.dist, "archive", "index.html"),
+        [
+          "<!doctype html><html><head><title>Archive</title></head><body>",
+          "<h1>Archive</h1>",
+          `<script type="application/json" id="articles-catalog">${badCatalog}</script>`,
+          `<script type="application/json" id="discovery-catalog">${goodDiscovery}</script>`,
+          "</body></html>",
+        ].join("\n"),
+      );
+      const catalogResult = runValidator(fixture.args);
+      expect(catalogResult.status).not.toBe(0);
+      expect(catalogResult.output).toMatch(/archive\/index\.html: Publication: #articles-catalog item contains forbidden "draft" publication flag/);
+    });
+
+    withFixture((fixture) => {
+      writeFile(
+        path.join(fixture.dist, "sitemap-index.xml"),
+        '<?xml version="1.0" encoding="UTF-8"?><sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><sitemap><loc>https://example.test/sitemap-0.xml</loc></sitemap><sitemap><loc>https://example.test/dev/components/</loc></sitemap></sitemapindex>',
+      );
+      const result = runValidator(fixture.args);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/Showcase isolation: \/dev\/components appears in sitemap XML/i);
+    });
+  });
+
+  test("R12: rejects extra unknown-format fragments, wrong cardinality and fragments missing URLs", () => {
+    withFixture((fixture) => {
+      writeFile(
+        path.join(fixture.dist, "pagefind", "fragment", "en_extra.pf_fragment"),
+        zlib.gzipSync(Buffer.from("unknown-format")),
+      );
+      const result = runValidator(fixture.args);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/unsupported Pagefind fragment format: missing pagefind_dcd header/i);
+      expect(result.output).toMatch(/Pagefind fragment cardinality 2 does not equal published article count 1/i);
+    });
+
+    withFixture((fixture) => {
+      writeFile(
+        path.join(fixture.dist, "pagefind", "fragment", "en_test.pf_fragment"),
+        makeFragment({ content: "fragment with no url" }),
+      );
+      const result = runValidator(fixture.args);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/missing required string "url" field/i);
+    });
+  });
+
+  test("R14: rejects impossible dates, numeric tags and malformed #hash encoding with clean diagnostics", () => {
+    withFixture((fixture) => {
+      const mdPath = path.join(fixture.content, "alpha.md");
+      writeFile(mdPath, fs.readFileSync(mdPath, "utf8").replace("publishedAt: 2026-01-10", "publishedAt: 2026-02-30"));
+      const result = runValidator(fixture.args);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/Frontmatter: "publishedAt" must be a valid calendar date.*2026-02-30/);
+      expect(result.output).not.toMatch(/\n\s+at\s+/);
+    });
+
+    withFixture((fixture) => {
+      const mdPath = path.join(fixture.content, "alpha.md");
+      writeFile(mdPath, fs.readFileSync(mdPath, "utf8").replace("tags: [Optimization]", "tags: [Optimization, 42]"));
+      const result = runValidator(fixture.args);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/"tags" must be an array of nonempty strings/);
+      expect(result.output).not.toMatch(/TypeError:|\n\s+at\s+/);
+    });
+
+    withFixture((fixture) => {
+      const htmlPath = path.join(fixture.dist, "articles", "alpha", "index.html");
+      writeFile(
+        htmlPath,
+        fs.readFileSync(htmlPath, "utf8").replace("</body>", '<a href="#bad%">Bad</a></body>'),
+      );
+      const result = runValidator(fixture.args);
+      expect(result.status).not.toBe(0);
+      expect(result.output).toMatch(/Links: invalid percent-encoding in fragment.*#bad%/);
+      expect(result.output).not.toMatch(/URIError:|\n\s+at\s+/);
     });
   });
 });

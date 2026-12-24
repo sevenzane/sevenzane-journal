@@ -106,6 +106,14 @@ test("empty All lists clean live headings, recent articles and localized quick l
     "Nested section",
   ]);
   await expect(kind(page, "heading").last()).toHaveAttribute("data-level", "3");
+  await page.evaluate(() => document.fonts.ready);
+  const badges = kind(page, "heading").locator(".result-kind");
+  const positions = () => badges.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().left));
+  const before = await positions();
+  await input(page).press("ArrowDown");
+  await expect(kind(page, "heading").nth(1)).toHaveAttribute("aria-selected", "true");
+  expect(await positions()).toEqual(before);
   expect(await hrefs(kind(page, "recent"))).toEqual([gradient, training]);
   expect(await hrefs(kind(page, "quick"))).toEqual([
     "/articles/",
@@ -229,6 +237,67 @@ test("a persisted palette follows chapter swaps and jumps to the heading with th
   await expect(page.locator("#cosine-decay")).toBeFocused();
   await expect(page.locator("#main-content")).not.toBeFocused();
   await expect(page.locator("#cosine-decay")).toBeInViewport();
+});
+
+test("an open bookmark search tracks another tab and retains a valid selection", async ({
+  page, context,
+}) => {
+  await page.goto("/");
+  const other = await context.newPage();
+  await other.goto("/");
+  const update = (ids: string[]) => other.evaluate((ids) => {
+    localStorage.setItem("sz:bookmarks:v1", JSON.stringify(ids));
+  }, ids);
+  await open(page);
+  await palette(page).locator('[data-scope="bookmarks"]').click();
+  await input(page).fill("optimization");
+  await update(["gradient-descent", "training-dynamics"]);
+  const options = kind(page, "article");
+  await expect(options).toHaveCount(2);
+  await input(page).press("ArrowDown");
+  const selected = page.locator('#results [aria-selected="true"]');
+  await expect(selected).toHaveAttribute("href", training);
+  await update(["training-dynamics", "gradient-descent"]);
+  await expect(options.first()).toHaveAttribute("href", training);
+  await expect(selected).toHaveAttribute("href", training);
+  await expect(input(page)).toHaveAttribute("aria-activedescendant", "search-hit-0");
+  await update(["gradient-descent"]);
+  await expect(selected).toHaveAttribute("href", gradient);
+  await expect(input(page)).toHaveAttribute("aria-activedescendant", "search-hit-0");
+  await other.evaluate(() => localStorage.clear());
+  await expect(options).toHaveCount(0);
+  await expect(input(page)).not.toHaveAttribute("aria-activedescendant");
+  await expect(input(page)).toHaveValue("optimization");
+  await other.close();
+});
+
+test("tree folder changes merge across tabs and clear live", async ({ page, context }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  await expect(tree.locator(".tree-tags-more")).toHaveAttribute("aria-controls", "tree-tags");
+  await expect(tree.locator("#tree-tags")).toHaveCount(1);
+  await page.evaluate(() => document.fonts.ready);
+  expect(await tree.locator("#tree-title").evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const folders = tree.locator('[data-group="categories"] > [data-folder-path]');
+  const first = folders.nth(0).locator(".twisty").first();
+  const second = folders.nth(1).locator(".twisty").first();
+  const paths = await folders.evaluateAll((nodes) =>
+    nodes.slice(0, 2).map((node) => node.getAttribute("data-folder-path")!));
+  const other = await context.newPage();
+  await other.goto("/");
+  const key = "sz:tree-folders:v1";
+  await other.evaluate(({ key, path }) => {
+    localStorage.setItem(key, JSON.stringify([path]));
+  }, { key, path: paths[0] });
+  await expect(first).toHaveAttribute("aria-expanded", "false");
+  await second.click();
+  expect(await other.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key))
+    .toEqual(paths.sort());
+  await other.evaluate(() => localStorage.clear());
+  await expect(first).toHaveAttribute("aria-expanded", "true");
+  await expect(second).toHaveAttribute("aria-expanded", "true");
+  await other.close();
 });
 
 test("Bookmarks searches saved metadata independently when Pagefind cannot load", async ({

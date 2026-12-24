@@ -10,7 +10,7 @@ import {
   type DiscoveryItem,
   type Heading,
 } from "./discovery";
-import { readBookmarks, readRecent } from "./reader-store";
+import { onBookmarksChange, readBookmarks, readRecent } from "./reader-store";
 import { cancelContentFocus, requestContentFocus } from "./navfocus";
 
 const limit = 10;
@@ -108,17 +108,7 @@ function isQuotedPhrase(query: string) {
 }
 
 function queryTokens(query: string) {
-  return [
-    ...new Set(
-      query
-        .trim()
-        .replace(/^"+|"+$/g, "")
-        .toLowerCase()
-        .split(/\s+/)
-        .map((token) => token.replace(/^"+|"+$/g, ""))
-        .filter(Boolean),
-    ),
-  ];
+  return [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
 }
 
 function commonPrefixLength(a: string, b: string) {
@@ -322,11 +312,14 @@ function liveHeadings(): Heading[] {
 }
 
 let boundSearch: HTMLDialogElement | null = null;
+let bookmarkController: AbortController | undefined;
 
 export function bindSearch() {
   const dialog = document.querySelector<HTMLDialogElement>("#site-search")!;
   if (boundSearch === dialog) return;
   boundSearch = dialog;
+  bookmarkController?.abort();
+  bookmarkController = new AbortController();
   const trigger = document.getElementById("open")!;
   const input = dialog.querySelector("input")!;
   const clearButton = dialog.querySelector<HTMLButtonElement>(".search-clear")!;
@@ -513,7 +506,7 @@ export function bindSearch() {
     link.append(excerpt);
     return link;
   }
-  function render(next: Destination[], query: string) {
+  function render(next: Destination[], query: string, preferredUrl?: string) {
     rows = next;
     const ranges: Range[] = [];
     results.replaceChildren(
@@ -521,7 +514,10 @@ export function bindSearch() {
     );
     if (ranges.length)
       CSS.highlights.set("search-match", new Highlight(...ranges));
-    activate(0);
+    const index = preferredUrl
+      ? rows.findIndex((row) => row.url === preferredUrl)
+      : 0;
+    activate(Math.max(0, index));
   }
 
   function offerSuggestions(query: string, scope?: CatalogItem[]) {
@@ -542,7 +538,7 @@ export function bindSearch() {
     }
   }
 
-  function schedule() {
+  function schedule(preferredUrl?: string) {
     invalidate();
     syncClear();
     if (!dialog.open || composing) return;
@@ -571,7 +567,7 @@ export function bindSearch() {
           savedOnly ? [] : liveHeadings(),
           query,
         );
-        render(mixed.rows, query);
+        render(mixed.rows, query, preferredUrl);
         if (mixed.rows.length) {
           setStatus("found", response.total, mixed.topics, mixed.sections);
         } else {
@@ -588,12 +584,17 @@ export function bindSearch() {
         setStatus("unavailable");
       }
     }
-    if (!query) void run();
+    if (!query || savedOnly) void run();
     else {
       setStatus("searching");
       timer = window.setTimeout(run, 120);
     }
   }
+
+  onBookmarksChange(() => {
+    if (dialog.open && savedOnly && !composing)
+      schedule(active?.getAttribute("href") ?? undefined);
+  }, bookmarkController.signal);
 
   for (const button of scopes) {
     button.onclick = () => {

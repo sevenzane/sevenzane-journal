@@ -49,7 +49,7 @@ const { categories, tags } = await journal();
               <div class="category-footer">
                 <span class="category-footer-meta">
                   <span class="category-count">{category.posts.length}</span>
-                  <Ui text="articlesLabel" />
+                  <Ui text={category.posts.length === 1 ? "articleLabel" : "articlesLabel"} />
                 </span>
                 <span class="category-arrow" aria-hidden="true">
                   <Icon name="arrow" />

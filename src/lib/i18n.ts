@@ -76,6 +76,7 @@ export const ui = {
   series: pair("Series", "系列"),
   archive: pair("Archive", "归档"),
   exploreByTag: pair("Explore by tag", "按标签探索"),
+  articleLabel: pair("article", "篇文章"),
   articlesLabel: pair("articles", "篇文章"),
   startSeries: pair("Start reading", "开始阅读"),
   continueSeries: pair("Continue reading", "继续阅读"),

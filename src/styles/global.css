@@ -620,9 +620,13 @@ dialog::backdrop {
 }
 @media (min-width: 701px) and (pointer: fine) {
   #results a {
-    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-columns: minmax(0, 1fr) max-content 3rem;
   }
   #results .result-enter {
+    grid-column: 3;
+    justify-self: end;
+    border-bottom-width: 2px;
+    color: var(--ink);
     display: inline-block;
     visibility: hidden;
     margin: 0;
@@ -1137,7 +1141,7 @@ small {
   margin: 0;
   accent-color: var(--accent);
 }
-.chapter-row[data-completed="true"] h3 a {
+[data-chapter-row][data-completed="true"] h3 a {
   color: var(--muted);
 }
 .archive-jumps {
@@ -1270,6 +1274,17 @@ body:lang(zh) .archive-row time {
   .archive-row {
     grid-template-columns: 4.2rem minmax(0, 1fr);
     gap: 0.2rem 0.75rem;
+  }
+  .archive-row a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .article-explorer .article-filters details.facet-disclosure > summary {
+    padding-inline-start: 0;
+  }
+  .article-explorer .article-filters .facet-hint {
+    margin-bottom: 0.75rem;
   }
   .archive-row-meta {
     grid-column: 2;

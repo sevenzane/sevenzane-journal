@@ -108,7 +108,7 @@ const previous = group?.chapters[i - 1],
       </p>
       <div class="links" data-pagefind-ignore>
         {group && (
-          <a href={"/series/" + group.id + "/"}>
+          <a class="series-link" href={"/series/" + group.id + "/"}>
             <span lang="en">{group.title}</span> ·{" "}
             <Ui text="part" count={post.data.seriesOrder} />
           </a>

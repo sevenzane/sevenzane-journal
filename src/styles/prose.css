@@ -8,8 +8,28 @@
   font-size: calc(19px * var(--font-scale));
   line-height: var(--reading-leading);
 }
+/* Resolve the length on the article against its parent page container.
+   Both the handles and the figures inherit the same computed pixel length. */
+@property --focus-wide-bleed {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 :root[data-focus="true"] .reader {
   grid-template-columns: minmax(0, var(--reader-measure));
+}
+:root[data-focus="true"] .reader article {
+  --focus-wide-bleed: clamp(
+    0px,
+    calc((100cqi - var(--reader-measure)) / 2 - 28px),
+    clamp(1.5rem, var(--reader-measure) * 0.03, 3.5rem)
+  );
+}
+@media (min-width: 1093px) {
+  :root[data-focus="true"] .reader {
+    /* Each side needs 12px of margin, a 12px handle and a 4px gap. */
+    grid-template-columns: minmax(0, min(var(--reader-measure), 100cqi - 56px));
+  }
 }
 :root[data-focus="true"] .reader > aside.toc {
   display: none;
@@ -43,14 +63,11 @@
 .reader-edge[data-reader-edge="right"] {
   right: -22px;
 }
-/* Without the TOC, Full can leave only the 12px page gutters for handles. */
-@container page (max-width: 1124px) {
-  :root[data-focus="true"] .reader-edge[data-reader-edge="left"] {
-    left: -12px;
-  }
-  :root[data-focus="true"] .reader-edge[data-reader-edge="right"] {
-    right: -12px;
-  }
+:root[data-focus="true"] .reader-edge[data-reader-edge="left"] {
+  left: calc(-16px - var(--focus-wide-bleed));
+}
+:root[data-focus="true"] .reader-edge[data-reader-edge="right"] {
+  right: calc(-16px - var(--focus-wide-bleed));
 }
 .reader-edge::before {
   content: "";
@@ -117,6 +134,11 @@
 }
 .reader .links {
   margin: 1rem 0 0.35rem;
+}
+.reader .links .series-link:not(:last-child) {
+  padding-inline-end: 0.7rem;
+  margin-inline-end: 0.15rem;
+  border-inline-end: 1px solid var(--line);
 }
 .article-toolbar,
 .resume-banner {
@@ -279,6 +301,15 @@ details.toc {
   /* Keep the inline contents above the math that follows it. */
   position: relative;
   z-index: 1;
+}
+details.toc summary {
+  min-height: 44px;
+  padding-block: 0.55rem;
+}
+details.toc a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
 }
 /* Isolate the article body so its math cannot paint or hit-test over the
    contents disclosure, without clipping any equation overflow. */
@@ -447,23 +478,10 @@ details.toc {
      the ordinary column width unless a safe breakout is available. */
   width: 100%;
 }
-/* The breakout needs the TOC column gone: in Focus Mode the centered article
-   owns symmetric free margin on both sides. --wide-bleed stays within the
-   reader gutter tier (article-relative), the 10rem cap and the centered
-   slack guard, so the block can never reach the viewport edge — and it never
-   shrinks below the ordinary column. */
 :root[data-focus="true"] .prose > .wide-content,
 :root[data-focus="true"] .prose > astro-island > .wide-content {
-  --wide-bleed: max(
-    0px,
-    min(
-      clamp(1.5rem, 3cqi, 3.5rem),
-      5rem,
-      calc((100vw - 100cqi - 3rem) / 2)
-    )
-  );
-  width: calc(100% + 2 * var(--wide-bleed));
-  margin-inline: calc(-1 * var(--wide-bleed));
+  width: calc(100% + 2 * var(--focus-wide-bleed));
+  margin-inline: calc(-1 * var(--focus-wide-bleed));
 }
 .panel p:last-child {
   margin-bottom: 0;
@@ -627,17 +645,20 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
 /* Tighten the header stack on small screens so the body starts higher. */
 @media (max-width: 620px) {
   .reader h1 {
-    margin: 0.75rem 0;
+    margin: 0.4rem 0;
+  }
+  .reader .summary {
+    margin: 0.35rem 0;
   }
   .reader .links {
-    margin: 0.25rem 0 0;
+    margin: 0.2rem 0 0;
   }
   .article-toolbar {
-    margin-bottom: 0.15rem;
+    margin-bottom: 0;
     padding-bottom: 0;
   }
   details.toc {
-    padding-bottom: 0.5rem;
+    padding-bottom: 0;
   }
   .prose > :first-child {
     margin-top: 0;
@@ -776,6 +797,9 @@ html[data-lang="zh"] .simulator:lang(en) {
 }
 
 @media print {
+  @page {
+    margin: 15mm;
+  }
   .reader-edge,
   aside.toc,
   details.toc,
@@ -795,6 +819,16 @@ html[data-lang="zh"] .simulator:lang(en) {
     width: 100%;
     max-width: none;
     font-size: 11pt;
+  }
+  .prose p {
+    margin-block: 0.65em;
+  }
+  .prose :is(h2, h3) {
+    margin-block: 1.1em 0.5em;
+  }
+  .prose .panel {
+    margin-block: 0.9rem;
+    padding-block: 0.75rem;
   }
   .reader h1 {
     font-size: 24pt;
@@ -849,11 +883,21 @@ html[data-lang="zh"] .simulator:lang(en) {
     width: 100% !important;
     margin-inline: 0 !important;
   }
-  .mermaid-view {
-    --mermaid-primaryColor: var(--surface-subtle);
-    --mermaid-primaryBorderColor: var(--border-control);
-    --mermaid-lineColor: var(--ink);
-    --mermaid-edgeLabelBackground: var(--paper);
+  /* Override the hydrated SVG's screen palette, including decision nodes,
+     arrowheads and the rectangles behind edge labels. */
+  .mermaid-view svg .node :is(rect, polygon, .label-container) {
+    fill: var(--surface-subtle) !important;
+    stroke: var(--border-control) !important;
+  }
+  .mermaid-view svg .flowchart-link {
+    stroke: var(--ink) !important;
+  }
+  .mermaid-view svg :is(path.marker, text) {
+    fill: var(--ink) !important;
+  }
+  .mermaid-view svg .edgeLabel rect {
+    fill: var(--paper) !important;
+    stroke: var(--border-control) !important;
   }
   .chart-canvas > div,
   .chart-canvas canvas {

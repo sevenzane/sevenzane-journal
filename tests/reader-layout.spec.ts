@@ -32,6 +32,7 @@ type Layout = {
   sidebar: Box | null;
   splitter: Box | null;
   wide: Box[];
+  handles: Box[];
   handleHits: boolean[];
   mermaidContained: boolean;
   fits: boolean;
@@ -83,21 +84,21 @@ async function layout(page: Page): Promise<Layout> {
           "--mast-h",
         ),
       ) || 76;
-    // React islands wrap their figure in <astro-island>, so match both paths.
-    const wide = [
-      ...document.querySelectorAll(
-        ".prose > .wide-content, .prose > astro-island > .wide-content",
-      ),
-    ].map(box);
-    const handles = [
-      ...document.querySelectorAll<HTMLElement>(".reader-edge"),
-    ].filter((h) => !h.hidden && getComputedStyle(h).display !== "none");
-    const handleHits = handles.map((h) => {
-      const b = h.getBoundingClientRect();
-      const y = Math.min(b.bottom - 6, Math.max(mastH + 20, b.top + 200));
-      const el = document.elementFromPoint(b.left + b.width / 2, y);
-      return el === h;
+    const blocks = [...document.querySelectorAll(".prose .wide-content")].filter(shown);
+    const handles = [...document.querySelectorAll<HTMLElement>(".reader-edge")]
+      .filter((h) => !h.hidden && shown(h));
+    const originalY = scrollY;
+    const handleHits = blocks.flatMap((block) => {
+      block.scrollIntoView({ block: "center", behavior: "instant" });
+      const rect = block.getBoundingClientRect();
+      const y = (Math.max(mastH, rect.top) + Math.min(innerHeight, rect.bottom)) / 2;
+      return handles.map((handle) => {
+        const b = handle.getBoundingClientRect();
+        return y >= rect.top && y < rect.bottom &&
+          document.elementFromPoint(b.left + b.width / 2, y) === handle;
+      });
     });
+    window.scrollTo({ top: originalY, behavior: "instant" });
     const mermaid = document.querySelector(".mermaid-view");
     return {
       column: box(column),
@@ -106,7 +107,8 @@ async function layout(page: Page): Promise<Layout> {
       toc: shown(toc) ? box(toc!) : null,
       sidebar: shown(sidebar) ? box(sidebar!) : null,
       splitter: shown(splitter) ? box(splitter!) : null,
-      wide,
+      wide: blocks.map(box),
+      handles: handles.map(box),
       handleHits,
       mermaidContained: mermaid
         ? mermaid.scrollWidth <= mermaid.clientWidth
@@ -295,12 +297,13 @@ test("wide content never collides with the toc, sidebar, splitter or handles", a
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(training);
-  await hydrateMermaid(page);
 
   const check = async (label: string) => {
     const g = await layout(page);
     expect(g.wide.length, `${label}: opted-in blocks present`).toBeGreaterThanOrEqual(2);
     for (const w of g.wide) {
+      for (const handle of g.handles)
+        expect(overlaps(w, handle, 0), `${label}: handle clear of figure`).toBe(false);
       if (g.toc)
         expect(overlaps(w, g.toc), `${label}: clear of aside.toc`).toBe(false);
       if (g.sidebar)
@@ -326,57 +329,58 @@ test("wide content never collides with the toc, sidebar, splitter or handles", a
     return g;
   };
 
-  // Default sidebar: docked and open at >=1280px, drawer below.
-  for (const width of sweepWidths) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.waitForTimeout(150);
-    const g = await check(`${width}px default`);
-    for (const w of g.wide)
-      expect(Math.round(w.width), `${width}px: no breakout beside the toc`).toBe(
-        g.proseWidth,
-      );
-  }
-
-  // Collapsed dock.
-  await page.setViewportSize({ width: 1280, height: 900 });
-  if ((await page.locator("html").getAttribute("data-sidebar")) !== "collapsed")
-    await page.locator("#sidebar-toggle").click();
-  await page.waitForTimeout(300);
-  for (const width of sweepWidths) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.waitForTimeout(150);
-    await check(`${width}px collapsed`);
-  }
-
-  // Widest dock (420px) leaves the least room left of the TOC.
-  await page.evaluate(() => {
-    localStorage.setItem("sidebar-width", "420");
-    localStorage.removeItem("sidebar-collapsed");
-  });
-  await page.reload();
-  await hydrateMermaid(page);
-  await page.waitForTimeout(300);
-  for (const width of [1280, 1440, 1728]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.waitForTimeout(150);
-    await check(`${width}px sidebar-420`);
-  }
-
-  // Focus Mode hides the TOC column and enables the bounded breakout.
-  await page.evaluate(() => localStorage.removeItem("sidebar-width"));
-  await page.keyboard.press("Alt+Shift+F");
-  await expect(page.locator("html")).toHaveAttribute("data-focus", "true");
-  await page.waitForTimeout(300);
-  for (const width of sweepWidths) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.waitForTimeout(150);
-    const g = await check(`${width}px focus`);
-    for (const w of g.wide)
-      expect(
-        w.width,
-        `${width}px focus: wide tier breaks out symmetrically`,
-      ).toBeGreaterThan(g.article.width + 1);
-    expect(g.toc, `${width}px focus: toc hidden`).toBeNull();
+  // Each dock exercises 32 viewport, focus and reading preset combinations.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const dock of [268, 220, 420, "collapsed"] as const) {
+    await page.evaluate((dock) => {
+      localStorage.setItem("sidebar-collapsed", String(dock === "collapsed"));
+      localStorage.setItem("sidebar-width", String(dock === "collapsed" ? 268 : dock));
+      localStorage.removeItem("sz:focus:v1");
+    }, dock);
+    await page.reload();
+    await hydrateMermaid(page);
+    for (const focus of [false, true]) {
+      if (focus) {
+        await page.keyboard.press("Alt+Shift+F");
+        await expect(page.locator("html")).toHaveAttribute("data-focus", "true");
+      }
+      for (const width of sweepWidths) {
+        await page.setViewportSize({ width, height: 900 });
+        for (const mode of ["narrow", "medium", "wide", "full"]) {
+          await page.evaluate((mode) => {
+            document.querySelector<HTMLButtonElement>(`[data-mode-width="${mode}"]`)!.click();
+          }, mode);
+          await expect(page.locator("html")).toHaveAttribute("data-width", mode);
+          await page.evaluate(
+            () =>
+              new Promise<void>((resolve) =>
+                requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+              ),
+          );
+          const label = `${width}px dock=${dock} focus=${focus} ${mode}`;
+          const g = await check(label);
+          const docked = width >= 1280 && !focus && dock !== "collapsed";
+          expect(g.column.width, label).toBe(width - (docked ? dock : 0));
+          if (width > 1092 && g.column.width > 960)
+            expect(g.handles.length, label).toBeGreaterThanOrEqual(focus ? 2 : 1);
+          if (focus) {
+            expect(g.toc, label).toBeNull();
+            for (const handle of g.handles) {
+              expect(handle.left, label).toBeGreaterThanOrEqual(12);
+              expect(handle.right, label).toBeLessThanOrEqual(width - 12);
+            }
+          }
+          for (const w of g.wide) {
+            if (focus && g.column.width - g.article.width > 58) {
+              expect(w.width, label).toBeGreaterThan(g.article.width + 1);
+              expect(g.article.left - w.left, label).toBeCloseTo(w.right - g.article.right, 1);
+            } else {
+              expect(Math.round(w.width), label).toBe(g.proseWidth);
+            }
+          }
+        }
+      }
+    }
   }
 });
 
@@ -487,6 +491,10 @@ test("toc rows carry the active marker and a neutral hover in both themes", asyn
     headings[1].scrollIntoView({ block: "start", behavior: "instant" });
   });
   await page.waitForTimeout(200);
+  const targets = page.locator("details.toc summary, details.toc a");
+  expect(await targets.count()).toBeGreaterThan(1);
+  for (const target of await targets.all())
+    expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   const mobile = await page.evaluate(() => {
     const probe = (prop: string, value: string) => {
       const el = document.createElement("span");
@@ -656,8 +664,11 @@ test("constrained inward ArrowLeft from Full shrinks on the first step", async (
 
 test("print media restores the ordinary single column", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
   await page.goto(training);
-  await page.evaluate(() => document.fonts.ready);
+  await hydrateMermaid(page);
+  await page.locator(".chart").scrollIntoViewIfNeeded();
+  await expect(page.locator(".chart")).toHaveAttribute("aria-busy", "false");
   await page.keyboard.press("Alt+Shift+F");
   await expect(page.locator("html")).toHaveAttribute("data-focus", "true");
   await page.waitForTimeout(300);
@@ -669,6 +680,14 @@ test("print media restores the ordinary single column", async ({ page }) => {
     );
 
   await page.emulateMedia({ media: "print" });
+  const svg = page.locator(".mermaid-view svg").first();
+  const node = svg.locator("g.node rect").first();
+  await expect(node).toHaveCSS("fill", "rgb(245, 245, 245)");
+  await expect(node).toHaveCSS("stroke", "rgb(102, 102, 102)");
+  await expect(svg.locator(".flowchart-link").first()).toHaveCSS("stroke", "rgb(0, 0, 0)");
+  await expect(svg.locator("path.marker").first()).toHaveCSS("fill", "rgb(0, 0, 0)");
+  await expect(svg.locator(".edgeLabel rect").first()).toHaveCSS("fill", "rgb(255, 255, 255)");
+  await expect(svg.locator(".edgeLabel text").first()).toHaveCSS("fill", "rgb(0, 0, 0)");
   const printed = await page.evaluate(() => {
     const wide = document.querySelector<HTMLElement>(".prose > .wide-content")!;
     const cs = getComputedStyle(wide);
@@ -689,5 +708,8 @@ test("print media restores the ordinary single column", async ({ page }) => {
   expect(printed.toc).toBe("none");
   expect(printed.handle).toBe("none");
   expect(printed.fits).toBe(true);
+  const pdf = await page.pdf({ format: "A4" });
+  const pages = pdf.toString("latin1").match(/\/Type\s*\/Page\b/g);
+  expect(pages, "training fits two A4 pages without an orphan page").toHaveLength(2);
   await page.emulateMedia({ media: null });
 });

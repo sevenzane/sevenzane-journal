@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync, readdirSync } from "node:fs";
+import { sep } from "node:path";
+import { parse } from "yaml";
 import { citations, escapeBibTeX } from "../src/lib/reader-actions";
 import { DEFAULT_FILTER, hasActiveFilters, parseFilterParams, toFilterSearch } from "../src/lib/catalog";
 
@@ -250,18 +252,20 @@ test("resume respects both open boundaries and explicit fragments", async ({ pag
 
 test("published source exports match the authored bodies and omit drafts", async ({ request }) => {
   const dir = "src/content/articles/";
-  for (const file of readdirSync(dir)) {
+  for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
     if (!/\.mdx?$/.test(file)) continue;
     const source = readFileSync(dir + file, "utf8");
-    const [, yaml, body] = source.split(/^---\r?$/m);
-    const path = "/articles/" + file.replace(/\.mdx?$/, ".md");
+    const frontmatter = source.match(/^\uFEFF?---[ \t]*\r?\n([\s\S]*?)^---[ \t]*(?:\r?\n|$)/m);
+    expect(frontmatter?.index, file).toBe(0);
+    const { draft, title } = parse(frontmatter![1]);
+    const body = source.slice(frontmatter![0].length);
+    const path = "/articles/" + file.split(sep).join("/").replace(/\.mdx?$/, ".md");
     const response = await request.get(path);
-    if (/^draft: true$/m.test(yaml)) {
+    if (draft === true) {
       expect(response.status(), path).toBe(404);
       continue;
     }
     expect(response.status(), path).toBe(200);
-    const title = yaml.match(/^title: (.+)$/m)![1];
     expect(await response.text()).toBe("# " + title + "\n\n" + body.trim());
   }
   expect((await request.get("/articles/speculative-decoding.md")).status()).toBe(404);
