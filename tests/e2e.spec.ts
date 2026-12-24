@@ -1576,13 +1576,14 @@ for (const path of [machineLearning, optimizationPath]) {
     await query.fill("cosine");
     expect(await articleIds(page)).toEqual([]);
     await bar.locator(".reset-filters").click();
-    await expect(page).toHaveURL(path);
-    expect(await articleIds(page)).toEqual(ids);
+    await expect(page).toHaveURL(path + "?sort=oldest");
+    expect(await articleIds(page)).toEqual([...ids].reverse());
+    await expect(sort).toHaveAttribute("value", "oldest");
     await query.fill("momentum");
     expect(await articleIds(page)).toEqual(["gradient-descent"]);
     await bar.locator(".clear-filters").click();
-    await expect(page).toHaveURL(path);
-    expect(await articleIds(page)).toEqual(ids);
+    await expect(page).toHaveURL(path + "?sort=oldest");
+    expect(await articleIds(page)).toEqual([...ids].reverse());
   });
 }
 
@@ -1614,8 +1615,8 @@ test("tag overview keeps its scope through search, order and reload", async ({
   await expect(bar.getByRole("searchbox")).toHaveValue("prefill");
   expect(await articleIds(page)).toEqual(["llm-inference"]);
   await bar.locator(".clear-filters").click();
-  await expect(page).toHaveURL(path);
-  expect(await articleIds(page)).toEqual(ids);
+  await expect(page).toHaveURL(path + "?sort=oldest");
+  expect(await articleIds(page)).toEqual([...ids].reverse());
 });
 
 test("catalog sorting, category, AND tags and keyword intersection", async ({
@@ -1673,8 +1674,8 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
   await expect(sort).toHaveAttribute("value", "oldest");
   await expect(bar.locator('[aria-pressed="true"]')).toHaveText([
     /Machine Learning/,
-    "#Optimization",
-    "#Python",
+    /^#Optimization\s*2$/,
+    /^#Python\s*1$/,
   ]);
   expect(await articleIds(page)).toEqual(["gradient-descent"]);
   await query.fill("Momentum");
@@ -1695,17 +1696,17 @@ test("catalog sorting, category, AND tags and keyword intersection", async ({
   await expect(bar).toContainText("没有符合条件的文章。");
   await expect(bar.locator('[aria-pressed="true"]')).toHaveText([
     /Machine Learning/,
-    "#Optimization",
-    "#Python",
+    /^#Optimization\s*2$/,
+    /^#Python\s*1$/,
   ]);
   await expect(sort).toHaveAttribute("value", "oldest");
   await expect(query).toHaveValue("training");
   await bar.getByRole("button", { name: "重置筛选" }).click();
-  await expect(page).toHaveURL(/\/articles\/$/);
+  await expect(page).toHaveURL(/\/articles\/\?sort=oldest$/);
   await expect(bar.getByRole("status")).toHaveText("显示 4 / 4 篇");
-  await expect(sort).toHaveAttribute("value", "newest");
+  await expect(sort).toHaveAttribute("value", "oldest");
   await expect(query).toHaveValue("");
-  expect(await articleIds(page)).toEqual(newestIds);
+  expect(await articleIds(page)).toEqual([...newestIds].reverse());
 });
 
 test("catalog ignores invalid parameters, waits for IME and restores history", async ({
@@ -2260,11 +2261,17 @@ test("tree filters and sorts independently of the article list and chapter order
     "没有符合条件的文章。",
   );
   await tree.getByRole("button", { name: "重置", exact: true }).click();
-  await expect(child.locator(".twisty")).toHaveAccessibleName(
-    "展开或收起文件夹 Optimization",
+  await expect(
+    ml.locator(":scope > .branch-row > .twisty"),
+  ).toHaveAccessibleName(
+    "展开或收起文件夹 Machine Learning",
+  );
+  await expect(child.locator(".twisty")).toHaveAttribute(
+    "aria-expanded",
+    "false",
   );
   await expect(input).toHaveValue("");
-  await expect(sort).toHaveAttribute("value", "newest");
+  await expect(sort).toHaveAttribute("value", "updated");
   await expect(category.locator(":scope > .tree-branch:visible")).toHaveCount(
     3,
   );

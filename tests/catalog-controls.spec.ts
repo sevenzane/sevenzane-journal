@@ -1,0 +1,631 @@
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
+
+const gradient = "/articles/gradient-descent/";
+const machineLearning = "/topics/categories/machine-learning/";
+const optimizationPath = machineLearning + "optimization/";
+const mobile = (page: Page) => page.viewportSize()!.width < 930;
+
+const test = base.extend<{ audit: void }>({
+  audit: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      page.on("console", (message) => {
+        if (message.type() === "error")
+          errors.push(message.text() + " " + message.location().url);
+      });
+      await use();
+      expect(errors).toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+async function tokenColor(page: Page, name: string) {
+  return page.evaluate((token) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(--${token})`;
+    document.body.append(probe);
+    const value = getComputedStyle(probe).color;
+    probe.remove();
+    return value;
+  }, name);
+}
+
+async function chooseTheme(page: Page, theme: "light" | "dark") {
+  await page.locator("#theme").click();
+  await page
+    .locator(`#theme-options [role="option"][data-value="${theme}"]`)
+    .click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+}
+
+async function choose(trigger: Locator, value: string) {
+  await trigger.click();
+  const id = await trigger.getAttribute("aria-controls");
+  expect(id).toBeTruthy();
+  const panel = trigger.page().locator(`.select-panel[role="listbox"][id="${id}"]`);
+  await panel.locator(`[role="option"][data-value="${value}"]`).click();
+  await expect(panel).toBeHidden();
+  await expect(trigger).toHaveAttribute("value", value);
+}
+
+async function openFacets(page: Page) {
+  const disclosure = page.locator(".article-filters .facet-disclosure").first();
+  if (
+    (await disclosure.count()) &&
+    !(await disclosure.evaluate((el: HTMLDetailsElement) => el.open))
+  )
+    await disclosure.locator("> summary").click();
+}
+
+async function openTree(page: Page) {
+  if (mobile(page)) await page.locator("#sidebar-toggle").click();
+  await expect(page.locator("#knowledge-sidebar")).toBeVisible();
+}
+
+async function closeTree(page: Page) {
+  if (
+    mobile(page) &&
+    (await page
+      .locator("#tree-drawer")
+      .evaluate((el: HTMLDialogElement) => el.open))
+  )
+    await page.keyboard.press("Escape");
+}
+
+async function fits(page: Page) {
+  await page.evaluate(() => document.fonts.ready);
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+    page.url(),
+  ).toBe(true);
+}
+
+const articleIds = (page: Page) =>
+  page
+    .locator(".article-list article:visible")
+    .evaluateAll((rows) =>
+      rows.map((row) => row.getAttribute("data-article-id")),
+    );
+
+const switchLanguage = (page: Page) =>
+  page.locator(".mast .language").click();
+
+function treeBranch(tree: Locator, path: string) {
+  return tree.locator(
+    `.tree-branch:has(> .branch-row > .branch-link[href="${path}"])`,
+  );
+}
+
+test("Clear sits outside the sort line and sort-only state keeps it inactive", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  await openTree(page);
+  await expect(tree.locator(".sort-line #tree-clear")).toHaveCount(0);
+  await expect(tree.locator(".sort-line .select-trigger")).toHaveCount(1);
+  const treeSort = tree.locator("#tree-sort");
+  const treeClear = tree.locator("#tree-clear");
+  await expect(treeClear).toBeHidden();
+  await expect(tree.locator("#tree-empty")).toBeHidden();
+  await choose(treeSort, "oldest");
+  await expect(treeSort).toHaveAttribute("value", "oldest");
+  await expect(treeClear).toBeHidden();
+
+  await page.goto("/articles/");
+  const bar = page.locator("#article-filters");
+  const explorerSort = bar.locator(".select-trigger");
+  const explorerClear = bar.locator(".clear-filters");
+  await expect(explorerClear).toBeDisabled();
+  await choose(explorerSort, "oldest");
+  await expect(page).toHaveURL(/\/articles\/\?sort=oldest$/);
+  await expect(explorerClear).toBeDisabled();
+
+  await openTree(page);
+  await choose(tree.locator("#tree-sort"), "oldest");
+  await tree.getByRole("searchbox").fill("zzzz");
+  await expect(tree.locator("#tree-empty")).toBeVisible();
+  await expect(tree.locator("#tree-clear")).toBeVisible();
+  await tree.locator("#tree-empty button").click();
+  await expect(tree.getByRole("searchbox")).toHaveValue("");
+  await expect(tree.locator("#tree-sort")).toHaveAttribute("value", "oldest");
+  await expect(tree.locator("#tree-clear")).toBeHidden();
+  await expect(tree.locator("#tree-empty")).toBeHidden();
+
+  await tree.getByRole("searchbox").fill("python");
+  const pythonMatch = tree.locator(
+    '.tree-matches button[data-match-tag="python"]',
+  );
+  await expect(pythonMatch).toBeVisible();
+  await pythonMatch.click();
+  const python = tree.locator('[data-tree-tag="python"]');
+  await expect(python).toBeVisible();
+  await expect(python).toHaveAttribute("aria-pressed", "true");
+  await expect(tree.locator("#tree-clear")).toBeVisible();
+  await tree.locator("#tree-clear").click();
+  await expect(tree.locator("#tree-clear")).toBeHidden();
+  await expect(tree.getByRole("searchbox")).toHaveValue("");
+  await expect(python).toHaveAttribute("aria-pressed", "false");
+  await expect(tree.locator("#tree-sort")).toHaveAttribute("value", "oldest");
+  await expect(page).toHaveURL(/\/articles\/\?sort=oldest$/);
+});
+
+test("explorer Clear and empty-state Reset preserve sort across URL and history", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  const bar = page.locator("#article-filters");
+  const sort = bar.locator(".select-trigger");
+  const query = bar.getByRole("searchbox");
+  const clear = bar.locator(".clear-filters");
+  await expect(clear).toBeDisabled();
+  await choose(sort, "oldest");
+  await expect(page).toHaveURL(/\/articles\/\?sort=oldest$/);
+  const oldestOrder = await articleIds(page);
+
+  await query.fill("gradient");
+  await expect(page).toHaveURL(/\/articles\/\?q=gradient&sort=oldest$/);
+  await expect(clear).toBeEnabled();
+  await clear.click();
+  await expect(page).toHaveURL(/\/articles\/\?sort=oldest$/);
+  await expect(query).toHaveValue("");
+  await expect(sort).toHaveAttribute("value", "oldest");
+  await expect(clear).toBeDisabled();
+  expect(await articleIds(page)).toEqual(oldestOrder);
+
+  await query.fill("zzzz");
+  await expect(bar.locator(".no-matches")).toBeVisible();
+  await expect(clear).toBeEnabled();
+  await bar.locator(".reset-filters").click();
+  await expect(page).toHaveURL(/\/articles\/\?sort=oldest$/);
+  await expect(query).toHaveValue("");
+  await expect(sort).toHaveAttribute("value", "oldest");
+  await expect(clear).toBeDisabled();
+  expect(await articleIds(page)).toEqual(oldestOrder);
+
+  await openFacets(page);
+  await bar.locator('[data-category="machine-learning"]').click();
+  await bar.locator('[data-tag="optimization"]').click();
+  await expect(page).toHaveURL(
+    /\/articles\/\?category=machine-learning&tags=optimization&sort=oldest$/,
+  );
+  await clear.click();
+  await expect(page).toHaveURL(/\/articles\/\?sort=oldest$/);
+  await expect(bar.locator('[data-category=""]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(bar.locator('[data-tag="optimization"]')).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(sort).toHaveAttribute("value", "oldest");
+  expect(await articleIds(page)).toEqual(oldestOrder);
+
+  await page.goto("/articles/?q=training&tags=optimization&sort=oldest");
+  await openFacets(page);
+  await expect(query).toHaveValue("training");
+  await expect(bar.locator('[data-tag="optimization"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(sort).toHaveAttribute("value", "oldest");
+  await expect(clear).toBeEnabled();
+  await page.evaluate(
+    () => history.pushState(null, "", location.pathname + location.search),
+  );
+  await clear.click();
+  await expect(page).toHaveURL(/\/articles\/\?sort=oldest$/);
+  await page.goBack();
+  await expect(page).toHaveURL(
+    /\/articles\/\?q=training&tags=optimization&sort=oldest$/,
+  );
+  await expect(query).toHaveValue("training");
+  await expect(bar.locator('[data-tag="optimization"]')).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(sort).toHaveAttribute("value", "oldest");
+});
+
+test("tree hierarchy separates ancestor, current and series states", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  const tree = page.locator("#knowledge-sidebar");
+  for (const theme of ["light", "dark"] as const) {
+    await closeTree(page);
+    await chooseTheme(page, theme);
+    await openTree(page);
+    const accent = await tokenColor(page, "accent");
+    const selectedBg = await tokenColor(page, "surface-selected");
+    const hoverBg = await tokenColor(page, "surface-hover");
+    const ink = await tokenColor(page, "ink");
+    const muted = await tokenColor(page, "muted");
+
+    const rows = tree.locator('.branch-row[data-ancestor="true"]');
+    await expect(rows).toHaveCount(3);
+    for (const row of await rows.all()) {
+      await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(row.locator(":scope > .branch-link")).toHaveCSS(
+        "color",
+        accent,
+      );
+    }
+    await expect(
+      rows.first().locator(":scope > .branch-link > svg"),
+    ).toHaveCSS("color", accent);
+    const guide = await tree
+      .locator('.branch-row[data-ancestor="true"] + .branches')
+      .first()
+      .evaluate((el) => getComputedStyle(el).borderInlineStartColor);
+    const mixed = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      probe.style.borderInlineStartStyle = "solid";
+      probe.style.borderInlineStartColor =
+        "color-mix(in srgb, var(--accent) 45%, var(--line))";
+      const value = getComputedStyle(probe).borderInlineStartColor;
+      probe.remove();
+      return value;
+    });
+    expect(guide).toBe(mixed);
+
+    const current = tree.locator(
+      '[data-group="categories"] a[data-post="gradient-descent"][aria-current="page"]',
+    );
+    await expect(current).toHaveCount(1);
+    await expect(current).toHaveCSS("background-color", selectedBg);
+    await expect(current).toHaveCSS("color", accent);
+    await expect(current).toHaveCSS("font-weight", "650");
+    const currentShadow = await current.evaluate(
+      (el) => getComputedStyle(el).boxShadow,
+    );
+    expect(currentShadow).toContain("inset");
+    expect(currentShadow).toContain("2px");
+    expect(currentShadow).toContain(accent);
+
+    const series = tree.locator(
+      '[data-group="series"] a[data-post="gradient-descent"][aria-current="page"]',
+    );
+    await expect(series).toHaveCount(1);
+    await expect(series).toHaveClass(/\bseries-leaf\b/);
+    await expect(series).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(series).toHaveCSS("box-shadow", "none");
+    await expect(series).toHaveCSS("font-weight", "600");
+    await expect(series).toHaveCSS("color", accent);
+    const dot = await series.evaluate((el) => {
+      const css = getComputedStyle(el, "::before");
+      return {
+        content: css.content,
+        width: css.width,
+        height: css.height,
+        background: css.backgroundColor,
+        radius: css.borderRadius,
+      };
+    });
+    expect(dot.content).not.toBe("none");
+    expect(dot.width).toBe("6px");
+    expect(dot.height).toBe("6px");
+    expect(dot.background).toBe(accent);
+    expect(parseFloat(dot.radius)).toBeGreaterThan(0);
+
+    const idle = tree.locator(
+      '.branch-link[href="/topics/categories/ai-agents/"]',
+    );
+    await expect(idle.locator(":scope > svg")).toHaveCSS("color", muted);
+    await idle.hover();
+    await expect(idle).toHaveCSS("background-color", hoverBg);
+    await expect(idle).toHaveCSS("color", ink);
+    await expect(idle.locator(":scope > svg")).toHaveCSS("color", ink);
+    const headButton = tree.locator("#tree-reveal");
+    await headButton.hover();
+    await expect(headButton).toHaveCSS("background-color", hoverBg);
+    await expect(headButton).toHaveCSS("color", ink);
+    const tagButton = tree.locator('[data-tree-tag="deep-learning"]').first();
+    await tagButton.hover();
+    await expect(tagButton).toHaveCSS("background-color", hoverBg);
+    await expect(tagButton).toHaveCSS("color", ink);
+    await page.mouse.move(2, 2);
+  }
+});
+
+test("collapse all and reveal current persist across reload and navigation", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  const tree = page.locator("#knowledge-sidebar");
+  await openTree(page);
+  const branches = tree.locator(".tree-branch > .branches");
+  await tree.locator("#tree-collapse-all").click();
+  await expect(tree.locator('.twisty[aria-expanded="true"]')).toHaveCount(0);
+  expect(
+    await branches.evaluateAll((els) =>
+      els.every((el) => (el as HTMLElement).hidden),
+    ),
+  ).toBe(true);
+  const storedAfterCollapse = (await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("sz:tree-folders:v1") || "[]"),
+  )) as string[];
+  expect(Array.isArray(storedAfterCollapse)).toBe(true);
+  expect(storedAfterCollapse.length).toBeGreaterThan(0);
+
+  await page.reload();
+  await openTree(page);
+  expect(
+    await branches.evaluateAll((els) =>
+      els.every((el) => (el as HTMLElement).hidden),
+    ),
+  ).toBe(true);
+  expect(
+    await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("sz:tree-folders:v1") || "[]"),
+    ),
+  ).toEqual(storedAfterCollapse);
+
+  await closeTree(page);
+  if (mobile(page)) await page.locator("#menu").click();
+  await page.locator('#nav a[href="/articles/"]').click();
+  await expect(page).toHaveURL(/\/articles\/$/);
+  await openTree(page);
+  expect(
+    await branches.evaluateAll((els) =>
+      els.every((el) => (el as HTMLElement).hidden),
+    ),
+  ).toBe(true);
+  await closeTree(page);
+
+  await page
+    .locator('#article-list h3 a[href="/articles/gradient-descent/"]')
+    .click();
+  await expect(page).toHaveURL(/\/articles\/gradient-descent\/$/);
+  await openTree(page);
+  await tree.locator("#tree-reveal").click();
+  const current = tree.locator(
+    '[data-group="categories"] a[data-post="gradient-descent"][aria-current="page"]',
+  );
+  await expect(current).toBeVisible();
+  await expect(current).toBeInViewport({ ratio: 1 });
+  for (const path of [machineLearning, optimizationPath, "/series/neural-optimization/"])
+    await expect(
+      treeBranch(tree, path).locator(":scope > .branch-row > .twisty"),
+    ).toHaveAttribute("aria-expanded", "true");
+  const storedAfterReveal = (await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("sz:tree-folders:v1") || "[]"),
+  )) as string[];
+  expect(storedAfterReveal.length).toBeLessThan(storedAfterCollapse.length);
+  await expect(
+    treeBranch(tree, "/topics/categories/ai-agents/").locator(
+      ":scope > .branch-row > .twisty",
+    ),
+  ).toHaveAttribute("aria-expanded", "false");
+
+  await page.reload();
+  await openTree(page);
+  for (const path of [machineLearning, optimizationPath, "/series/neural-optimization/"])
+    await expect(
+      treeBranch(tree, path).locator(":scope > .branch-row > .twisty"),
+    ).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    treeBranch(tree, "/topics/categories/ai-agents/").locator(
+      ":scope > .branch-row > .twisty",
+    ),
+  ).toHaveAttribute("aria-expanded", "false");
+});
+
+test("tree filter auto-expansion restores persisted collapsed folders", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  const tree = page.locator("#knowledge-sidebar");
+  await openTree(page);
+  await tree.locator("#tree-collapse-all").click();
+  const stored = await page.evaluate(() =>
+    localStorage.getItem("sz:tree-folders:v1"),
+  );
+  expect(stored).toBeTruthy();
+  await expect(tree.locator('.twisty[aria-expanded="true"]')).toHaveCount(0);
+
+  const input = tree.getByRole("searchbox");
+  await input.fill("optimization");
+  const ml = treeBranch(tree, machineLearning);
+  await expect(ml.locator(":scope > .branches")).toBeVisible();
+  await expect(ml.locator(":scope > .branch-row > .twisty")).toHaveAttribute(
+    "aria-expanded",
+    "true",
+  );
+  expect(
+    await page.evaluate(() => localStorage.getItem("sz:tree-folders:v1")),
+  ).toBe(stored);
+
+  await tree.locator("#tree-clear").click();
+  await expect(input).toHaveValue("");
+  expect(await tree.locator('.twisty[aria-expanded="true"]').count()).toBe(0);
+  expect(
+    await page.evaluate(() => localStorage.getItem("sz:tree-folders:v1")),
+  ).toBe(stored);
+});
+
+test("facets use tab-like categories, light tag chips, counts and AND hint", async ({
+  page,
+}) => {
+  await page.goto("/articles/");
+  const tree = page.locator("#knowledge-sidebar");
+  await openTree(page);
+  const leaf = tree.locator('a[data-post="gradient-descent"]').first();
+  await expect(leaf).toHaveAttribute(
+    "title",
+    "Gradient Descent, Learning Rates, and Momentum",
+  );
+  const clamp = await leaf.locator(":scope > span").evaluate((el) => {
+    const css = getComputedStyle(el);
+    return {
+      clamp: css.getPropertyValue("-webkit-line-clamp"),
+      overflow: css.overflow,
+    };
+  });
+  expect(clamp).toEqual({ clamp: "2", overflow: "hidden" });
+  await closeTree(page);
+
+  const bar = page.locator("#article-filters");
+  await openFacets(page);
+  const accent = await tokenColor(page, "accent");
+  const muted = await tokenColor(page, "muted");
+  const selectedBg = await tokenColor(page, "surface-selected");
+  const subtle = await tokenColor(page, "surface-subtle");
+  expect(await bar.locator('[role="tablist"], [role="tab"]').count()).toBe(0);
+
+  const category = bar.locator('[data-category="machine-learning"]');
+  await expect(category).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(category).toHaveCSS("border-bottom-width", "2px");
+  await category.click();
+  await expect(category).toHaveAttribute("aria-pressed", "true");
+  await expect(category).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(category).toHaveCSS("border-bottom-color", accent);
+  await expect(category).toHaveCSS("color", accent);
+  await expect(category).toHaveCSS("font-weight", "600");
+
+  const optimization = bar.locator('[data-tag="optimization"]');
+  await expect(optimization.locator(".total")).toHaveText("2");
+  await expect(bar.locator('[data-tag="python"] .total')).toHaveText("1");
+  await expect(optimization).toHaveCSS("background-color", subtle);
+  await expect(optimization).toHaveCSS("color", muted);
+  await expect(optimization).toHaveCSS("border-top-color", "rgba(0, 0, 0, 0)");
+  await optimization.click();
+  await expect(optimization).toHaveCSS("background-color", selectedBg);
+  await expect(optimization).toHaveCSS("color", accent);
+  await expect(optimization).toHaveCSS("box-shadow", "none");
+  expect(
+    await optimization.evaluate((el) => getComputedStyle(el).borderTopColor),
+  ).not.toBe("rgba(0, 0, 0, 0)");
+
+  const hint = bar.locator(".facet-hint");
+  await expect(hint).toHaveText("Matches all selected tags");
+  await switchLanguage(page);
+  await expect(hint).toHaveText("匹配所有已选标签");
+  await expect(bar.locator('[data-tag="optimization"] .total')).toHaveText("2");
+  await expect(bar.locator(".clear-filters")).toBeEnabled();
+});
+
+test("disabled Clear is muted and keeps its reserved slot", async ({ page }) => {
+  await page.goto("/articles/");
+  const bar = page.locator("#article-filters");
+  const clear = bar.locator(".clear-filters");
+  const accent = await tokenColor(page, "accent");
+  const muted = await tokenColor(page, "muted");
+  await expect(clear).toBeDisabled();
+  await expect(clear).toBeVisible();
+  await expect(clear).toHaveCSS("color", muted);
+  await expect(clear).toHaveCSS("opacity", "0.55");
+  const before = (await clear.boundingBox())!;
+  expect(before.width).toBeGreaterThan(0);
+  expect(before.height).toBeGreaterThanOrEqual(44);
+
+  await bar.getByRole("searchbox").fill("momentum");
+  await expect(clear).toBeEnabled();
+  await expect(clear).toHaveCSS("color", accent);
+  await expect(clear).toHaveCSS("opacity", "1");
+  const after = (await clear.boundingBox())!;
+  expect(after.width).toBe(before.width);
+  expect(after.x).toBe(before.x);
+  await fits(page);
+});
+
+test("knowledge rail fits 220px and 420px with localized tree controls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("sidebar-width", "220"));
+  await page.reload();
+  const tree = page.locator("#knowledge-sidebar");
+  const collapseAll = tree.locator("#tree-collapse-all");
+  const reveal = tree.locator("#tree-reveal");
+  await expect(tree).toHaveCSS("width", "220px");
+  await expect(collapseAll).toHaveAccessibleName("Collapse all folders");
+  await expect(collapseAll).toHaveAttribute("title", "Collapse all folders");
+  await expect(reveal).toHaveAccessibleName("Reveal current article");
+  await expect(reveal).toHaveAttribute("title", "Reveal current article");
+
+  for (const width of [220, 420]) {
+    if (width === 420) {
+      await page.evaluate(() => localStorage.setItem("sidebar-width", "420"));
+      await page.reload();
+    }
+    await expect(tree).toHaveCSS("width", `${width}px`);
+    expect(
+      await tree.evaluate((el) => el.scrollWidth <= el.clientWidth),
+      `${width}px rail`,
+    ).toBe(true);
+    expect(
+      await page
+        .locator(".tree-head")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth),
+      `${width}px head`,
+    ).toBe(true);
+    const treeBox = (await tree.boundingBox())!;
+    for (const button of await tree.locator(".tree-head button:visible").all()) {
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+      expect(box.x + box.width).toBeLessThanOrEqual(treeBox.x + width + 1);
+    }
+    await fits(page);
+  }
+
+  await switchLanguage(page);
+  await expect(tree.locator("#tree-collapse-all")).toHaveAccessibleName(
+    "收起全部文件夹",
+  );
+  await expect(tree.locator("#tree-collapse-all")).toHaveAttribute(
+    "title",
+    "收起全部文件夹",
+  );
+  await expect(tree.locator("#tree-reveal")).toHaveAccessibleName("定位当前文章");
+  await expect(tree.locator("#tree-reveal")).toHaveAttribute(
+    "title",
+    "定位当前文章",
+  );
+  expect(await tree.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await fits(page);
+});
+
+test("mobile tree drawer keeps focus and 44px targets", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.locator("#sidebar-toggle").click();
+  const drawer = page.locator("#tree-drawer");
+  const tree = page.locator("#knowledge-sidebar");
+  await expect(drawer).toBeVisible();
+  await expect(page.locator("#tree-close")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(tree.getByRole("searchbox")).toBeFocused();
+
+  const small = await tree.evaluate((rail) => {
+    const visible = (el: HTMLElement) => el.getClientRects().length > 0;
+    return Array.from(rail.querySelectorAll<HTMLElement>("button, input"))
+      .filter(visible)
+      .map((el) => {
+        const box = el.getBoundingClientRect();
+        return {
+          label: el.id || el.className || el.tagName,
+          width: box.width,
+          height: box.height,
+        };
+      })
+      .filter(({ width, height }) => Math.min(width, height) < 43.5);
+  });
+  expect(small).toEqual([]);
+  expect(await tree.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await fits(page);
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(page.locator("#sidebar-toggle")).toBeFocused();
+});

@@ -54,6 +54,10 @@ const facets = (["category", "subcategory"] as const).flatMap((field) => {
     : [];
 });
 const tags = [...new Set(posts.flatMap((p) => p.data.tags))].sort();
+const tagCounts = new Map<string, number>();
+for (const { data } of posts)
+  for (const tag of data.tags)
+    tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
 const showTags = showTagFacet && tags.length > 0;
 const sortId = idPrefix + "-sort";
 ---
@@ -101,20 +105,22 @@ const sortId = idPrefix + "-sort";
               <strong id={idPrefix + "-" + field}>
                 <Ui text={field === "category" ? "categories" : "subcategories"} />
               </strong>
-              <div class="pills">
-                {["", ...names].map((name) => (
-                  <button
-                    {...{ ["data-" + field]: slug(name) }}
-                    data-label={name}
-                    aria-pressed={name ? "false" : "true"}
-                    lang={name ? "en" : undefined}
-                  >
-                    {name || <Ui text="allCategories" />}
-                    <span class="total">
-                      {name ? counts.get(name) : posts.length}
-                    </span>
-                  </button>
-                ))}
+              <div class="facet-body">
+                <div class="pills facet-tabs">
+                  {["", ...names].map((name) => (
+                    <button
+                      {...{ ["data-" + field]: slug(name) }}
+                      data-label={name}
+                      aria-pressed={name ? "false" : "true"}
+                      lang={name ? "en" : undefined}
+                    >
+                      {name || <Ui text="allCategories" />}
+                      <span class="total">
+                        {name ? counts.get(name) : posts.length}
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           ))}
@@ -123,17 +129,31 @@ const sortId = idPrefix + "-sort";
               <strong id={idPrefix + "-tags"}>
                 <Ui text="tags" />
               </strong>
-              <div class="pills">
-                {tags.map((name) => (
+              <div class="facet-body">
+                <div class="pills tag-chips">
+                  {tags.map((name) => (
+                    <button
+                      data-tag={slug(name)}
+                      data-label={name}
+                      lang="en"
+                      aria-pressed="false"
+                    >
+                      #{name}
+                      <span class="total">{tagCounts.get(name)}</span>
+                    </button>
+                  ))}
+                </div>
+                <div class="tag-more-row">
                   <button
-                    data-tag={slug(name)}
-                    data-label={name}
-                    lang="en"
-                    aria-pressed="false"
-                  >
-                    #{name}
-                  </button>
-                ))}
+                    type="button"
+                    class="tags-more"
+                    aria-expanded="false"
+                    hidden
+                  ></button>
+                </div>
+                <p class="facet-hint">
+                  <Ui text="tagMatchHint" />
+                </p>
               </div>
             </div>
           )}
@@ -165,6 +185,7 @@ const sortId = idPrefix + "-sort";
   import { setSelection } from "../lib/dropdown";
   import {
     DEFAULT_FILTER,
+    hasActiveFilters,
     parseFilterParams,
     queryCatalog,
     toFilterSearch,
@@ -213,6 +234,7 @@ const sortId = idPrefix + "-sort";
     const categories = buttons("category");
     const subcategories = buttons("subcategory");
     const tags = buttons("tag");
+    const tagsMore = filters.querySelector<HTMLButtonElement>(".tags-more");
     const list = explorer.querySelector<HTMLElement>(".article-list")!;
     const disclosure =
       filters.querySelector<HTMLDetailsElement>(".facet-disclosure");
@@ -237,6 +259,9 @@ const sortId = idPrefix + "-sort";
     const validTags = new Set(tags.map((button) => button.dataset.tag!));
     let state = DEFAULT_FILTER;
     let shown = items.length;
+    let tagsExpanded = false;
+    let tagFrame = 0;
+    const TAG_PREVIEW_LIMIT = 8;
     function renderCount() {
       count.textContent = translate(currentLocale(), "showing", shown).replace(
         "{total}",
@@ -305,6 +330,26 @@ const sortId = idPrefix + "-sort";
         !compact.matches || (touched ? disclosure.open : active > 0);
       if (disclosure.open !== open) disclosure.open = open;
     }
+    function layoutTags() {
+      if (!tagsMore) return;
+      if (tags.length <= TAG_PREVIEW_LIMIT) {
+        tagsMore.hidden = true;
+        for (const button of tags) button.hidden = false;
+        return;
+      }
+      let hidden = 0;
+      tags.forEach((button, index) => {
+        const selected = state.tags.includes(button.dataset.tag!);
+        const hide = !tagsExpanded && index >= TAG_PREVIEW_LIMIT && !selected;
+        button.hidden = hide;
+        if (hide) hidden++;
+      });
+      tagsMore.hidden = hidden === 0 && !tagsExpanded;
+      tagsMore.setAttribute("aria-expanded", String(tagsExpanded));
+      tagsMore.textContent = tagsExpanded
+        ? translate(currentLocale(), "fewerTags")
+        : translate(currentLocale(), "moreTags", hidden);
+    }
     function render(next: FilterState) {
       state = next;
       const matches = queryCatalog(items, state);
@@ -335,7 +380,8 @@ const sortId = idPrefix + "-sort";
         ),
       );
       const search = toFilterSearch(state, scope);
-      clear.disabled = !search;
+      clear.disabled = !hasActiveFilters(state, scope);
+      layoutTags();
       syncDisclosure(renderChips());
       return search;
     }
@@ -373,7 +419,7 @@ const sortId = idPrefix + "-sort";
       else render(next);
     }
     function reset() {
-      update(DEFAULT_FILTER);
+      update({ ...DEFAULT_FILTER, sort: state.sort });
       input.focus();
     }
     function applyQuery() {
@@ -408,6 +454,18 @@ const sortId = idPrefix + "-sort";
     disclosure
       ?.querySelector("summary")
       ?.addEventListener("click", () => (touched = true), { signal });
+    tagsMore?.addEventListener("click", () => {
+      tagsExpanded = !tagsExpanded;
+      layoutTags();
+    }, { signal });
+    window.addEventListener("resize", () => {
+      if (!tagFrame)
+        tagFrame = requestAnimationFrame(() => {
+          tagFrame = 0;
+          layoutTags();
+        });
+    }, { signal });
+    disclosure?.addEventListener("toggle", layoutTags, { signal });
     compact.addEventListener("change", () => {
       touched = false;
       syncDisclosure(activeFilters().length);
@@ -415,6 +473,7 @@ const sortId = idPrefix + "-sort";
     document.addEventListener("localechange", () => {
       renderCount();
       renderChips();
+      layoutTags();
     }, { signal });
     window.addEventListener("popstate", restore, { signal });
     restore();
@@ -510,17 +569,21 @@ const sortId = idPrefix + "-sort";
     width: 7rem;
     line-height: 40px;
   }
+  .facet-body {
+    flex: 1;
+    min-width: 0;
+  }
   .pills {
     gap: 0.45rem;
     flex-wrap: wrap;
     min-width: 0;
   }
   .pills button {
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--radius-control);
+    border: 1px solid transparent;
+    border-radius: 999px;
     background: var(--surface-subtle);
-    color: var(--ink);
-    padding: 0.32rem 0.68rem;
+    color: var(--muted);
+    padding: 0.28rem 0.65rem;
     font-size: 0.83rem;
     max-width: 100%;
     min-height: 36px;
@@ -533,18 +596,88 @@ const sortId = idPrefix + "-sort";
   }
   .pills button:hover {
     background: var(--surface-hover);
-    border-color: var(--border-control);
     color: var(--ink);
   }
-  .pills button[aria-pressed="true"] {
-    background: var(--surface-selected);
+  /* Category and subcategory selectors read as tabs while keeping button
+     semantics (no tablist/tab roles). */
+  .facet-tabs {
+    align-items: flex-end;
+    gap: 0.1rem 0.85rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .facet-tabs button {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+    padding: 0.35rem 0.1rem;
+    margin-bottom: -1px;
+  }
+  .facet-tabs button:hover {
+    background: transparent;
+    color: var(--ink);
+    border-bottom-color: var(--border-control);
+  }
+  .facet-tabs button[aria-pressed="true"] {
+    background: transparent;
     color: var(--accent);
     font-weight: 600;
-    border-color: color-mix(in srgb, var(--accent) 48%, transparent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 16%, transparent);
+    border-bottom-color: var(--accent);
+    box-shadow: none;
   }
-  .pills button[aria-pressed="true"] .total {
+  .facet-tabs button[aria-pressed="true"] .total {
     color: var(--accent);
+  }
+  /* Tag chips stay lightweight; selection uses the selected surface without a halo. */
+  .tag-chips {
+    gap: 0.4rem;
+  }
+  .tag-chips button {
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: var(--surface-subtle);
+    color: var(--muted);
+  }
+  .tag-chips button:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+  .tag-chips button[aria-pressed="true"] {
+    background: var(--surface-selected);
+    color: var(--accent);
+    border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+    box-shadow: none;
+    font-weight: 600;
+  }
+  .tag-chips button[aria-pressed="true"] .total {
+    color: var(--accent);
+  }
+  .tag-more-row {
+    display: flex;
+    justify-content: flex-start;
+  }
+  .tags-more {
+    margin-top: 0.4rem;
+    min-height: 36px;
+    padding: 0.25rem 0.65rem;
+    border: 1px dashed var(--border-control);
+    border-radius: 999px;
+    background: transparent;
+    color: var(--accent);
+    font-size: 0.78rem;
+    font-weight: 550;
+  }
+  .tags-more:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
+  .facet-hint {
+    margin: 0.4rem 0 0;
+    color: var(--muted);
+    font-size: 0.76rem;
+    font-weight: 400;
+    line-height: 1.45;
   }
   .summary-line {
     justify-content: space-between;
@@ -555,6 +688,11 @@ const sortId = idPrefix + "-sort";
   .summary-line button,
   .reset-filters {
     color: var(--accent);
+  }
+  .summary-line .clear-filters:disabled {
+    color: var(--muted);
+    opacity: 0.55;
+    cursor: default;
   }
   .summary-line button:enabled:hover,
   .reset-filters:enabled:hover {
@@ -596,8 +734,8 @@ const sortId = idPrefix + "-sort";
     min-width: 1.5rem;
     padding: 0 0.4rem;
     border-radius: 999px;
-    background: var(--accent);
-    color: var(--paper);
+    background: var(--surface-selected);
+    color: var(--accent);
     font-size: 0.78rem;
     line-height: 1.5rem;
     text-align: center;
@@ -637,7 +775,8 @@ const sortId = idPrefix + "-sort";
     }
   }
   @media (max-width: 930px) {
-    .pills button {
+    .pills button,
+    .tags-more {
       min-height: 44px;
     }
   }

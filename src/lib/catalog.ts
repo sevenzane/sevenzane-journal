@@ -83,6 +83,18 @@ export function queryCatalog(
   return sortCatalog(filterCatalog(items, state), state.sort);
 }
 
+export function hasActiveFilters(
+  state: FilterState,
+  scope: CatalogScope = {},
+): boolean {
+  return (
+    state.query.trim().length > 0 ||
+    (!!state.category && !scope.category) ||
+    (!!state.subcategory && !scope.subcategory) ||
+    state.tags.some((tag) => tag !== scope.tag)
+  );
+}
+
 export function parseFilterParams(
   search: string,
   validCategories?: Set<string>,

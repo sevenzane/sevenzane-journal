@@ -30,7 +30,7 @@ const ancestor =
   folder.path !== Astro.url.pathname && holds(folder) ? "true" : undefined;
 ---
 
-<div class:list={["tree-branch", { nested }]}>
+<div class:list={["tree-branch", { nested }]} data-folder-path={folder.path}>
   <div class="branch-row" data-ancestor={ancestor}>
     <button
       type="button"
@@ -50,7 +50,7 @@ const ancestor =
   </div>
   <div class="branches" id={id}>
     {folder.subcategories?.map((child, index) => (
-      <Astro.self id={`${id}-${index}`} folder={child} nested />
+      <Astro.self id={`${id}-${index}`} folder={child} nested series={series} />
     ))}
     {(folder.directPosts ?? folder.posts).map((post) => (
       <a
@@ -58,6 +58,8 @@ const ancestor =
         lang="en"
         aria-current={current(url(post))}
         data-post={post.id}
+        class={series ? "series-leaf" : undefined}
+        title={post.data.title}
       >
         <Icon name="doc" />
         <span>
@@ -105,7 +107,7 @@ const ancestor =
     flex: none;
     width: 16px;
     height: 16px;
-    color: var(--accent);
+    color: var(--muted);
   }
   .nested .branch-link {
     font-weight: 550;
@@ -140,35 +142,71 @@ const ancestor =
   }
   [data-post] > span {
     min-width: 0;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
   }
   .twisty:hover,
   .branch-link:hover,
   [data-post]:hover {
     background: var(--surface-hover);
-    color: var(--accent);
+    color: var(--ink);
   }
   .twisty:hover :global(svg),
+  .branch-link:hover :global(svg),
   [data-post]:hover :global(svg) {
-    color: var(--accent);
+    color: var(--ink);
   }
   .branch-link[aria-current] {
     background: var(--surface-selected);
     color: var(--accent);
   }
+  .branch-link[aria-current] :global(svg) {
+    color: var(--accent);
+  }
   [data-post][aria-current]:not([hidden]) {
     background: var(--surface-selected);
     color: var(--accent);
-    font-weight: 600;
+    font-weight: 650;
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   [data-post][aria-current] :global(svg) {
     color: var(--accent);
   }
-  /* Mark the path to the current page with a tint and an accented guide line. */
-  .branch-row[data-ancestor="true"] {
-    background: color-mix(in srgb, var(--surface-selected) 60%, transparent);
+  /* Series chapters stay quiet: a small dot marks the current chapter. */
+  .series-leaf[aria-current]:not([hidden]) {
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
+    box-shadow: none;
+  }
+  .series-leaf[aria-current]:not([hidden])::before {
+    content: "";
+    flex: none;
+    width: 6px;
+    height: 6px;
+    margin-top: 0.55rem;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  /* Mark the path to the current page with an accented guide line. */
+  .branch-row[data-ancestor="true"] .branch-link {
+    color: var(--accent);
+  }
+  .branch-row[data-ancestor="true"] .branch-link :global(svg) {
+    color: var(--accent);
   }
   .branch-row[data-ancestor="true"] + .branches {
     border-inline-start-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  }
+  .branch-row[data-ancestor="true"] .branch-link:hover {
+    color: var(--ink);
+  }
+  .branch-row[data-ancestor="true"] .branch-link:hover :global(svg) {
+    color: var(--ink);
   }
   @media (width < 1280px) {
     .branch-row {

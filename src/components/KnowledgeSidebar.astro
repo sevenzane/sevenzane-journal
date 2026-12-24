@@ -49,8 +49,23 @@ const directMatches = [
       <strong id="tree-title">
         <Ui text="knowledgeTree" />
       </strong>
-      <button id="tree-close" {...aria("close")}>
-        <Icon name="close" />
+      <button
+        id="tree-collapse-all"
+        type="button"
+        {...aria("collapseAll")}
+        title={ui.collapseAll.en}
+        data-zh-title={ui.collapseAll.zh}
+      >
+        <Icon name="collapse-all" />
+      </button>
+      <button
+        id="tree-reveal"
+        type="button"
+        {...aria("revealCurrent")}
+        title={ui.revealCurrent.en}
+        data-zh-title={ui.revealCurrent.zh}
+      >
+        <Icon name="locate" />
       </button>
       <button
         id="tree-collapse"
@@ -59,6 +74,9 @@ const directMatches = [
         data-zh-title={ui.collapseTree.zh}
       >
         <Icon name="sidebar-collapse" />
+      </button>
+      <button id="tree-close" {...aria("close")}>
+        <Icon name="close" />
       </button>
     </div>
     <div class="tree-controls" hidden>
@@ -73,7 +91,9 @@ const directMatches = [
       </label>
       <div class="sort-line">
         <CatalogSort id="tree-sort" />
-        <button id="tree-clear" hidden>
+      </div>
+      <div class="tree-filter-actions">
+        <button id="tree-clear" type="button" hidden>
           <Ui text="clear" />
         </button>
       </div>
@@ -160,7 +180,6 @@ const directMatches = [
 <script>
   import { inFocusMode, toggleFocusMode } from "../lib/focus";
   import { bindSidebarResize } from "../lib/sidebar";
-  import { setSelection } from "../lib/dropdown";
   import { setNavOpen } from "../lib/navmenu";
   import {
     requestContentFocus,
@@ -169,11 +188,12 @@ const directMatches = [
   import { currentLocale, translate } from "../lib/i18n";
   import {
     filterCatalog,
+    hasActiveFilters,
     sortCatalog,
-    DEFAULT_FILTER,
     type SortKey,
     type CatalogItem,
   } from "../lib/catalog";
+  import { createStore } from "../lib/storage";
 
   const root = document.documentElement;
   const rail = document.getElementById("knowledge-sidebar")!;
@@ -459,6 +479,7 @@ const directMatches = [
 
     const branchNodes = rail.querySelectorAll<HTMLElement>(".tree-branch");
     const folders = Array.from(branchNodes, (folder) => {
+      const path = folder.dataset.folderPath!;
       const branches = folder.querySelector<HTMLElement>(":scope > .branches")!;
       const twisty = folder.querySelector<HTMLButtonElement>(".twisty")!;
       const number = folder.querySelector(".number")!;
@@ -468,21 +489,77 @@ const directMatches = [
         branches.hidden = !open;
         twisty.setAttribute("aria-expanded", String(open));
       }
-      twisty.onclick = () => expand(!!branches.hidden);
-      return { folder, links, number, expand };
+      return { folder, path, links, number, expand, twisty, branches };
     });
+    const foldersStore = createStore<string[]>("sz:tree-folders:v1", (value) => {
+      if (!Array.isArray(value)) return undefined;
+      const paths: string[] = [];
+      for (const path of value) {
+        if (
+          typeof path !== "string" ||
+          path.length > 240 ||
+          !path.startsWith("/") ||
+          /[\u0000-\u001f]/.test(path)
+        )
+          continue;
+        if (!paths.includes(path)) paths.push(path);
+        if (paths.length >= 200) break;
+      }
+      return paths;
+    });
+    function persistCollapsed() {
+      foldersStore.write([...collapsed].sort());
+    }
+    const collapsed = new Set<string>();
+    const folderPaths = new Set(folders.map((entry) => entry.path));
+    for (const path of foldersStore.read() ?? [])
+      if (folderPaths.has(path)) collapsed.add(path);
+    for (const { path, expand, twisty, branches } of folders) {
+      twisty.onclick = () => {
+        const open = !!branches.hidden;
+        if (open) collapsed.delete(path);
+        else collapsed.add(path);
+        persistCollapsed();
+        expand(open);
+      };
+      expand(!collapsed.has(path));
+    }
+    document.getElementById("tree-collapse-all")!.onclick = () => {
+      for (const { path } of folders) collapsed.add(path);
+      persistCollapsed();
+      render();
+    };
+    document.getElementById("tree-reveal")!.onclick = () => {
+      let changed = false;
+      for (const link of rail.querySelectorAll<HTMLAnchorElement>(
+        'a[aria-current="page"]',
+      )) {
+        let branch = link.closest<HTMLElement>(".tree-branch");
+        while (branch) {
+          const path = branch.dataset.folderPath;
+          if (path && collapsed.delete(path)) changed = true;
+          folders.find((entry) => entry.folder === branch)?.expand(true);
+          branch =
+            branch.parentElement?.closest<HTMLElement>(".tree-branch") ?? null;
+        }
+      }
+      if (changed) persistCollapsed();
+      revealCurrent();
+    };
     function render() {
+      const state = {
+        query: input.value,
+        category: "",
+        subcategory: "",
+        tags: [...selected],
+        sort: sort.value as SortKey,
+      };
       const matches = sortCatalog(
-        filterCatalog(catalog, {
-          query: input.value,
-          category: "",
-          subcategory: "",
-          tags: [...selected],
-        }),
-        sort.value as SortKey,
+        filterCatalog(catalog, state),
+        state.sort,
       );
       const query = input.value.trim().toLowerCase();
-      const active = !!query || selected.size > 0;
+      const active = hasActiveFilters(state);
       const visible = new Set(matches.map((item) => item.id));
       let direct = 0;
       for (const { link, name, ids, count } of directLinks) {
@@ -497,7 +574,7 @@ const directMatches = [
       matchList.hidden = !query;
       counts = query ? { articles: visible.size, direct } : undefined;
       renderSummary();
-      clear.hidden = !active && sort.value === DEFAULT_FILTER.sort;
+      clear.hidden = !active;
       empty.hidden = matches.length > 0;
       for (const pill of tagControls)
         pill.setAttribute(
@@ -510,12 +587,12 @@ const directMatches = [
         const link = categoryLinks.get(item.id)!;
         link.parentElement!.append(link);
       }
-      for (const { folder, links, number, expand } of folders) {
+      for (const { folder, path, links, number, expand } of folders) {
         let total = 0;
         for (const link of links) if (!link.hidden) total++;
         number.textContent = String(total);
         folder.hidden = !total;
-        if (active && total) expand(true);
+        if (total) expand(active || !collapsed.has(path));
       }
       for (const group of rail.querySelectorAll<HTMLElement>("[data-group]"))
         group.hidden = !group.querySelector(":scope > .tree-branch:not([hidden])");
@@ -524,7 +601,6 @@ const directMatches = [
     }
     function reset() {
       input.value = "";
-      setSelection(sort, DEFAULT_FILTER.sort);
       selected.clear();
       render();
       input.focus();
@@ -606,8 +682,14 @@ const directMatches = [
     z-index: 1;
     background: var(--surface-sidebar);
     padding-top: 0.8rem;
-    justify-content: space-between;
     margin-bottom: 0.6rem;
+  }
+  .tree-head > strong {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   strong {
     font-size: 1rem;
@@ -618,13 +700,14 @@ const directMatches = [
     letter-spacing: 0;
   }
   .tree-head button {
+    flex: none;
     display: grid;
     place-items: center;
     color: var(--muted);
     width: 44px;
     height: 44px;
     border-radius: var(--radius-control);
-    margin-right: -0.5rem;
+    margin-right: 0;
   }
   label {
     display: block;
@@ -667,6 +750,13 @@ const directMatches = [
     gap: 0.5rem;
     margin: 0.45rem 0 0.75rem;
   }
+  .tree-filter-actions {
+    display: flex;
+    justify-content: flex-end;
+  }
+  .tree-filter-actions:has(#tree-clear:not([hidden])) {
+    margin: -0.25rem 0 0.4rem;
+  }
   #tree-clear,
   #tree-empty button {
     color: var(--accent);
@@ -690,7 +780,7 @@ const directMatches = [
   }
   .tree-tags button:hover {
     background: var(--surface-hover);
-    color: var(--accent);
+    color: var(--ink);
   }
   .tree-tags button[aria-pressed="true"] {
     border-color: var(--accent);
@@ -756,7 +846,7 @@ const directMatches = [
   }
   .tree-head button:hover {
     background: var(--surface-hover);
-    color: var(--accent);
+    color: var(--ink);
   }
   #tree-clear:hover,
   #tree-empty button:hover {
