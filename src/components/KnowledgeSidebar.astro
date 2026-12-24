@@ -97,11 +97,12 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
       </button>
     </div>
     <div class="tree-controls" hidden>
-      <label>
+      <label for="tree-filter">
         <Icon name="search" />
+        <span class="sr-only"><Ui text="filterTree" /></span>
         <input
+          id="tree-filter"
           type="search"
-          {...aria("filterTree")}
           placeholder={ui.treePlaceholder.en}
           data-zh-placeholder={ui.treePlaceholder.zh}
         />

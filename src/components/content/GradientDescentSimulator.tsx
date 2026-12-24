@@ -100,7 +100,6 @@ export default function GradientDescentSimulator() {
           id={objectiveId}
           value={index}
           popoverTarget={objectiveId + "-options"}
-          aria-label={tLabel("objective")}
           aria-describedby={objectiveId + "-value"}
           aria-haspopup="listbox"
           aria-controls={objectiveId + "-options"}

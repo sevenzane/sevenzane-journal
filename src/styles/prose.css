@@ -392,6 +392,10 @@ details.toc a {
   color: var(--shiki-dark) !important;
   background-color: var(--shiki-dark-bg) !important;
 }
+/* github-dark comments (#6a737d) fall below 4.5:1 on its #24292e surface. */
+[data-theme="dark"] .astro-code span[style*="--shiki-dark:#6a737d" i] {
+  --shiki-dark: #9198a1 !important;
+}
 .katex {
   overflow-wrap: normal;
 }

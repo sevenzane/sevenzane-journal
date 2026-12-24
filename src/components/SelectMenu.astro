@@ -12,6 +12,7 @@ interface Props {
 const { id, label, options, iconOnly, header } = Astro.props;
 const panel = id + "-options";
 ---
+<label class="sr-only" for={id}><Ui text={label} /></label>
 <button
   type="button"
   id={id}
@@ -24,7 +25,6 @@ const panel = id + "-options";
   aria-controls={panel}
   aria-expanded="false"
   aria-describedby={id + "-value"}
-  {...aria(label)}
   title={iconOnly ? ui[label].en : undefined}
   data-zh-title={iconOnly ? ui[label].zh : undefined}
 >

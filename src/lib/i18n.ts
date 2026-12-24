@@ -93,6 +93,7 @@ export const ui = {
   main: pair("Main", "主导航"),
   menu: pair("Menu", "菜单"),
   search: pair("Search", "搜索"),
+  searchShortcut: pair("Search ⌘ K", "搜索 ⌘ K"),
   theme: pair("Theme", "主题"),
   system: pair("System", "跟随系统"),
   light: pair("Light", "浅色"),
@@ -140,6 +141,7 @@ export const ui = {
   headingsCount: pair("{n} headings", "{n} 个标题"),
   suggestions: pair("Suggested searches", "推荐搜索"),
   close: pair("Close", "关闭"),
+  closeEsc: pair("Close with Esc", "用 Esc 关闭"),
   searchHints: pair(
     "↑↓ Navigate · ↵ Open · Esc Close",
     "↑↓ 切换 · ↵ 打开 · Esc 关闭",

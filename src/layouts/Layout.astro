@@ -179,10 +179,10 @@ const nav = [
           ))}
         </nav>
         <div class="mast-tools">
-          <button id="open" {...aria("search")} aria-haspopup="dialog">
+          <button id="open" {...aria("searchShortcut")} aria-haspopup="dialog">
             <Icon name="search" />
             <Ui text="search" />
-            <kbd>⌘ K</kbd>
+            <kbd aria-hidden="true">⌘ K</kbd>
           </button>
           <ReadingSettings />
           <Language />
@@ -286,7 +286,7 @@ const nav = [
           type="button"
           data-pagefind-ignore
           class="close search-esc"
-          {...aria("close")}
+          {...aria("closeEsc")}
           title={ui.close.en}
           data-zh-title={ui.close.zh}
         >

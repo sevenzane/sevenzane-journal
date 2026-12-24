@@ -79,11 +79,12 @@ const sortId = idPrefix + "-sort";
     data-pagefind-ignore
   >
     <div class="toolbar">
-      <label class="keyword">
+      <label class="keyword" for={idPrefix + "-filter"}>
         <Icon name="search" />
+        <span class="sr-only"><Ui text="filterArticles" /></span>
         <input
+          id={idPrefix + "-filter"}
           type="search"
-          {...aria("filterArticles")}
           placeholder={ui.filterPlaceholder.en}
           data-zh-placeholder={ui.filterPlaceholder.zh}
         />

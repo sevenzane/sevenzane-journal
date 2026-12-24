@@ -1098,7 +1098,9 @@ test("open search preserves query, hits and IME composition", async ({
   await expect(page.getByRole("dialog")).toBeVisible();
   await query.fill('"Proposalverification"');
   await expect(page.getByRole("status")).toHaveText("未找到结果");
-  await page.getByRole("button", { name: "关闭", exact: true }).click();
+  await page
+    .getByRole("button", { name: "用 Esc 关闭", exact: true })
+    .click();
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 test("both languages fit light and dark layouts", async ({ page }) => {
@@ -4346,7 +4348,7 @@ test.describe("Wave 3 command palette, soft filters and reading width", () => {
     await expect(input).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(clear).toBeHidden();
     await expect(closePill).toBeVisible();
-    await expect(closePill).toHaveAccessibleName("Close");
+    await expect(closePill).toHaveAccessibleName("Close with Esc");
     await expect(closePill).toContainText("Esc");
     const footer = dialog.locator(".search-footer");
     await expect(footer).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
