@@ -1,5 +1,5 @@
 ---
-import { aria } from "../../lib/i18n";
+import { aria, ui } from "../../lib/i18n";
 import Ui from "../../components/Ui.astro";
 import { render } from "astro:content";
 import Layout from "../../layouts/Layout.astro";
@@ -53,6 +53,34 @@ const previous = group?.chapters[i - 1],
   ></div>
   <div class="reader">
     <article data-pagefind-body>
+      <div
+        class="reader-edge"
+        data-reader-edge="left"
+        role="separator"
+        aria-orientation="vertical"
+        aria-valuemin="560"
+        aria-valuemax="1080"
+        aria-valuenow="740"
+        tabindex="0"
+        {...aria("resizeReader")}
+        title={ui.resizeReader.en}
+        data-zh-title={ui.resizeReader.zh}
+        data-pagefind-ignore
+      ></div>
+      <div
+        class="reader-edge"
+        data-reader-edge="right"
+        role="separator"
+        aria-orientation="vertical"
+        aria-valuemin="560"
+        aria-valuemax="1080"
+        aria-valuenow="740"
+        tabindex="0"
+        {...aria("resizeReader")}
+        title={ui.resizeReader.en}
+        data-zh-title={ui.resizeReader.zh}
+        data-pagefind-ignore
+      ></div>
       <Breadcrumb
         segments={[
           { label: "articles", href: "/articles/" },
@@ -157,6 +185,7 @@ const previous = group?.chapters[i - 1],
   </div>
   <script>
     import { currentLocale, translate } from "../../lib/i18n";
+    import { initReaderResize } from "../../lib/reader-resize";
 
     let cleanup: (() => void) | undefined;
 
@@ -216,6 +245,7 @@ const previous = group?.chapters[i - 1],
       window.addEventListener("resize", schedule, { signal });
       const observer = new ResizeObserver(schedule);
       observer.observe(article);
+      initReaderResize(article.parentElement!, signal);
       signal.addEventListener(
         "abort",
         () => {

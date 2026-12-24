@@ -1,4 +1,5 @@
 .reader {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, var(--reader-measure)) minmax(180px, 225px);
   justify-content: center;
@@ -9,6 +10,77 @@
 }
 .reader article {
   min-width: 0;
+  position: relative;
+}
+/* Symmetric reading-column edge handles: invisible until the boundary is near. */
+.reader-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 20px;
+  z-index: 3;
+  cursor: col-resize;
+  opacity: 0;
+  touch-action: none;
+  user-select: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.reader-edge[data-reader-edge="left"] {
+  left: -32px;
+}
+.reader-edge[data-reader-edge="right"] {
+  right: -32px;
+}
+.reader-edge::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  border-radius: 2px;
+}
+.reader-edge::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 52px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  border: 1.5px solid var(--accent);
+  box-shadow: var(--shadow-popover);
+}
+.reader-edge:is(:hover, :focus-visible),
+.reader-edge[data-dragging],
+:root[data-resizing-reader] .reader-edge {
+  opacity: 1;
+}
+.reader-edge:focus-visible {
+  outline: none;
+}
+.reader-edge:focus-visible::before {
+  width: 3px;
+  background: var(--accent);
+}
+:root[data-resizing-reader],
+:root[data-resizing-reader] * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+@media (max-width: 1092px) {
+  .reader-edge {
+    display: none;
+  }
+}
+@container page (max-width: 960px) {
+  .reader-edge {
+    display: none;
+  }
 }
 .reader h1 {
   margin: 1rem 0;
@@ -524,6 +596,7 @@ html[data-lang="zh"] .simulator:lang(en) {
 }
 
 @media print {
+  .reader-edge,
   aside.toc,
   details.toc,
   .codebar,

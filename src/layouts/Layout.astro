@@ -263,14 +263,43 @@ const nav = [
           data-zh-placeholder={ui.placeholder.zh}
           autofocus
         />
-        <button class="close">
-          <Ui text="close" />
+        <button
+          type="button"
+          class="search-clear"
+          {...aria("clear")}
+          title={ui.clear.en}
+          data-zh-title={ui.clear.zh}
+          hidden
+        >
+          <Icon name="close" />
+        </button>
+        <button
+          type="button"
+          class="close search-esc"
+          {...aria("close")}
+          title={ui.close.en}
+          data-zh-title={ui.close.zh}
+        >
+          <kbd aria-hidden="true">Esc</kbd>
         </button>
       </div>
       <p role="status"></p>
       <div id="results" role="listbox" {...aria("searchArticles")}></div>
       <div class="search-footer">
-        <div class="search-hints"><Ui text="searchHints" /></div>
+        <div class="search-hints">
+          <span class="hint">
+            <kbd>↑↓</kbd>
+            <Ui text="hintNavigate" />
+          </span>
+          <span class="hint">
+            <kbd>↵</kbd>
+            <Ui text="hintOpen" />
+          </span>
+          <span class="hint">
+            <kbd>Esc</kbd>
+            <Ui text="hintClose" />
+          </span>
+        </div>
         <Language />
       </div>
     </dialog>
@@ -337,6 +366,7 @@ const nav = [
     <script>
       import { bindSearch } from "../lib/search";
       import { bindNavMenu, setNavOpen } from "../lib/navmenu";
+      import { consumeContentFocus } from "../lib/navfocus";
       bindNavMenu();
       bindSearch();
 
@@ -370,6 +400,7 @@ const nav = [
         }
         to.style.cssText = from.style.cssText;
         to.removeAttribute("data-locale-pending");
+        to.removeAttribute("data-resizing-reader");
 
         setNavOpen(false);
         const panel = document.getElementById("reading-panel");
@@ -496,6 +527,11 @@ const nav = [
       document.addEventListener("astro:after-swap", () => {
         syncNavCurrent();
         initBackToTop();
+        if (consumeContentFocus()) {
+          document
+            .getElementById("main-content")
+            ?.focus({ preventScroll: true });
+        }
         const column = document.querySelector<HTMLElement>(".page-column");
         if (column) {
           column.classList.remove("page-enter");

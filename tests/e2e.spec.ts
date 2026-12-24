@@ -1163,11 +1163,16 @@ test("reading panel translates live and restores keyboard focus", async ({
   await expect(panel).toBeVisible();
   await expect(toggle).toHaveAccessibleName("阅读设置 (Aa)");
   await expect(panel).toHaveAccessibleName("阅读设置 (Aa)");
-  await expect(panel.getByRole("slider")).toHaveCount(2);
-  await expect(panel.locator("label")).toHaveText(["字号", "行距"]);
+  await expect(panel.getByRole("slider")).toHaveCount(3);
+  await expect(panel.locator("label")).toHaveText([
+    "阅读宽度",
+    "字号",
+    "行距",
+  ]);
   await expect(panel.locator("[aria-pressed]")).toHaveText([
     "窄",
     "中",
+    "宽",
     "铺满",
   ]);
   await expect(page.locator("#reading-reset")).toHaveText("恢复默认");
@@ -1320,7 +1325,7 @@ test("reading controls step, persist before paint and reset", async ({
     await page.evaluate(() =>
       JSON.parse(localStorage.getItem("reading-prefs")!),
     ),
-  ).toEqual({ width: "medium", fontScale: 1, leading: 1.8 });
+  ).toEqual({ width: "medium", measure: 740, fontScale: 1, leading: 1.8 });
   await page.evaluate(() =>
     localStorage.setItem(
       "reading-prefs",
@@ -2835,16 +2840,17 @@ test("command search shows badges, text-only excerpts and localized chrome", asy
   const excerpt = first.locator(".excerpt");
   await expect(excerpt).not.toBeEmpty();
   await expect(excerpt.locator("*")).toHaveCount(0);
-  await expect(dialog.locator(".search-hints")).toHaveText(
-    "↑↓ Navigate · ↵ Open · Esc Close",
-  );
+  await expect(dialog.locator(".search-hints kbd")).toHaveText([
+    "↑↓",
+    "↵",
+    "Esc",
+  ]);
+  await expect(dialog.locator(".search-hints")).toContainText("Navigate");
   await expect(page.getByRole("status")).toHaveText("2 found");
 
   await dialog.locator(".language").click();
   await expect(page.getByRole("status")).toHaveText("找到 2 条结果");
-  await expect(dialog.locator(".search-hints")).toHaveText(
-    "↑↓ 切换 · ↵ 打开 · Esc 关闭",
-  );
+  await expect(dialog.locator(".search-hints")).toContainText("切换");
   await expect(first.locator("[data-minutes]")).toHaveText(/分钟阅读$/);
   await expect(first.locator(".result-category")).toHaveText(
     /Machine Learning/,
@@ -4276,4 +4282,345 @@ test("knowledge rail keeps its own surface, doc icons and never overflows", asyn
       await switchLanguage(page);
     }
   }
+});
+
+test.describe("Wave 3 command palette, soft filters and reading width", () => {
+  test("command palette clear, Esc pill and content focus handoff", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/");
+    const dialog = page.locator("#site-search");
+    const input = dialog.getByRole("searchbox");
+    const clear = dialog.locator(".search-clear");
+    const closePill = dialog.locator(".close");
+
+    await page.locator("#open").click();
+    await expect(dialog).toBeVisible();
+    await expect(input).toBeFocused();
+    const box = (await dialog.boundingBox())!;
+    expect(Math.round(box.width)).toBe(620);
+    await expect(dialog).toHaveCSS("border-radius", "16px");
+    await expect(dialog).toHaveCSS("overflow", "hidden");
+    await expect(input).toHaveCSS("outline-style", "none");
+    await expect(input).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(clear).toBeHidden();
+    await expect(closePill).toBeVisible();
+    await expect(closePill).toHaveAccessibleName("Close");
+    await expect(closePill).toContainText("Esc");
+    await expect(dialog.locator(".search-footer")).toHaveCSS(
+      "background-color",
+      await page.evaluate(() => {
+        const probe = document.createElement("span");
+        probe.style.background = "var(--surface-sidebar)";
+        document.body.append(probe);
+        const color = getComputedStyle(probe).backgroundColor;
+        probe.remove();
+        return color;
+      }),
+    );
+
+    await input.fill("momentum");
+    await expect(clear).toBeVisible();
+    await expect(dialog.locator(".active")).toHaveCount(1);
+    const shape = await dialog.locator(".excerpt").evaluateAll((nodes) =>
+      nodes.map((el) => ({
+        children: el.childElementCount,
+        nodes: el.childNodes.length,
+      })),
+    );
+    for (const item of shape) {
+      expect(item.children).toBe(0);
+      expect(item.nodes).toBe(1);
+    }
+    expect(
+      await page.evaluate(() => CSS.highlights?.has("search-match")),
+    ).toBe(true);
+
+    await clear.click();
+    await expect(input).toHaveValue("");
+    await expect(input).toBeFocused();
+    await expect(clear).toBeHidden();
+
+    // Ordinary dismiss restores focus to the search trigger.
+    await input.fill("momentum");
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("#open")).toBeFocused();
+
+    // Clicking a result moves focus into the opened article, not the header.
+    await page.locator("#open").click();
+    await input.fill("momentum");
+    await expect(dialog.locator("#results a")).toHaveCount(2);
+    const firstHref = await dialog.locator("#results a").first().getAttribute("href");
+    await dialog.locator("#results a").first().click();
+    await expect(page).toHaveURL(new RegExp(firstHref!.replace(/\//g, "\\/") + "$"));
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("#main-content")).toBeFocused();
+
+    // Keyboard Enter activation also lands focus on #main-content.
+    await page.goto("/");
+    await page.locator("#open").click();
+    await input.fill("momentum");
+    await expect(dialog.locator("#results a")).toHaveCount(2);
+    await page.keyboard.press("Enter");
+    await expect(page).not.toHaveURL(/127\.0\.0\.1:4437\/$/);
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("#main-content")).toBeFocused();
+  });
+
+  test("mobile drawer navigation focuses #main-content", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    await page.locator("#sidebar-toggle").click();
+    const drawer = page.locator("#tree-drawer");
+    await expect(drawer).toBeVisible();
+    await drawer.locator('a[data-post="gradient-descent"]').first().click();
+    await expect(page).toHaveURL(gradient);
+    await expect(drawer).toBeHidden();
+    await expect(page.locator("#main-content")).toBeFocused();
+  });
+
+  test("soft-surface explorer pills filter, sort and stay within bounds", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/articles/");
+    const bar = page.locator("#article-filters");
+    await expect(bar.locator("input")).toHaveCSS(
+      "border-radius",
+      "8px",
+    );
+    const tagPill = bar.locator("[data-tag]").first();
+    await tagPill.click();
+    await expect(tagPill).toHaveAttribute("aria-pressed", "true");
+    await expect(tagPill).toHaveCSS("font-weight", "600");
+    const selectedBg = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.background = "var(--surface-selected)";
+      document.body.append(probe);
+      const color = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return color;
+    });
+    await expect.poll(() => tagPill.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(selectedBg);
+    await fits(page);
+  });
+
+  test("four reading presets and continuous width slider sync and persist", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(gradient);
+    // Collapse the dock so all four measures fit at their exact pixel widths.
+    await page.locator("#sidebar-toggle").click();
+    await page.evaluate(() => document.fonts.ready);
+    await page.click("#reading-toggle");
+
+    const articleWidth = () =>
+      page.locator(".reader article").evaluate((el) =>
+        Math.round(el.getBoundingClientRect().width),
+      );
+    const navLeft = () =>
+      page
+        .locator("#nav a")
+        .evaluateAll((links) =>
+          links.map((link) => Math.round(link.getBoundingClientRect().left)),
+        );
+    const baselineNav = await navLeft();
+    const slider = page.locator("#readerMeasure");
+    await expect(page.locator("[data-mode-width]")).toHaveCount(4);
+    await expect(page.locator(".segments button")).toHaveText([
+      "Narrow",
+      "Medium",
+      "Wide",
+      "Full",
+    ]);
+    await expect(slider).toHaveValue("740");
+
+    for (const [preset, width] of [
+      ["narrow", 620],
+      ["medium", 740],
+      ["wide", 900],
+      ["full", 1080],
+    ] as const) {
+      await page.click(`[data-mode-width="${preset}"]`);
+      await expect(page.locator("html")).toHaveAttribute("data-width", preset);
+      await expect(slider).toHaveValue(String(width));
+      await expect
+        .poll(articleWidth)
+        .toBe(width);
+      await expect(page.locator(".measure-value")).toHaveText(width + "px");
+    }
+
+    // Continuous slider via input event, stepper buttons and wheel.
+    await slider.evaluate((el: HTMLInputElement) => {
+      el.value = "800";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect(slider).toHaveValue("800");
+    await expect.poll(articleWidth).toBe(800);
+    await page.getByRole("button", { name: "Increase reading width" }).click();
+    await expect(slider).toHaveValue("820");
+    await expect.poll(articleWidth).toBe(820);
+    await slider.hover();
+    await page.mouse.wheel(0, -100);
+    await expect(slider).toHaveValue("840");
+    await expect.poll(articleWidth).toBe(840);
+
+    // Preset highlight tracks exact preset measure from slider too.
+    await slider.evaluate((el: HTMLInputElement) => {
+      el.value = "900";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await expect(page.locator('[data-mode-width="wide"]')).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    // Top nav links never move.
+    const nextNav = await navLeft();
+    nextNav.forEach((x, i) => expect(Math.abs(x - baselineNav[i])).toBeLessThanOrEqual(1));
+
+    // Persists across reload and ClientRouter article swap.
+    await page.reload();
+    await expect.poll(articleWidth).toBe(900);
+    await page.locator('#nav a[href="/articles/"]').click();
+    await expect(page).toHaveURL(/\/articles\/$/);
+    await expect(page.locator("html")).toHaveAttribute("data-width", "wide");
+    // Re-open the dock before using a sidebar article link.
+    await page.locator("#sidebar-toggle").click();
+    await page
+      .locator('#knowledge-sidebar a[data-post="training-dynamics"]')
+      .first()
+      .click();
+    await expect(page).toHaveURL(training);
+    await expect(slider).toHaveValue("900");
+    expect(
+      await page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue("--reader-width").trim(),
+      ),
+    ).toBe("900px");
+    expect(await articleWidth()).toBeGreaterThan(740);
+  });
+
+  test("symmetric left/right edge handles drag, sync and persist", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(gradient);
+    await page.evaluate(() => document.fonts.ready);
+    // Collapse the dock so exact drag deltas are unconstrained by the TOC track.
+    await page.locator("#sidebar-toggle").click();
+    await page.locator(".page-column").evaluate(async (el) => {
+      await Promise.all(el.getAnimations().map((a) => a.finished));
+    });
+    await page.waitForTimeout(250);
+    const article = page.locator(".reader article");
+    const left = page.locator('[data-reader-edge="left"]');
+    const right = page.locator('[data-reader-edge="right"]');
+    await expect(left).toHaveAttribute("role", "separator");
+    await expect(left).toHaveAttribute("aria-orientation", "vertical");
+    await expect(left).toHaveAttribute("aria-valuemin", "560");
+    await expect(left).toHaveAttribute("aria-valuemax", "1080");
+    await expect(right).toHaveAttribute("aria-valuenow", "740");
+    await expect(right).toHaveCSS("opacity", "0");
+
+    const articleWidth = () =>
+      article.evaluate((el) => Math.round(el.getBoundingClientRect().width));
+    const handlePoint = async (handle: Locator) => {
+      const box = (await handle.boundingBox())!;
+      const top = Math.max(box.y, 120);
+      const bottom = Math.min(box.y + box.height, 820);
+      return { x: box.x + box.width / 2, y: (top + bottom) / 2 };
+    };
+    const dragHandle = async (
+      handle: Locator,
+      deltaX: number,
+    ) => {
+      const { x, y } = await handlePoint(handle);
+      await page.mouse.move(x, y);
+      await expect(handle).toHaveCSS("opacity", "1");
+      await page.mouse.down();
+      await page.mouse.move(x + deltaX, y, { steps: 8 });
+      await page.mouse.up();
+    };
+
+    // Drag right edge outward: +40px mouse movement -> +80px article width.
+    await dragHandle(right, 40);
+    await expect.poll(articleWidth).toBe(820);
+    await expect(right).toHaveAttribute("aria-valuenow", "820");
+    expect(
+      await page.evaluate(
+        () => JSON.parse(localStorage.getItem("reading-prefs")!).measure,
+      ),
+    ).toBe(820);
+
+    // Drag left edge outward: -30px -> +60px width, synced into Aa slider.
+    await dragHandle(left, -30);
+    await expect.poll(articleWidth).toBe(880);
+    await page.click("#reading-toggle");
+    await expect(page.locator("#readerMeasure")).toHaveValue("880");
+    await page.keyboard.press("Escape");
+
+    // Drag left edge inward: +20px -> -40px width.
+    await dragHandle(left, 20);
+    await expect.poll(articleWidth).toBe(840);
+
+    // Keyboard steps, Home/End and double-click reset.
+    await right.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(right).toHaveAttribute("aria-valuenow", "820");
+    await page.keyboard.press("Home");
+    await expect(right).toHaveAttribute("aria-valuenow", "560");
+    await page.keyboard.press("ArrowRight");
+    await expect(right).toHaveAttribute("aria-valuenow", "580");
+    await dragHandle(right, 0);
+    await expect.poll(articleWidth).toBe(580);
+    const resetPoint = await handlePoint(right);
+    await page.mouse.move(resetPoint.x, resetPoint.y);
+    await page.mouse.dblclick(resetPoint.x, resetPoint.y);
+    await expect(right).toHaveAttribute("aria-valuenow", "740");
+    await expect.poll(articleWidth).toBe(740);
+
+    // Set a custom width by edge drag, persist across reload and ClientRouter.
+    await dragHandle(right, 30); // +60px -> 800 (20px step grid)
+    await expect.poll(articleWidth).toBe(800);
+    await page.reload();
+    await expect.poll(articleWidth).toBe(800);
+    await page.locator("#sidebar-toggle").click();
+    await page
+      .locator('#knowledge-sidebar a[data-post="training-dynamics"]')
+      .first()
+      .click();
+    await expect(page).toHaveURL(training);
+    await expect(page.locator('[data-reader-edge="right"]')).toHaveAttribute(
+      "aria-valuenow",
+      "800",
+    );
+    // Handles on the newly swapped article are interactive too.
+    await page.locator('[data-reader-edge="left"]').press("ArrowLeft");
+    await expect(page.locator('[data-reader-edge="left"]')).toHaveAttribute(
+      "aria-valuenow",
+      "780",
+    );
+
+    // Zero horizontal overflow and hidden handles in print / compact widths.
+    for (const width of [1280, 1440, 1728]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (width === 1280 && (await page.locator("html").getAttribute("data-sidebar")) !== "open") {
+        await page.locator("#sidebar-toggle").click();
+      }
+      await page.locator('[data-reader-edge="right"]').press("End");
+      await fits(page);
+    }
+    await page.setViewportSize({ width: 900, height: 900 });
+    await expect(page.locator('[data-reader-edge="right"]')).toBeHidden();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator('[data-reader-edge="right"]')).toHaveCSS(
+      "display",
+      "none",
+    );
+  });
 });

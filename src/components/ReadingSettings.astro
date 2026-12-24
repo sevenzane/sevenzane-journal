@@ -52,6 +52,28 @@ const adjustments = [
         </button>
       ))}
     </div>
+    <div class="adjustment measure-adjustment">
+      <div class="setting-label">
+        <label for="readerMeasure">
+          <Ui text="readingWidth" />
+        </label>
+        <span class="measure-value">{DEFAULT_PREFS.measure}px</span>
+      </div>
+      <div class="stepper">
+        <button type="button" {...aria("narrower")}>
+          −
+        </button>
+        <input
+          id="readerMeasure"
+          type="range"
+          {...ranges.measure}
+          value={DEFAULT_PREFS.measure}
+        />
+        <button type="button" {...aria("wider")}>
+          +
+        </button>
+      </div>
+    </div>
   </fieldset>
   {adjustments.map(({ key, label, minus, plus }) => (
     <div class="adjustment">
@@ -84,20 +106,17 @@ const adjustments = [
 <script>
   import {
     DEFAULT_PREFS,
-    STORAGE_KEY,
-    applyPrefs,
-    clampPrefs,
-    serializePrefs,
-    widths,
+    currentPrefs,
+    presetMeasure,
+    updatePrefs,
     type ReadingPrefs,
+    type WidthMode,
   } from "../lib/prefs";
   import { setNavOpen } from "../lib/navmenu";
   const panel = document.querySelector<HTMLElement>("#reading-panel")!;
   if (!panel.dataset.bound) {
     panel.dataset.bound = "true";
-    const root = document.documentElement;
     const toggle = document.querySelector<HTMLButtonElement>("#reading-toggle")!;
-
     const close = panel.querySelector<HTMLButtonElement>("#reading-close")!;
     const segments =
       panel.querySelectorAll<HTMLButtonElement>("[data-mode-width]");
@@ -136,11 +155,33 @@ const adjustments = [
         plus.disabled = value >= Number(input.max);
       };
     });
-    let prefs = clampPrefs({
-      width: root.dataset.width,
-      fontScale: parseFloat(root.style.getPropertyValue("--font-scale")),
-      leading: parseFloat(root.style.getPropertyValue("--reading-leading")),
-    });
+    const measureInput = panel.querySelector<HTMLInputElement>("#readerMeasure")!;
+    const measureRow = measureInput.closest<HTMLElement>(".adjustment")!;
+    const [measureMinus, measurePlus] = measureRow.querySelectorAll("button");
+    const measureValue = measureRow.querySelector<HTMLElement>(".measure-value")!;
+    function adjustMeasure(increase: boolean) {
+      if (increase) measureInput.stepUp();
+      else measureInput.stepDown();
+      save({ measure: measureInput.valueAsNumber });
+    }
+    measureInput.addEventListener("input", () =>
+      save({ measure: measureInput.valueAsNumber }),
+    );
+    measureMinus.onclick = () => adjustMeasure(false);
+    measurePlus.onclick = () => adjustMeasure(true);
+    measureRow.addEventListener(
+      "wheel",
+      (event) => {
+        if (!event.deltaY || event.ctrlKey) return;
+        const increase = event.deltaY < 0;
+        if (increase ? measurePlus.disabled : measureMinus.disabled) return;
+        event.preventDefault();
+        adjustMeasure(increase);
+      },
+      { passive: false },
+    );
+
+    let prefs = currentPrefs();
     function render() {
       segments.forEach((button) =>
         button.setAttribute(
@@ -148,27 +189,39 @@ const adjustments = [
           String(button.dataset.modeWidth === prefs.width),
         ),
       );
+      measureInput.value = String(prefs.measure);
+      measureValue.textContent = prefs.measure + "px";
+      measureInput.setAttribute("aria-valuetext", prefs.measure + "px");
+      measureMinus.disabled = prefs.measure <= Number(measureInput.min);
+      measurePlus.disabled = prefs.measure >= Number(measureInput.max);
       controls.forEach((refresh) => refresh());
     }
-    function save(next: ReadingPrefs) {
-      prefs = clampPrefs(next);
-      applyPrefs(prefs);
-      render();
-      try {
-        localStorage.setItem(STORAGE_KEY, serializePrefs(prefs));
-      } catch {}
+    function save(next: Partial<ReadingPrefs>) {
+      updatePrefs(next);
     }
     render();
-    segments.forEach(
-      (button, i) =>
-        (button.onclick = () => save({ ...prefs, width: widths[i] })),
-    );
+    window.addEventListener("readingprefschange", (event) => {
+      prefs = (event as CustomEvent<ReadingPrefs>).detail;
+      render();
+    });
+    document.addEventListener("astro:page-load", () => {
+      prefs = currentPrefs();
+      render();
+    });
+    segments.forEach((button) => {
+      button.onclick = () => {
+        const key = button.dataset.modeWidth as WidthMode;
+        save({ width: key, measure: presetMeasure[key] });
+      };
+    });
     panel.querySelector<HTMLButtonElement>("#reading-reset")!.onclick = () =>
       save(DEFAULT_PREFS);
     function setOpen(open: boolean, restore = false) {
       panel.hidden = !open;
       toggle.setAttribute("aria-expanded", String(open));
       if (open) {
+        prefs = currentPrefs();
+        render();
         setNavOpen(false);
         close.focus({ preventScroll: true });
       } else if (restore) toggle.focus({ preventScroll: true });
@@ -222,11 +275,11 @@ const adjustments = [
     top: calc(100% + 0.5rem);
     right: 0;
     z-index: 30;
-    width: min(324px, 100vw - 1.5rem);
+    width: min(332px, 100vw - 1.5rem);
     max-height: calc(100dvh - 100px);
     overflow: auto;
     background: var(--surface-elevated);
-    border: 1px solid var(--border-control);
+    border: 1px solid var(--border-subtle);
     box-shadow: var(--shadow-popover);
     border-radius: var(--radius);
     padding: 0.6rem 1.15rem 0.8rem;
@@ -265,12 +318,19 @@ const adjustments = [
     margin-top: 0.95rem;
     min-width: 0;
   }
+  fieldset {
+    border: 0;
+    padding: 0;
+  }
+  legend {
+    padding: 0;
+  }
   .segments {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 3px;
-    background: var(--soft);
-    border-radius: var(--small);
+    background: var(--surface-subtle);
+    border-radius: var(--radius-control);
     padding: 3px;
     margin-top: 0.45rem;
   }
@@ -278,9 +338,16 @@ const adjustments = [
     background: var(--accent);
     color: var(--paper);
   }
-  output {
+  .adjustment.measure-adjustment {
+    margin-top: 0.7rem;
+  }
+  output,
+  .measure-value {
     font-variant-numeric: tabular-nums;
     color: var(--accent);
+  }
+  .measure-value {
+    font-weight: 600;
   }
   .stepper {
     margin-top: 0.25rem;
@@ -288,7 +355,8 @@ const adjustments = [
   .stepper button {
     width: 44px;
     font-size: 1.15rem;
-    border: 1px solid var(--border-control);
+    border: 1px solid var(--border-subtle);
+    background: var(--surface-subtle);
   }
   .stepper input {
     min-width: 0;

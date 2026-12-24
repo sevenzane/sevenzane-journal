@@ -1,5 +1,6 @@
 import { DEFAULT_FILTER, filterCatalog, type CatalogItem } from "./catalog";
 import { currentLocale, translate } from "./i18n";
+import { requestContentFocus, suppressTriggerFocus } from "./navfocus";
 
 const limit = 10;
 type Hit = {
@@ -180,6 +181,7 @@ export function bindSearch() {
   boundSearch = dialog;
   const trigger = document.getElementById("open")!;
   const input = dialog.querySelector("input")!;
+  const clearButton = dialog.querySelector<HTMLButtonElement>(".search-clear")!;
   const status = dialog.querySelector("p")!;
   const results = dialog.querySelector<HTMLElement>("#results")!;
   const catalog: CatalogItem[] = JSON.parse(
@@ -193,6 +195,11 @@ export function bindSearch() {
   let active: HTMLAnchorElement | undefined;
   let timer: number;
   let version = 0;
+  let closeByNavigation = false;
+
+  function syncClear() {
+    clearButton.hidden = !input.value;
+  }
 
   function refresh() {
     const locale = currentLocale();
@@ -264,6 +271,7 @@ export function bindSearch() {
   }
   function schedule() {
     const request = ++version;
+    syncClear();
     clearTimeout(timer);
     active = undefined;
     input.removeAttribute("aria-activedescendant");
@@ -290,9 +298,24 @@ export function bindSearch() {
     }, 120);
   }
   input.addEventListener("input", (event) => {
+    syncClear();
     if (!event.isComposing) schedule();
   });
   input.addEventListener("compositionend", schedule);
+  clearButton.onclick = () => {
+    input.value = "";
+    schedule();
+    syncClear();
+    input.focus();
+  };
+  results.addEventListener("click", (event) => {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest("a")) {
+      closeByNavigation = true;
+      requestContentFocus();
+    }
+  });
   input.addEventListener("keydown", (event) => {
     if (event.isComposing || event.metaKey || event.ctrlKey || event.altKey)
       return;
@@ -326,6 +349,8 @@ export function bindSearch() {
   });
   function show() {
     document.querySelector<HTMLDialogElement>("#tree-drawer[open]")?.close();
+    closeByNavigation = false;
+    syncClear();
     dialog.showModal();
     input.focus();
     input.select();
@@ -333,9 +358,13 @@ export function bindSearch() {
   trigger.onclick = show;
   dialog.querySelector<HTMLButtonElement>(".close")!.onclick = () =>
     dialog.close();
-  dialog.addEventListener("close", () =>
-    trigger.focus({ preventScroll: true }),
-  );
+  dialog.addEventListener("close", () => {
+    if (closeByNavigation || suppressTriggerFocus()) {
+      closeByNavigation = false;
+      return;
+    }
+    trigger.focus({ preventScroll: true });
+  });
   dialog.addEventListener("click", (event) => {
     if (event.target !== dialog) return;
     const { left, right, top, bottom } = dialog.getBoundingClientRect();

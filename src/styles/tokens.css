@@ -9,6 +9,8 @@
   --tree-indent: 1rem;
   --font-scale: 1;
   --reading-leading: 1.8;
+  --reader-width: 740px;
+  --reader-measure: 740px;
   --paper: #fcfbf8;
   --ink: #242330;
   --muted: #625f6c;
@@ -100,6 +102,13 @@
 :root[data-width="wide"] {
   --wrap-max: 1580px;
   --reader-measure: 1fr;
+  --narrow-max: 1160px;
+  --layout-home: 1580px;
+  --layout-collection: 1400px;
+}
+:root[data-width="full"] {
+  --wrap-max: 1580px;
+  --reader-measure: 1080px;
   --narrow-max: 1160px;
   --layout-home: 1580px;
   --layout-collection: 1400px;

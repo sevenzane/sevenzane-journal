@@ -156,6 +156,10 @@ const directMatches = [
   import { bindSidebarResize } from "../lib/sidebar";
   import { setSelection } from "../lib/dropdown";
   import { setNavOpen } from "../lib/navmenu";
+  import {
+    requestContentFocus,
+    suppressTriggerFocus,
+  } from "../lib/navfocus";
   import { currentLocale, translate } from "../lib/i18n";
   import {
     filterCatalog,
@@ -296,6 +300,20 @@ const directMatches = [
     drawer.onclick = (event) => {
       if (event.target === drawer) drawer.close();
     };
+    rail.addEventListener("click", (event) => {
+      if (
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.shiftKey &&
+        !event.altKey &&
+        !desktop.matches &&
+        drawer.open &&
+        event.target instanceof Element &&
+        event.target.closest("a[href]")
+      ) {
+        requestContentFocus();
+      }
+    });
     drawer.onkeydown = (event) => {
       if (event.key === "Escape" && !event.isComposing) {
         event.preventDefault();
@@ -310,7 +328,12 @@ const directMatches = [
     });
     // Hiding the dock can clear document.activeElement before the media query fires.
     shell.addEventListener("focusout", (event) => {
-      if (!event.relatedTarget && !desktop.matches && !drawer.open) {
+      if (
+        !event.relatedTarget &&
+        !desktop.matches &&
+        !drawer.open &&
+        !suppressTriggerFocus()
+      ) {
         focusToggle();
       }
     });
