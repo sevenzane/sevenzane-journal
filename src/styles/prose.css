@@ -932,3 +932,11 @@ html[data-lang="zh"] .simulator:lang(en) {
     block-size: auto !important;
   }
 }
+:root[data-width="full"]:not([data-focus="true"]) .reader {
+  /* Full prefers the reader maximum, so the measure track fills the
+     available space without ever widening past the preferred ceiling. */
+  grid-template-columns: minmax(0, var(--reader-measure)) minmax(180px, 225px);
+}
+@media (max-width: 1092px) {
+  :root[data-width="full"]:not([data-focus="true"]) .reader { grid-template-columns: minmax(0, var(--reader-measure)); }
+}

@@ -11,6 +11,7 @@
   --reading-leading: 1.8;
   --reader-measure: 740px;
   --reader-width: var(--reader-measure);
+  --page-measure: 980px;
   --wrap-max: calc(var(--reader-measure) + 360px);
   --narrow-max: min(1160px, calc(var(--reader-measure) + 40px));
   --paper: #fcfbf8;
@@ -90,24 +91,6 @@
   --border-subtle: #35333f;
 }
 
-:root,
-:root[data-width="medium"],
-:root[data-width="custom"] {
-  --layout-home: 1240px;
-  --layout-collection: 1040px;
-}
-:root[data-width="narrow"] {
-  --layout-home: 1040px;
-  --layout-collection: 900px;
-}
-:root[data-width="wide"] {
-  --layout-home: 1580px;
-  --layout-collection: 1400px;
-}
-:root[data-width="full"] {
-  --layout-home: 1580px;
-  --layout-collection: 1400px;
-}
 
 @media (prefers-reduced-motion: reduce) {
   :root {

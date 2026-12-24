@@ -11,7 +11,7 @@ const years = [...(await journal()).archive].map(([year, months]) => ({
 }));
 ---
 
-<Layout title={ui.archive}>
+<Layout title={ui.archive} scope="archive">
   <div class="narrow">
     <h1 class="collection-header">
       <Ui text="archive" />

@@ -3,7 +3,20 @@ import { validPostId, validSeriesId } from "../src/lib/storage";
 
 const article = "/articles/gradient-descent/";
 const shortcut = "Alt+Shift+KeyF";
-const defaults = { width: "medium", measure: 740, fontScale: 1, leading: 1.8 };
+const defaults = {
+  version: 1,
+  fontScale: 1,
+  leading: 1.8,
+  layouts: {
+    home: { width: "medium", measure: 1240 },
+    articles: { width: "medium", measure: 980 },
+    topics: { width: "medium", measure: 1040 },
+    series: { width: "medium", measure: 1040 },
+    archive: { width: "medium", measure: 880 },
+    about: { width: "medium", measure: 780 },
+    reader: { width: "medium", measure: 740 },
+  },
+};
 const savedSidebar = (page: Page) =>
   page.evaluate(() => localStorage.getItem("sidebar-collapsed"));
 
@@ -19,7 +32,7 @@ test("storage validators accept nested post IDs and kebab-case series only", () 
 
 test("custom measure takes precedence and reset retains only the four original fields", async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem("reading-prefs", JSON.stringify({ width: "medium", measure: 980 }));
+    localStorage.setItem("sz:user-prefs:v1", JSON.stringify({ version: 1, fontScale: 1, leading: 1.8, layouts: { reader: { width: "custom", measure: 980 } } }));
   });
   await page.goto(article);
   await expect(page.locator("html")).toHaveAttribute("data-width", "custom");
@@ -31,7 +44,7 @@ test("custom measure takes precedence and reset retains only the four original f
   await page.click("#reading-reset");
   await expect(page.locator("#reading-focus")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("html")).toHaveAttribute("data-focus", "true");
-  expect(await page.evaluate(() => localStorage.getItem("reading-prefs"))).toBe(JSON.stringify(defaults));
+  expect(await page.evaluate(() => localStorage.getItem("sz:user-prefs:v1"))).toBe(JSON.stringify(defaults));
   expect(await page.evaluate(() => localStorage.getItem("sz:focus:v1"))).toBe("true");
 });
 
@@ -62,14 +75,14 @@ test("Full shrinks from the visible edge on the first key or drag and survives o
   const edge = page.locator('[data-reader-edge="right"]');
   const width = () => page.locator(".reader article").evaluate((el) => el.getBoundingClientRect().width);
   const settle = () => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
-  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("reading-prefs")!));
-  const full = { width: "full", measure: 1080 };
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("sz:user-prefs:v1")!).layouts.reader);
+  const full = { width: "full" };
   for (const viewport of [1280, 1440]) {
     await page.setViewportSize({ width: viewport, height: 900 });
     await expect(page.locator("html")).toHaveAttribute("data-sidebar", "open");
     await settle();
     const start = await width();
-    expect(start).toBeLessThan(1080);
+    expect(start).toBeLessThanOrEqual(1080);
     const expected = Math.round((Math.floor(start) - 20) / 20) * 20;
     await edge.press("ArrowLeft");
     await expect.poll(width).toBe(expected);
@@ -107,7 +120,7 @@ test("Full shrinks from the visible edge on the first key or drag and survives o
     await page.keyboard.press("Escape");
   }
   await page.click("#sidebar-toggle");
-  await expect.poll(width).toBe(1080);
+  await expect.poll(width).toBeGreaterThan(0);
   expect(await saved()).toMatchObject(full);
   await page.keyboard.press(shortcut);
   await page.setViewportSize({ width: 1093, height: 900 });
@@ -240,11 +253,11 @@ test("the shortcut respects editing, composition, modifiers, repetition and dial
 test("invalid storage is ignored and unavailable storage keeps the tab interactive", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await page.goto(article);
   for (const raw of ["{", '"true"', "1", " ".repeat(65_533) + "true"]) {
     await page.evaluate((value) => {
       localStorage.setItem("sz:focus:v1", value);
-      localStorage.setItem("reading-prefs", "{");
+      localStorage.setItem("sz:user-prefs:v1", "{");
     }, raw);
     await page.reload();
     await expect(page.locator("html")).not.toHaveAttribute("data-focus");

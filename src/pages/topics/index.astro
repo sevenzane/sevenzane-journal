@@ -7,7 +7,7 @@ import { categoryMeta, journal } from "../../lib/content";
 const { categories, tags } = await journal();
 ---
 
-<Layout title={ui.topics}>
+<Layout title={ui.topics} scope="topics">
   <div class="narrow">
     <h1 class="collection-header"><Ui text="topics" /></h1>
     <section id="categories">

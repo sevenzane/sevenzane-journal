@@ -43,7 +43,7 @@ const { topic, parent, children = [] } = Astro.props;
 const kind = Astro.params.kind === "tags" ? "tags" : "categories";
 ---
 
-<Layout title={topic.name}>
+<Layout title={topic.name} scope="topics">
   <div class="narrow">
     <Breadcrumb
       segments={[

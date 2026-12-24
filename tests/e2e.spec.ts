@@ -1346,13 +1346,13 @@ test("reading controls step, persist before paint and reset", async ({
   await expect(page.locator("html")).toHaveAttribute("data-width", "medium");
   expect(
     await page.evaluate(() =>
-      JSON.parse(localStorage.getItem("reading-prefs")!),
+      JSON.parse(localStorage.getItem("sz:user-prefs:v1")!),
     ),
-  ).toEqual({ width: "medium", measure: 740, fontScale: 1, leading: 1.8 });
+  ).toEqual({ version: 1, fontScale: 1, leading: 1.8, layouts: expect.objectContaining({ reader: { width: "medium", measure: 740 } }) });
   await page.evaluate(() =>
     localStorage.setItem(
-      "reading-prefs",
-      JSON.stringify({ width: "invalid", fontScale: 9, leading: 0 }),
+      "sz:user-prefs:v1",
+      JSON.stringify({ version: 1, fontScale: 9, leading: 0, layouts: { reader: { width: "invalid", measure: 740 } } }),
     ),
   );
   await page.reload();
@@ -1360,7 +1360,7 @@ test("reading controls step, persist before paint and reset", async ({
     "data-first-prefs",
     "medium/1.3/1.5",
   );
-  await page.evaluate(() => localStorage.setItem("reading-prefs", "{"));
+  await page.evaluate(() => localStorage.setItem("sz:user-prefs:v1", "{"));
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute(
     "data-first-prefs",
@@ -1374,8 +1374,8 @@ test("wide layout and open reading panel fit at maximum scale", async ({
   test.slow();
   await page.addInitScript(() =>
     localStorage.setItem(
-      "reading-prefs",
-      JSON.stringify({ width: "wide", fontScale: 1.3, leading: 2.2 }),
+      "sz:user-prefs:v1",
+      JSON.stringify({ version: 1, fontScale: 1.3, leading: 2.2, layouts: { reader: { width: "wide", measure: 900 } } }),
     ),
   );
   for (const [width, height] of mobile(page)
@@ -4523,7 +4523,10 @@ test.describe("Wave 3 command palette, soft filters and reading width", () => {
     await expect.poll(articleWidth).toBe(900);
     await page.locator('#nav a[href="/articles/"]').click();
     await expect(page).toHaveURL(/\/articles\/$/);
-    await expect(page.locator("html")).toHaveAttribute("data-width", "wide");
+    // Reading width is scoped: the reader's "wide" must not leak into the
+    // articles scope, which keeps its own saved default.
+    await expect(page.locator("html")).toHaveAttribute("data-layout-scope", "articles");
+    await expect(page.locator("html")).toHaveAttribute("data-width", "medium");
     // Re-open the dock before using a sidebar article link.
     await page.locator("#sidebar-toggle").click();
     await page
@@ -4588,7 +4591,7 @@ test.describe("Wave 3 command palette, soft filters and reading width", () => {
     await expect(right).toHaveAttribute("aria-valuenow", "820");
     expect(
       await page.evaluate(
-        () => JSON.parse(localStorage.getItem("reading-prefs")!).measure,
+        () => JSON.parse(localStorage.getItem("sz:user-prefs:v1")!).layouts.reader.measure,
       ),
     ).toBe(820);
 
@@ -4850,7 +4853,7 @@ test.describe("Wave 4 audit P1/P2 regression fixes", () => {
     await expect(page.locator("html")).toHaveAttribute("data-width", "custom");
     expect(
       await page.evaluate(
-        () => JSON.parse(localStorage.getItem("reading-prefs")!).width,
+        () => JSON.parse(localStorage.getItem("sz:user-prefs:v1")!).layouts.reader.width,
       ),
     ).toBe("custom");
 
@@ -4971,8 +4974,8 @@ test.describe("Wave 4 audit P1/P2 regression fixes", () => {
     await page.mouse.up();
     await expect(page.locator("html")).toHaveAttribute("data-width", "full");
     expect(
-      await page.evaluate(() => JSON.parse(localStorage.getItem("reading-prefs")!)),
-    ).toMatchObject({ width: "full", measure: 1080 });
+      await page.evaluate(() => JSON.parse(localStorage.getItem("sz:user-prefs:v1")!)),
+    ).toMatchObject({ layouts: { reader: { width: "full", measure: 1080 } } });
     await page.reload();
     await expect(page.locator("html")).toHaveAttribute("data-width", "full");
   });

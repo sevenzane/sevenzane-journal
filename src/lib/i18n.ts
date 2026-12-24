@@ -107,6 +107,7 @@ export const ui = {
   narrower: pair("Decrease reading width", "减小阅读宽度"),
   wider: pair("Increase reading width", "增大阅读宽度"),
   resizeReader: pair("Drag to resize reading column", "拖动调整阅读栏宽度"),
+  resizeContent: pair("Drag to resize content width", "拖动调整内容宽度"),
   fontSize: pair("Font size", "字号"),
   leading: pair("Line height", "行距"),
   smaller: pair("Decrease font size", "减小字号"),

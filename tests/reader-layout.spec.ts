@@ -610,8 +610,8 @@ test("constrained inward ArrowLeft from Full shrinks on the first step", async (
   await page.goto(gradient);
   await page.evaluate(() => {
     localStorage.setItem(
-      "reading-prefs",
-      JSON.stringify({ width: "full", measure: 1080, fontScale: 1, leading: 1.8 }),
+      "sz:user-prefs:v1",
+      JSON.stringify({ version: 1, fontScale: 1, leading: 1.8, layouts: { reader: { width: "full", measure: 1080 } } }),
     );
   });
   await page.reload();
@@ -638,11 +638,11 @@ test("constrained inward ArrowLeft from Full shrinks on the first step", async (
   const handle = page.locator('[data-reader-edge="right"]');
   await expect(handle).toBeVisible();
   await handle.focus();
-  await expect(handle).toHaveAttribute("aria-valuenow", "1080");
+  await expect(handle).toHaveAttribute("aria-valuenow", String(before.rendered));
   await page.keyboard.press("ArrowLeft");
 
   const after = await page.evaluate(() => ({
-    stored: JSON.parse(localStorage.getItem("reading-prefs")!).measure,
+    stored: JSON.parse(localStorage.getItem("sz:user-prefs:v1")!).layouts.reader.measure,
     valueNow: document
       .querySelector('[data-reader-edge="right"]')!
       .getAttribute("aria-valuenow"),

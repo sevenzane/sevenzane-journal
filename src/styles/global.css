@@ -20,24 +20,14 @@ body {
   width: min(var(--wrap-max), 100% - 2 * var(--gap));
   margin: auto;
 }
-/* Three page layouts share one gutter but not one measure: home discovers,
-   the reader follows --wrap-max, and collections stay scannable. */
-main.wrap[data-layout] {
-  width: 100%;
-  max-width: min(
-    var(--layout-home),
-    100% - 2 * clamp(1.25rem, 3.5vw, 2.75rem)
-  );
-}
-main.wrap[data-layout="collection"] {
-  max-width: min(
-    var(--layout-collection),
-    100% - 2 * clamp(1.25rem, 3.5vw, 2.75rem)
-  );
+main.wrap[data-layout-scope] {
+  /* Full prefers the scope maximum, so the measure alone caps every mode. */
+  width: min(var(--page-measure), calc(100% - 2 * clamp(1.25rem, 3.5vw, 2.75rem)));
+  max-width: none;
 }
 main.wrap[data-layout="reader"] {
-  max-width: none;
   width: min(var(--wrap-max), calc(100% - 1.5rem));
+  max-width: none;
 }
 main {
   font-size: calc(1rem * var(--font-scale));
@@ -924,7 +914,7 @@ small {
   line-height: 1.5;
 }
 .narrow {
-  max-width: var(--narrow-max);
+  max-width: 100%;
   margin: auto;
 }
 .narrow h1 {
@@ -1533,9 +1523,7 @@ body:lang(zh) {
   :root:not([data-sidebar="collapsed"]) .mast .wrap {
     gap: 0.75rem;
   }
-  :root[data-width="wide"]:not([data-sidebar="collapsed"]) .page-column {
-    --gap: 2rem;
-  }
+
 }
 .page-column {
   min-width: 0;
@@ -1709,3 +1697,26 @@ html:has(#tree-drawer[open]) {
     content-visibility: visible !important;
   }
 }
+
+.layout-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  z-index: 3;
+  cursor: col-resize;
+  opacity: 0;
+  touch-action: none;
+  user-select: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+main.wrap[data-layout-scope] { position: relative; }
+.layout-edge[data-layout-edge="left"] { left: 0; }
+.layout-edge[data-layout-edge="right"] { right: 0; }
+.layout-edge::before { content: ""; position: absolute; inset: 0 5px; background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 2px; }
+.layout-edge::after { content: ""; position: absolute; top: 50%; left: 50%; width: 8px; height: 52px; transform: translate(-50%, -50%); border-radius: 999px; background: var(--surface-elevated); border: 1.5px solid var(--accent); box-shadow: var(--shadow-popover); }
+.layout-edge:is(:hover, :focus-visible), .layout-edge[data-dragging], :root[data-resizing-layout] .layout-edge { opacity: 1; }
+.layout-edge:focus-visible { outline: none; }
+@media (max-width: 930px) { .layout-edge { display: none; } }
+:root[data-resizing-layout], :root[data-resizing-layout] * { cursor: col-resize !important; user-select: none; }
+@media print { .layout-edge, .reader-edge { display: none !important; } }

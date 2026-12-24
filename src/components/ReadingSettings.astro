@@ -97,14 +97,7 @@ const adjustments = [
   </button>
 </section>
 <script>
-  import {
-    DEFAULT_PREFS,
-    currentPrefs,
-    presetMeasure,
-    updatePrefs,
-    type ReadingPrefs,
-    type PresetWidth,
-  } from "../lib/prefs";
+  import { currentPrefs, currentScope, SCOPE_CONFIGS, updateGlobalPref, updateLayoutPref, resetAllPrefs, type UserPrefs } from "../lib/prefs";
   import { bindFocusMode, inFocusMode, toggleFocusMode } from "../lib/focus";
   import { setNavOpen } from "../lib/navmenu";
   const panel = document.querySelector<HTMLElement>("#reading-panel")!;
@@ -112,121 +105,75 @@ const adjustments = [
     panel.dataset.bound = "true";
     const toggle = document.querySelector<HTMLButtonElement>("#reading-toggle")!;
     const close = panel.querySelector<HTMLButtonElement>("#reading-close")!;
-    const segments =
-      panel.querySelectorAll<HTMLButtonElement>("[data-mode-width]");
+    const segments = panel.querySelectorAll<HTMLButtonElement>("[data-mode-width]");
     const focus = panel.querySelector<HTMLButtonElement>("#reading-focus")!;
-    function renderFocus() {
-      focus.setAttribute("aria-pressed", String(inFocusMode()));
+    const measureInput = panel.querySelector<HTMLInputElement>("#readerMeasure")!;
+    const measureRow = measureInput.closest<HTMLElement>(".adjustment")!;
+    const measureReadout = measureRow.querySelector<HTMLElement>(".measure-value")!;
+    const measureTrack = measureRow.querySelector<HTMLElement>(".range")!;
+    const measureButtons = measureRow.querySelectorAll<HTMLButtonElement>(".stepper button");
+    function scope() { return currentScope(); }
+    function renderFocus() { focus.setAttribute("aria-pressed", String(inFocusMode())); }
+    function render(prefs = currentPrefs()) {
+      const c = SCOPE_CONFIGS[prefs.scope];
+      measureInput.min = String(c.min); measureInput.max = String(c.max); measureInput.step = String(c.step);
+      measureInput.value = String(prefs.measure);
+      measureReadout.textContent = prefs.measure + "px";
+      measureInput.setAttribute("aria-valuetext", measureReadout.textContent);
+      measureTrack.style.setProperty("--fill", ((prefs.measure - c.min) / (c.max - c.min)) * 100 + "%");
+      measureButtons[0].disabled = prefs.measure <= c.min; measureButtons[1].disabled = prefs.measure >= c.max;
+      segments.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.modeWidth === prefs.width)));
+      for (const key of ["fontScale", "leading"] as const) {
+        const input = panel.querySelector<HTMLInputElement>("#" + key)!;
+        const row = input.closest<HTMLElement>(".adjustment")!;
+        const [minus, plus] = row.querySelectorAll<HTMLButtonElement>(".stepper button");
+        const value = prefs[key]; input.value = String(value);
+        const output = row.querySelector<HTMLElement>("output")!;
+        output.textContent = key === "fontScale" ? Math.round(value * 100) + "%" : value.toFixed(2);
+        input.setAttribute("aria-valuetext", output.textContent);
+        const min = Number(input.min), max = Number(input.max);
+        row.querySelector<HTMLElement>(".range")!.style.setProperty("--fill", ((value-min)/(max-min))*100+"%");
+        minus.disabled = value <= min; plus.disabled = value >= max;
+      }
     }
-    bindFocusMode();
-    focus.onclick = toggleFocusMode;
-    window.addEventListener("focusmodechange", renderFocus);
-    renderFocus();
-
-    const controls = (["measure", "fontScale", "leading"] as const).map((key) => {
-      const id = key === "measure" ? "readerMeasure" : key;
-      const input = panel.querySelector<HTMLInputElement>("#" + id)!;
+    bindFocusMode(); focus.onclick = toggleFocusMode; window.addEventListener("focusmodechange", renderFocus); renderFocus(); render();
+    measureInput.addEventListener("input", () => updateLayoutPref(scope(), { measure: measureInput.valueAsNumber }));
+    measureButtons[0].onclick = () => { measureInput.stepDown(); measureInput.dispatchEvent(new Event("input")); };
+    measureButtons[1].onclick = () => { measureInput.stepUp(); measureInput.dispatchEvent(new Event("input")); };
+    segments.forEach(button => button.onclick = () => updateLayoutPref(scope(), { width: button.dataset.modeWidth as any }));
+    for (const key of ["fontScale", "leading"] as const) {
+      const input = panel.querySelector<HTMLInputElement>("#" + key)!;
       const row = input.closest<HTMLElement>(".adjustment")!;
       const [minus, plus] = row.querySelectorAll<HTMLButtonElement>(".stepper button");
-      const readout = row.querySelector<HTMLElement>("output, .measure-value")!;
-      const track = row.querySelector<HTMLElement>(".range")!;
-      const update = () => updatePrefs({ [key]: input.valueAsNumber });
-      function adjust(increase: boolean) {
-        if (increase) input.stepUp();
-        else input.stepDown();
-        update();
-      }
+      const update = () => updateGlobalPref({ [key]: input.valueAsNumber });
       input.addEventListener("input", update);
-      minus.onclick = () => adjust(false);
-      plus.onclick = () => adjust(true);
-      row.addEventListener(
-        "wheel",
-        (event) => {
-          if (!event.deltaY || event.ctrlKey) return;
-          if (event.target instanceof Element && event.target.closest(".segments")) return;
-          const increase = event.deltaY < 0;
-          if (increase ? plus.disabled : minus.disabled) return;
-          event.preventDefault();
-          adjust(increase);
-        },
-        { passive: false },
-      );
-      return (prefs: ReadingPrefs) => {
-        const value = prefs[key];
-        const min = Number(input.min);
-        const max = Number(input.max);
-        input.value = String(value);
-        const text = key === "measure" ? value + "px"
-          : key === "fontScale" ? Math.round(value * 100) + "%" : value.toFixed(2);
-        readout.textContent = text;
-        input.setAttribute("aria-valuetext", text);
-        track.style.setProperty("--fill", ((value - min) / (max - min)) * 100 + "%");
-        minus.disabled = value <= min;
-        plus.disabled = value >= max;
-      };
-    });
-
-    function render(prefs: ReadingPrefs) {
-      segments.forEach((button) =>
-        button.setAttribute(
-          "aria-pressed",
-          String(button.dataset.modeWidth === prefs.width),
-        ),
-      );
-      controls.forEach((refresh) => refresh(prefs));
+      minus.onclick = () => { input.stepDown(); update(); };
+      plus.onclick = () => { input.stepUp(); update(); };
     }
-    render(currentPrefs());
+    panel.querySelectorAll<HTMLElement>(".adjustment").forEach((row) => {
+      row.addEventListener("wheel", (event) => {
+        if (!event.deltaY || event.ctrlKey || (event.target instanceof Element && event.target.closest(".segments"))) return;
+        const buttons = row.querySelectorAll<HTMLButtonElement>(".stepper button");
+        const button = event.deltaY < 0 ? buttons[1] : buttons[0];
+        if (button?.disabled) return;
+        event.preventDefault();
+        button?.click();
+      }, { passive: false });
+    });
     window.addEventListener("readingprefschange", (event) => {
-      render((event as CustomEvent<ReadingPrefs>).detail);
+      const detail = (event as CustomEvent<{ prefs: UserPrefs; scope: ReturnType<typeof currentScope>; layout: UserPrefs["layouts"][ReturnType<typeof currentScope>] }>).detail;
+      if (!detail?.prefs || !detail.layout) return;
+      render({ ...detail.layout, scope: detail.scope, fontScale: detail.prefs.fontScale, leading: detail.prefs.leading });
     });
-    document.addEventListener("astro:page-load", () => {
-      render(currentPrefs());
-      renderFocus();
-    });
-    segments.forEach((button) => {
-      button.onclick = () => {
-        const key = button.dataset.modeWidth as PresetWidth;
-        updatePrefs({ measure: presetMeasure[key] });
-      };
-    });
-    panel.querySelector<HTMLButtonElement>("#reading-reset")!.onclick = () =>
-      updatePrefs(DEFAULT_PREFS);
-    function setOpen(open: boolean, restore = false) {
-      panel.hidden = !open;
-      toggle.setAttribute("aria-expanded", String(open));
-      if (open) {
-        panel.scrollTop = 0;
-        render(currentPrefs());
-        setNavOpen(false);
-        close.focus({ preventScroll: true });
-      } else if (restore) toggle.focus({ preventScroll: true });
-    }
+    document.addEventListener("astro:page-load", () => { render(); renderFocus(); });
+    panel.querySelector<HTMLButtonElement>("#reading-reset")!.onclick = () => resetAllPrefs();
+    function setOpen(open: boolean, restore = false) { panel.hidden = !open; toggle.setAttribute("aria-expanded", String(open)); if (open) { panel.scrollTop=0; render(); setNavOpen(false); close.focus({preventScroll:true}); } else if (restore) toggle.focus({preventScroll:true}); }
     const themes = document.getElementById("theme-options")!;
-    themes.addEventListener("beforetoggle", (event) => {
-      if ((event as ToggleEvent).newState === "open") setOpen(false);
-    });
-    toggle.onclick = () => {
-      if ("popover" in HTMLElement.prototype && themes.matches(":popover-open"))
-        themes.hidePopover();
-      setOpen(!!panel.hidden);
-    };
+    themes.addEventListener("beforetoggle", event => { if ((event as ToggleEvent).newState === "open") setOpen(false); });
+    toggle.onclick = () => { if ("popover" in HTMLElement.prototype && themes.matches(":popover-open")) themes.hidePopover(); setOpen(!!panel.hidden); };
     close.onclick = () => setOpen(false, true);
-    document.addEventListener("keydown", (event) => {
-      if (!panel.hidden && event.key === "Escape" && !event.isComposing)
-        setOpen(false, true);
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k")
-        setOpen(false);
-    });
-    document.addEventListener("click", (event) => {
-      const target = event.target;
-      if (
-        !panel.hidden &&
-        target instanceof Element &&
-        !panel.contains(target) &&
-        !target.closest("#reading-toggle,.mast .language")
-      )
-        setOpen(false);
-    });
+    document.addEventListener("keydown", event => { if (!panel.hidden && event.key === "Escape" && !event.isComposing) setOpen(false, true); if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") setOpen(false); });
+    document.addEventListener("click", event => { const target=event.target; if (!panel.hidden && target instanceof Element && !panel.contains(target) && !target.closest("#reading-toggle,.mast .language")) setOpen(false); });
   }
 </script>
 <style>

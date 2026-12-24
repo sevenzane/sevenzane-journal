@@ -27,7 +27,7 @@ const chapterLinks = chapters.map((p) => ({ id: p.id, url: url(p) }));
 const initial = computeSeriesProgress(chapters.map((p) => p.id));
 ---
 
-<Layout title={title} description={description}>
+<Layout title={title} description={description} scope="series">
   <div class="narrow">
     <Breadcrumb
       segments={[{ label: "series", href: "/series/" }, { name: title }]}
