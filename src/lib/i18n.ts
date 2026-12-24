@@ -145,9 +145,13 @@ export const ui = {
     "Reset section width",
     "恢复当前页面组默认宽度",
   ),
-  resetWidthHint: pair(
-    "Only resets this page group's width. Font size and line height stay unchanged.",
-    "仅恢复当前页面组的默认宽度，不影响全站字号与行距。",
+  resetReaderWidthHint: pair(
+    "Only resets the article reading width. Font size and line height stay unchanged.",
+    "仅恢复文章正文的默认宽度，不影响全站字号与行距。",
+  ),
+  resetSectionWidthHint: pair(
+    "Only resets this page group's width. Font size stays unchanged.",
+    "仅恢复当前页面组的默认宽度，不影响全站字号。",
   ),
   resetAllDefaults: pair("Reset all defaults", "恢复全部默认设置"),
   resetAllHint: pair(

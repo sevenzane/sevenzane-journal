@@ -65,7 +65,11 @@ export default function MermaidDiagram({
           },
         });
         const result = await mermaid.render("flow" + ++serial, diagram);
-        if (active) setSvg(result.svg);
+        if (active)
+          // Mermaid emits its own role="img" without a name. The wrapper
+          // carries the accessible role, label and caption, so the inner
+          // SVG stays presentational instead of a second unnamed image.
+          setSvg(result.svg.replace(/^<svg\s/, '<svg aria-hidden="true" '));
       })
       .catch(() => {
         if (active) setSvg(null);

@@ -197,7 +197,7 @@ const adjustments = [
       focus.hidden = !reader;
 
       resetScopeLabel.textContent = t(reader ? "resetReaderWidth" : "resetSectionWidth");
-      resetScope.title = t("resetWidthHint");
+      resetScope.title = t(reader ? "resetReaderWidthHint" : "resetSectionWidthHint");
       resetAll.title = t("resetAllHint");
     }
 

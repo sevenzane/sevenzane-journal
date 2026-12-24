@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Development includes drafts. For a production preview with full-text search, run the following commands and open the URL printed by Astro.
+Development includes drafts, `/dev/components/` and the Astro Dev Toolbar. For a production preview with full-text search and no Dev Toolbar, run the following commands and open the URL printed by Astro.
 
 ```sh
 pnpm build
@@ -28,18 +28,20 @@ Astro generates static pages from one validated Markdown and MDX collection. The
 | `src/content.config.ts` | Glob loader and Zod schema |
 | `src/lib/content.ts` | Publication filter, reading time, taxonomy, archive, chapter order and series descriptions |
 | `src/lib/catalog.ts` | Browser-safe catalog types, filtering, sorting and URL parameters |
-| `src/lib/prefs.ts` | Reading defaults, bounds, validation and pre-paint initialization |
+| `src/lib/prefs.ts` | Per-scope width and typography defaults, bounds, validation and `sz:user-prefs:v1` pre-paint initialization |
 | `src/lib/i18n.ts` | English and Simplified Chinese interface labels and UTC date formatting |
 | `src/lib/dropdown.ts` | Shared popover dropdown behaviour, selection sync and positioning |
 | `src/lib/sidebar.ts` | Sidebar resize handle, bounds, keyboard steps and persistence |
-| `src/lib/reader-resize.ts` | Symmetric left and right article edge handles for the reading measure |
+| `src/lib/layout-resize.ts` | Shared edge resize handles on every scope: drag, keyboard steps, reset, ARIA semantics and reader TOC reservation |
+| `src/lib/reader-resize.ts` | Thin reader adapter over `layout-resize.ts` for article edge handles |
 | `src/lib/discovery.ts` | Topic and heading matching, suggestions and command palette destinations |
 | `src/lib/search.ts` | Command search: Pagefind in production, catalog filtering in development |
 | `src/config/site.ts` | Journal identity, About sections, projects and links |
 | `src/pages/` | Routes, custom 404 and RSS endpoint |
 | `src/layouts/Layout.astro` | Navigation, command search dialog, theme preference and SEO |
 | `src/styles/` | Color and type tokens, Tailwind v4, layout and prose |
-| `src/components/ReadingSettings.astro` | Content width, typography, live preview and Focus Mode |
+| `src/components/Language.astro` | Current Language dropdown (`EN` / `中文` trigger) shared by the masthead and search dialog |
+| `src/components/ReadingSettings.astro` | Context-aware **Aa** panel: reader Reading settings vs section Display settings |
 | `src/components/ArticleExplorer.astro` | Filterable list shared by `/articles/` and category, subcategory and tag overviews |
 | `src/components/KnowledgeSidebar.astro` | Site-wide category and series tree, rich search, mobile drawer and shared catalog JSON |
 | `src/components/TreeBranch.astro` | Recursive category, subcategory and series branch with a split twisty and link |
@@ -55,6 +57,8 @@ Astro generates static pages from one validated Markdown and MDX collection. The
 | `tests/e2e.spec.ts` | Production browser and output checks |
 | `tests/authoring.spec.ts` | Showcase, KnowledgeCheck and production isolation checks |
 | `tests/content-validation.spec.ts` | Live and isolated-fixture content validator tests |
+| `tests/accessibility.spec.ts` | Strict zero-violation WCAG A/AA axe matrix, label contracts and ARIA state checks |
+| `tests/production-smoke.spec.ts` | Production Dev Toolbar absence, draft/showcase 404s, assets, Markdown exports, Pagefind and dev toolbar checks |
 
 The search button and **Cmd/Ctrl + K** open the command palette. With **All** selected, an empty search shows headings on the current article, up to six **Recently Viewed** articles and **Quick Links** to Articles, Topics, Series and Archive. Type to search articles, topics, series and current headings together. **Bookmarks** lists saved articles and searches their metadata locally, even when Pagefind is unavailable. Both scopes resolve local IDs against the flat `#articles-catalog` array. The separate persisted `#discovery-catalog` contains taxonomy destinations and counts from the same journal collection. The palette and article filters share suggested searches when a query has no matches.
 
@@ -63,8 +67,8 @@ In production, **All** queries the Pagefind index of article titles, summaries a
 ## Reading and browsing
 
 - **Workspace shell** — The masthead is sticky at `--mast-h` and the docked knowledge tree scrolls on its own, so wheel input over the rail never moves the page. Astro's `<ClientRouter />` swaps only the page column; the masthead, sidebar, drawer, search dialog and catalog JSON carry `transition:persist`, and every interactive module binds on `astro:page-load` and `astro:after-swap` while releasing listeners on `astro:before-swap`. Live preferences (theme, locale, width, sidebar state) are copied to the incoming document root so no navigation flashes.
-- **Page layouts** — `Layout.astro` takes `layout="home" | "reader" | "collection"` and sets `data-layout` on `main.wrap`. Home uses a wide discovery measure, the reader follows the reading measure, and collections stay scannable. The header spans the workspace independently of the reading width, so changing width never moves the navigation links.
-- **Reading preferences** — In **Aa**, choose a **Content width** preset (Narrow, Medium, Wide or Full) or use the slider (560–1080px in 20px steps). Drag either article edge to adjust the same width. Preview text size (85–130%) and line height (1.50–2.20) as you adjust them. The browser applies `reading-prefs` before first paint.
+- **Page layouts** — `Layout.astro` takes `layout="home" | "reader" | "collection"` and `scope` (`home`, `articles`, `topics`, `series`, `archive`, `about` or `reader`, exposed as `data-layout-scope` on `<html>` and `main.wrap`). Home uses a wide discovery measure, the reader follows the reading measure, and collections stay scannable. The header spans the workspace independently of the content width, so changing width never moves the navigation links.
+- **Reading preferences** — Widths persist per layout scope in `sz:user-prefs:v1` alongside global `fontScale` (85–130%) and `leading` (1.50–2.20); a legacy `reading-prefs` object migrates into the reader scope once and is never written again. Each scope has its own min/max/step and Narrow/Medium/Wide presets (applied through `--wrap-max`, `--narrow-max`, `--page-measure` and `--reader-measure`), while **Full** stores the scope maximum as its preferred ceiling and fills whatever space is available. From Full, an inward step trades Full for a custom measure whereas an outward step or drag stays Full. The **Aa** panel is context-aware: articles open **Reading settings** (width, line height, live preview, Focus Mode) and other scopes open **Display settings** with the line-height row, preview and Focus Mode hidden. Its dual resets restore either the current scope's width only or all preferences. Drag either edge handle (or focus it and use arrows, Home, End, or double-click to reset) to drive the same scope measure; `src/lib/layout-resize.ts` handles every scope and `src/lib/reader-resize.ts` adapts the reader, keeping handles, presets and slider in sync via `readingprefschange`. Handles render above 930px and stay out of print.
 - **Local reading tools** — Save articles and filter them with `/articles/?bookmarked=1`. The browser stores up to 200 saved IDs in `sz:bookmarks:v1`, six recent IDs in `sz:recent:v1` and 50 reading positions in `sz:reading-positions:v1`. Resume uses the current layout and yields to explicit heading links. If storage fails, changes last only in the current tab.
 - **Article actions** — Copy Markdown retrieves `/articles/<slug>.md`, the title followed by the authored Markdown or MDX body without YAML frontmatter. MDX exports include imports, JSX and source comments. Check these for private material before publishing. Production exports exclude drafts. Cite provides plain text and BibTeX. If clipboard access fails, copy the selected text manually.
 - **Focus Mode** — Toggle **Aa → Focus Mode** or press **Alt+Shift+F** to hide the docked tree and side contents while keeping the masthead visible. Toggle again to restore your sidebar preference, or use the tree button to leave Focus Mode and open the tree. Focus Mode persists separately under `sz:focus:v1` and survives **Reset defaults**.
@@ -77,7 +81,7 @@ In production, **All** queries the Pagefind index of article titles, summaries a
 
 ## Interface language
 
-Use **中文** or **EN** in the header or search dialog. The first visit follows the browser language. A saved choice in `localStorage.locale` takes precedence. Switching preserves the URL, search results and simulator state. Articles, topic names and series names stay in their authored language. Static HTML, SEO metadata and RSS default to English. Both interfaces share one sitemap and Pagefind index.
+Use the **Current Language** dropdown — the trigger showing **EN** or **中文** in the header or inside the search dialog, with an **Interface language** listbox offering English and 简体中文 — to switch the interface. The first visit follows the browser language. A saved choice in `localStorage.locale` takes precedence. Switching preserves the URL, search results and simulator state. Articles, topic names and series names stay in their authored language. Static HTML, SEO metadata and RSS default to English. Both interfaces share one sitemap and Pagefind index.
 
 Add paired UI labels to `src/lib/i18n.ts` and bilingual journal copy to `src/config/site.ts`. Dates and archive months use UTC. CJK glyphs come from installed system fonts.
 
@@ -96,6 +100,8 @@ tags: [Performance]
 draft: true
 ---
 ```
+
+Optional `lang` sets the authored BCP 47 language tag (default `"en"`, e.g. `"zh-CN"`). It applies to the article H1, summary, cover caption, `.prose` body and neighbor/related titles, while `<html lang>` continues to reflect the interface locale.
 
 Add an optional `references` list in frontmatter. Each entry needs nonempty `text` and may include an HTTP or HTTPS `url`. References appear after the body and links print with their URLs.
 
@@ -129,7 +135,7 @@ pnpm check:content
 pnpm test
 ```
 
-The check runs Astro diagnostics and strict TypeScript. Content validation runs against the fresh production `dist/` build and fails with file-and-reason diagnostics on any error. Tests start their own development server at `127.0.0.1:4438` and production preview at `127.0.0.1:4437` and exercise desktop and mobile Chromium. `tests/authoring.spec.ts` covers `/dev/components/`, KnowledgeCheck interaction/localization/print/no-JS contracts and production showcase 404s; `tests/content-validation.spec.ts` checks the live build plus isolated negative fixtures in temporary directories. The bundled samples supply the remaining interaction fixtures. Update the corresponding test selectors and About project links if retiring samples. GitHub Actions runs `pnpm check`, `pnpm build`, `pnpm check:content`, Playwright installation and `pnpm test` on pushes and pull requests.
+The check runs Astro diagnostics and strict TypeScript. Content validation runs against the fresh production `dist/` build and fails with file-and-reason diagnostics on any error. Tests start their own development server at `127.0.0.1:4438` and production preview at `127.0.0.1:4437` and exercise desktop and mobile Chromium. `tests/authoring.spec.ts` covers `/dev/components/`, KnowledgeCheck interaction/localization/print/no-JS contracts and production showcase 404s; `tests/content-validation.spec.ts` checks the live build plus isolated negative fixtures in temporary directories; `tests/accessibility.spec.ts` runs strict WCAG A/AA axe scans across locales, themes, routes and interactive states (zero violations); `tests/production-smoke.spec.ts` verifies that production serves zero Dev Toolbar, 404s drafts and `/dev/components`, leaks no draft/showcase content, serves static assets and `.md` exports with HTTP 200, answers Pagefind body searches without draft terms, and still enables the Dev Toolbar on the dev server. The bundled samples supply the remaining interaction fixtures. Update the corresponding test selectors and About project links if retiring samples. GitHub Actions runs `pnpm check`, `pnpm build`, `pnpm check:content`, Playwright installation and `pnpm test` on pushes and pull requests.
 
 ## Static hosting
 

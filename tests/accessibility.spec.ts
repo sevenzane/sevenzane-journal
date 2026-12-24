@@ -1,6 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
+const DEV_ORIGIN = "http://127.0.0.1:4438";
+
 // WCAG A/AA baseline. Rules stay enabled globally: the gate expects zero
 // violations on every scanned state, in both themes, locales and viewports.
 const wcagTags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] as const;
@@ -49,22 +51,27 @@ const pageMatrix: {
   {
     preferences: { theme: "light", locale: "en" },
     label: "light EN",
-    paths: ["/", "/archive/"],
+    paths: [
+      "/",
+      "/archive/",
+      "/articles/?category=machine-learning&tags=python",
+      "/series/neural-optimization/",
+    ],
   },
   {
     preferences: { theme: "light", locale: "zh-CN" },
     label: "light ZH",
-    paths: ["/topics/", "/articles/llm-inference/"],
+    paths: ["/topics/", "/articles/llm-inference/", "/topics/categories/machine-learning/"],
   },
   {
     preferences: { theme: "dark", locale: "en" },
     label: "dark EN",
-    paths: ["/series/", "/about/", "/articles/gradient-descent/"],
+    paths: ["/series/", "/about/", "/articles/gradient-descent/", "/topics/tags/optimization/"],
   },
   {
     preferences: { theme: "dark", locale: "zh-CN" },
     label: "dark ZH",
-    paths: ["/articles/", "/articles/reliable-agents/"],
+    paths: ["/articles/", "/articles/reliable-agents/", "/topics/tags/llms/"],
   },
 ];
 
@@ -323,11 +330,18 @@ for (const { preferences, label } of stateCombos) {
     await expect(dialog.locator(".close.search-esc")).toHaveAccessibleName(
       preferences.locale === "en" ? "Close with Esc" : "用 Esc 关闭",
     );
+    await expectNoAxeViolations(page, `${label} search dialog open empty`);
     await dialog.getByRole("searchbox").fill("momentum");
     await expect(
       dialog.locator("#results [role='option']").first(),
     ).toBeVisible();
-    await expectNoAxeViolations(page, `${label} search dialog open`);
+    await expectNoAxeViolations(page, `${label} search dialog results`);
+    await dialog.getByRole("searchbox").fill("zzzqqqxxx");
+    await expect(dialog.locator("p[role='status']")).toHaveText(
+      preferences.locale === "en" ? "No results" : "未找到结果",
+    );
+    await expect(dialog.locator("#results [role='option']")).toHaveCount(0);
+    await expectNoAxeViolations(page, `${label} search dialog no results`);
   });
 
   test(`axe: reading settings open passes in ${label}`, async ({ page }) => {
@@ -360,5 +374,183 @@ for (const { preferences, label } of stateCombos) {
     await expect(page.locator("#menu")).toHaveAttribute("aria-expanded", "true");
     await expect(page.locator("#nav")).toBeVisible();
     await expectNoAxeViolations(page, `${label} mobile navigation open`);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#nav")).toBeHidden();
+    await expect(page.locator("#menu")).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator("#menu")).toBeFocused();
+    await expectNoAxeViolations(page, `${label} mobile navigation closed`);
+  });
+
+  test(`axe: series detail with completed chapters passes in ${label}`, async ({
+    page,
+  }) => {
+    await prepare(page, preferences);
+    await page.addInitScript(() => {
+      localStorage.setItem(
+        "sz:series-progress:v1",
+        JSON.stringify({ "neural-optimization": ["gradient-descent"] }),
+      );
+    });
+    await page.goto("/series/neural-optimization/");
+    const chapters = page.locator("input[data-chapter-complete]");
+    await expect(chapters).toHaveCount(2);
+    await expect(chapters.first()).toBeChecked();
+    await expect(chapters.nth(1)).not.toBeChecked();
+    await expectNoAxeViolations(
+      page,
+      `${label} series detail with progress checked`,
+    );
+  });
+
+  test(`axe: knowledge tree collapsed passes in ${label}`, async ({ page }) => {
+    await prepare(page, preferences);
+    await page.goto("/articles/");
+    if (mobile(page)) {
+      await page.locator("#sidebar-toggle").click();
+      await expect(page.locator("#tree-drawer")).toBeVisible();
+    }
+    await page.locator("#tree-collapse-all").click();
+    await expect(page.locator(".twisty").first()).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expectNoAxeViolations(page, `${label} knowledge tree collapsed`);
+  });
+
+  test(`axe: language menus open pass in ${label}`, async ({ page }) => {
+    await prepare(page, preferences);
+    await page.goto("/");
+    await page.locator(".mast .language").click();
+    await expect(page.locator("#language-options")).toBeVisible();
+    await expectNoAxeViolations(page, `${label} topbar language menu open`);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#language-options")).toBeHidden();
+
+    await page.locator("#open").click();
+    await expect(page.locator("#site-search")).toBeVisible();
+    await page.locator("#search-language").click();
+    await expect(page.locator("#search-language-options")).toBeVisible();
+    await expectNoAxeViolations(
+      page,
+      `${label} search dialog language menu open`,
+    );
   });
 }
+
+test("axe: edge resize handles keep ARIA semantics and keyboard steps", async ({
+  page,
+}) => {
+  test.skip(mobile(page), "edge handles render only above the 930px breakpoint");
+  await prepare(page, { theme: "light", locale: "en" });
+
+  await page.goto("/articles/");
+  const section = page.locator(
+    'main[data-layout-scope="articles"] [data-layout-edge="right"]',
+  );
+  await expect(section).toBeVisible();
+  for (const [attribute, value] of [
+    ["role", "separator"],
+    ["aria-orientation", "vertical"],
+    ["aria-valuemin", "620"],
+    ["aria-valuemax", "1600"],
+    ["aria-valuenow", "980"],
+    ["aria-valuetext", "980px"],
+  ] as const)
+    await expect(section).toHaveAttribute(attribute, value);
+  await expect(section).toHaveAccessibleName("Drag to resize content width");
+  await section.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(section).toHaveAttribute("aria-valuenow", "1000");
+  await page.keyboard.press("ArrowLeft");
+  await expect(section).toHaveAttribute("aria-valuenow", "980");
+  await page.keyboard.press("Home");
+  await expect(section).toHaveAttribute("aria-valuenow", "620");
+  await page.keyboard.press("End");
+  await expect(section).toHaveAttribute("aria-valuenow", /.+/);
+  const sectionMax = Number(await section.getAttribute("aria-valuenow"));
+  expect(sectionMax).toBeGreaterThan(1000);
+  expect(sectionMax).toBeLessThanOrEqual(1600);
+  await expectNoAxeViolations(page, "section edge handle after keyboard use");
+
+  await page.goto("/articles/gradient-descent/");
+  const reader = page.locator('.reader-edge[data-layout-edge="right"]');
+  await expect(reader).toBeVisible();
+  for (const [attribute, value] of [
+    ["role", "separator"],
+    ["aria-orientation", "vertical"],
+    ["aria-valuemin", "560"],
+    ["aria-valuemax", "1080"],
+    ["aria-valuenow", "740"],
+    ["aria-valuetext", "740px"],
+  ] as const)
+    await expect(reader).toHaveAttribute(attribute, value);
+  await expect(reader).toHaveAccessibleName("Drag to resize reading column");
+  await reader.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(reader).toHaveAttribute("aria-valuenow", "760");
+  await page.keyboard.press("ArrowLeft");
+  await expect(reader).toHaveAttribute("aria-valuenow", "740");
+  await page.keyboard.press("Home");
+  await expect(reader).toHaveAttribute("aria-valuenow", "560");
+  await expectNoAxeViolations(page, "reader edge handle after keyboard use");
+});
+
+test("axe: reader at full width with contents passes", async ({ page }) => {
+  test.skip(mobile(page), "full width coverage runs on the desktop project");
+  await prepare(page, { theme: "light", locale: "en" });
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "sz:user-prefs:v1",
+      JSON.stringify({
+        version: 1,
+        fontScale: 1,
+        leading: 1.8,
+        layouts: { reader: { width: "full", measure: 1080 } },
+      }),
+    );
+  });
+  await page.goto("/articles/gradient-descent/");
+  await expect(page.locator("html")).toHaveAttribute("data-width", "full");
+  await expect(page.locator(".reader aside.toc")).toBeVisible();
+  await expect(page.locator(".prose .table-wrap")).toBeVisible();
+  await expectNoAxeViolations(page, "reader full width");
+});
+
+test("axe: representative MDX components pass hydrated on a published article", async ({
+  page,
+}) => {
+  await prepare(page, { theme: "light", locale: "en" });
+  await page.goto("/articles/llm-inference/");
+  const mermaid = page.locator(".mermaid-view");
+  await mermaid.scrollIntoViewIfNeeded();
+  await expect(mermaid.locator("svg").first()).toBeVisible({
+    timeout: 20000,
+  });
+  const chart = page.locator(".chart");
+  await chart.scrollIntoViewIfNeeded();
+  await expect(chart.locator("canvas").first()).toBeVisible({
+    timeout: 20000,
+  });
+  await expectNoAxeViolations(page, "published MDX components hydrated");
+});
+
+test("axe: full component showcase passes on the development server", async ({
+  page,
+}) => {
+  await prepare(page, { theme: "dark", locale: "zh-CN" });
+  await page.goto(`${DEV_ORIGIN}/dev/components/`);
+  const mermaid = page.locator(".mermaid-view");
+  await mermaid.scrollIntoViewIfNeeded();
+  await expect(mermaid.locator("svg").first()).toBeVisible({
+    timeout: 20000,
+  });
+  const chart = page.locator(".chart");
+  await chart.scrollIntoViewIfNeeded();
+  await expect(chart.locator("canvas").first()).toBeVisible({
+    timeout: 20000,
+  });
+  const simulator = page.locator(".simulator");
+  await simulator.scrollIntoViewIfNeeded();
+  await expect(simulator).toBeVisible();
+  await expectNoAxeViolations(page, "development showcase components");
+});
