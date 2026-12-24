@@ -53,7 +53,7 @@ const kind = Astro.params.kind === "tags" ? "tags" : "categories";
         { name: topic.name },
       ]}
     />
-    <h1 lang="en">{topic.name}</h1>
+    <h1 class="collection-header" lang="en">{topic.name}</h1>
     {children.length > 0 && (
       <section id="subcategories">
         <h2><Ui text="subcategories" /></h2>

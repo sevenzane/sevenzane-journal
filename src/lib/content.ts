@@ -58,7 +58,15 @@ const categoryInfo: Record<string, CategoryMeta> = {
 };
 export const categoryMeta = (categorySlug: string): CategoryMeta =>
   categoryInfo[categorySlug] ?? { icon: "folder" };
-const seriesInfo: Record<string, { title: string; description: string }> = {
+const seriesInfo: Record<
+  string,
+  {
+    title: string;
+    description: string;
+    status?: string;
+    prerequisites?: string[];
+  }
+> = {
   "neural-optimization": {
     title: "Neural Optimization",
     description:
@@ -181,10 +189,17 @@ export async function journal() {
       new Set(chapters.map((c) => c.data.seriesOrder)).size !== chapters.length
     )
       throw Error("Duplicate seriesOrder in " + id);
+    const info = seriesInfo[id];
     return {
       id,
-      title: seriesTitle(id),
-      description: seriesInfo[id]?.description,
+      path: "/series/" + id + "/",
+      title: info?.title ?? seriesTitle(id),
+      description: info?.description,
+      totalMinutes: chapters.reduce((sum, chapter) => sum + minutes(chapter), 0),
+      ...(info?.status ? { status: info.status } : {}),
+      ...(info?.prerequisites?.length
+        ? { prerequisites: [...info.prerequisites] }
+        : {}),
       chapters,
     };
   });

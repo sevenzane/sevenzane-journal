@@ -322,11 +322,11 @@ test("navigation, article order, taxonomy, series and archive", async ({
   await expect(page).toHaveURL(gradient);
   await navigate(page, "Archive");
   await expect(page.locator("h2")).toContainText(["2026", "2025"]);
-  await expect(page.locator("h3")).toContainText([
-    "December",
-    "November",
-    "October",
-    "September",
+  await expect(page.locator(".archive-row time")).toHaveText([
+    "DEC 16",
+    "NOV 24",
+    "OCT 08",
+    "SEP 12",
   ]);
   await navigate(page, "About");
   await page.getByText("Interactive gradient descent").click();
@@ -1496,9 +1496,7 @@ test("Topics separates nested categories from tags and links both ways", async (
     .locator("ul > li")
     .filter({ has: page.locator(`a[href="${machineLearning}"]`) });
   const child = group.locator(`ul a[href="${optimizationPath}"]`);
-  await expect(group.locator(`a[href="${machineLearning}"] span`)).toHaveText(
-    "2",
-  );
+  await expect(group.locator(".category-count")).toHaveText("2");
   await expect(child).toContainText("Optimization");
   await expect(
     categories.locator('a[href="/topics/categories/llm-systems/inference/"]'),
@@ -3346,7 +3344,7 @@ test("compact explorer keeps the first screen for articles", async ({ page }) =>
   await expect(bar.getByRole("searchbox")).toBeVisible();
   await expect(bar.locator("#article-sort")).toBeVisible();
   const visible = await page
-    .locator(".article-list h3 a")
+    .locator(".article-list h2 a")
     .evaluateAll((links) =>
       links.filter((link) => link.getBoundingClientRect().bottom <= 844).length,
     );

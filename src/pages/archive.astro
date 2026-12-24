@@ -1,38 +1,118 @@
 ---
 import DraftBadge from "../components/DraftBadge.astro";
-import { ui, monthCopy } from "../lib/i18n";
+import { ui, archiveDateCopy } from "../lib/i18n";
 import Ui from "../components/Ui.astro";
 import Layout from "../layouts/Layout.astro";
-import { journal, url } from "../lib/content";
+import { journal, minutes, url } from "../lib/content";
+
+const years = [...(await journal()).archive].map(([year, months]) => ({
+  year,
+  posts: [...months.values()].flat(),
+}));
 ---
 
 <Layout title={ui.archive}>
   <div class="narrow">
-    <h1>
+    <h1 class="collection-header">
       <Ui text="archive" />
     </h1>
-    {[...(await journal()).archive].map(([year, months]) => (
-      <section>
-        <h2>{year}</h2>
-        {[...months].map(([month, posts]) => (
-          <div class="row">
-            <h3>
-              <Ui text={monthCopy(month)} />
-            </h3>
-            {posts.map((p) => (
-              <a class="block py-2" href={url(p)}>
-                <span lang="en">{p.data.title}</span>
-                {p.data.draft && <DraftBadge />}
-                {p.data.sample && (
-                  <small>
-                    <Ui text="sample" />
-                  </small>
-                )}
-              </a>
-            ))}
-          </div>
+    {years.length > 1 && (
+      <nav
+        class="archive-jumps"
+        aria-label={ui.archiveYears.en}
+        data-zh-aria={ui.archiveYears.zh}
+        data-pagefind-ignore
+      >
+        {years.map(({ year, posts }) => (
+          <a href={"#archive-" + year} data-archive-jump>
+            <span>{year}</span>
+            <span class="archive-jump-count">{posts.length}</span>
+          </a>
         ))}
-      </section>
-    ))}
+      </nav>
+    )}
+    <div class="archive-years">
+      {years.map(({ year, posts }) => (
+        <details class="archive-year" id={"archive-" + year} open>
+          <summary>
+            <h2>{year}</h2>
+            <span class="archive-year-meta">
+              <span class="archive-year-count">{posts.length}</span>
+              <Ui text="articlesLabel" />
+            </span>
+          </summary>
+          <ol class="archive-rows">
+            {posts.map((p) => (
+              <li class="archive-row">
+                <time datetime={p.data.publishedAt.toISOString()}>
+                  <Ui text={archiveDateCopy(p.data.publishedAt)} />
+                </time>
+                <div class="archive-row-title">
+                  <a href={url(p)} lang="en">{p.data.title}</a>
+                  {p.data.draft && <DraftBadge />}
+                </div>
+                <div class="archive-row-meta muted">
+                  <span lang="en">{p.data.category}</span>
+                  <span aria-hidden="true">·</span>
+                  <Ui text="reading" count={minutes(p)} />
+                  {p.data.sample && (
+                    <small><Ui text="sample" /></small>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        </details>
+      ))}
+    </div>
   </div>
+  <script>
+    let controller: AbortController | undefined;
+    let boundMain: HTMLElement | null = null;
+    function bindArchive() {
+      const main = document.getElementById("main-content");
+      if (main === boundMain) return;
+      controller?.abort();
+      boundMain = main;
+      controller = new AbortController();
+      const { signal } = controller;
+      let previousOpen = new Map<string, boolean>();
+      window.addEventListener("beforeprint", () => {
+        previousOpen = new Map();
+        for (const details of document.querySelectorAll<HTMLDetailsElement>(
+          "details.archive-year",
+        )) {
+          previousOpen.set(details.id, details.open);
+          details.open = true;
+        }
+      }, { signal });
+      window.addEventListener("afterprint", () => {
+        for (const details of document.querySelectorAll<HTMLDetailsElement>(
+          "details.archive-year",
+        )) {
+          const open = previousOpen.get(details.id);
+          if (open !== undefined) details.open = open;
+        }
+        previousOpen.clear();
+      }, { signal });
+      for (const link of document.querySelectorAll<HTMLAnchorElement>(
+        "[data-archive-jump]",
+      )) {
+        link.addEventListener("click", () => {
+          const target = document.getElementById(
+            decodeURIComponent(link.hash.slice(1)),
+          );
+          if (target instanceof HTMLDetailsElement) target.open = true;
+        }, { signal });
+      }
+    }
+    bindArchive();
+    document.addEventListener("astro:before-swap", () => {
+      controller?.abort();
+      controller = undefined;
+      boundMain = null;
+    });
+    document.addEventListener("astro:after-swap", bindArchive);
+    document.addEventListener("astro:page-load", bindArchive);
+  </script>
 </Layout>

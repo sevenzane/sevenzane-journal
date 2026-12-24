@@ -1,8 +1,11 @@
 ---
 import Breadcrumb from "../../components/Breadcrumb.astro";
 import DraftBadge from "../../components/DraftBadge.astro";
+import Icon from "../../components/Icon.astro";
 import Ui from "../../components/Ui.astro";
 import Layout from "../../layouts/Layout.astro";
+import { computeSeriesProgress } from "../../lib/series-progress";
+import { translate, ui } from "../../lib/i18n";
 import { journal, url } from "../../lib/content";
 export async function getStaticPaths() {
   return (await journal()).series.map((s) => ({
@@ -10,7 +13,18 @@ export async function getStaticPaths() {
     props: s,
   }));
 }
-const { title, description, chapters } = Astro.props;
+const {
+  id,
+  path,
+  title,
+  description,
+  chapters,
+  totalMinutes,
+  status,
+  prerequisites,
+} = Astro.props;
+const chapterLinks = chapters.map((p) => ({ id: p.id, url: url(p) }));
+const initial = computeSeriesProgress(chapters.map((p) => p.id));
 ---
 
 <Layout title={title} description={description}>
@@ -18,27 +32,104 @@ const { title, description, chapters } = Astro.props;
     <Breadcrumb
       segments={[{ label: "series", href: "/series/" }, { name: title }]}
     />
-    <h1 lang="en">{title}</h1>
-    <p lang="en">{description}</p>
-    <ol>
-      {chapters.map((p) => (
-        <li class="row">
-          <span class="accent">
-            <Ui text="part" count={p.data.seriesOrder} />
-            {p.data.draft && <DraftBadge />}
-            {p.data.sample && (
-              <>
-                {" "}
-                · <Ui text="sample" />
-              </>
+    <h1 class="collection-header" lang="en">{title}</h1>
+    <div
+      class="series-detail"
+      data-series-scope
+      data-series-id={id}
+      data-series-path={path}
+      data-chapters={JSON.stringify(chapterLinks)}
+    >
+      {description && <p class="series-lead" lang="en">{description}</p>}
+      <div class="series-detail-meta muted">
+        <Ui
+          text={chapters.length === 1 ? "chapter" : "chapters"}
+          count={chapters.length}
+        />
+        <span aria-hidden="true">·</span>
+        <Ui text="reading" count={totalMinutes} />
+      </div>
+      {status && <p class="series-status">{status}</p>}
+      {prerequisites && prerequisites.length > 0 && (
+        <p class="series-prerequisites">
+          <Ui text="prerequisites" />: {prerequisites.join(", ")}
+        </p>
+      )}
+      <div class="series-progress series-progress-panel" data-pagefind-ignore>
+        <div class="series-progress-top">
+          <span class="series-progress-label" data-series-progress-label>
+            {translate("en", "seriesProgressOf", 0).replace(
+              "{total}",
+              String(chapters.length),
             )}
           </span>
-          <h3 lang="en">
-            <a href={url(p)}>{p.data.title}</a>
-          </h3>
-          <p lang="en">{p.data.description}</p>
-        </li>
-      ))}
-    </ol>
+          {chapters[0] && (
+            <a
+              class="series-cta"
+              data-series-cta
+              data-mode="start"
+              data-pagefind-ignore
+              href={url(chapters[0])}
+            >
+              <span data-series-cta-label data-zh={ui.startSeries.zh}>
+                {ui.startSeries.en}
+              </span>
+              <Icon name="arrow" />
+            </a>
+          )}
+        </div>
+        <div
+          class="series-progressbar"
+          role="progressbar"
+          aria-label={ui.seriesProgress.en}
+          data-zh-aria={ui.seriesProgress.zh}
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow={initial.percent}
+          data-series-progressbar
+        >
+          <span data-series-progress-fill></span>
+        </div>
+      </div>
+      <section class="series-chapters" aria-labelledby="series-chapters-title">
+        <h2 id="series-chapters-title"><Ui text="chapterNav" /></h2>
+        <ol>
+          {chapters.map((p) => (
+            <li class="row" data-chapter-row={p.id} data-completed="false">
+              <div class="chapter-row-main">
+                <span class="accent">
+                  <Ui text="part" count={p.data.seriesOrder} />
+                  {p.data.draft && <DraftBadge />}
+                  {p.data.sample && (
+                    <>
+                      {" "}
+                      · <Ui text="sample" />
+                    </>
+                  )}
+                </span>
+                <h3 lang="en">
+                  <a href={url(p)}>{p.data.title}</a>
+                </h3>
+                <p lang="en">{p.data.description}</p>
+              </div>
+              <label class="chapter-complete" data-pagefind-ignore>
+                <input
+                  type="checkbox"
+                  data-chapter-complete={p.id}
+                  data-pagefind-ignore
+                  aria-label={ui.completeChapter.en + ": " + p.data.title}
+                  data-zh-aria={ui.completeChapter.zh + "：" + p.data.title}
+                />
+                <span><Ui text="completeChapter" /></span>
+              </label>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
   </div>
+  <script>
+    import { mountSeriesProgress } from "../../lib/series-progress";
+    mountSeriesProgress();
+  </script>
 </Layout>

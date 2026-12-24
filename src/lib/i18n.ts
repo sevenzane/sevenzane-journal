@@ -75,6 +75,19 @@ export const ui = {
   topics: pair("Topics", "主题"),
   series: pair("Series", "系列"),
   archive: pair("Archive", "归档"),
+  exploreByTag: pair("Explore by tag", "按标签探索"),
+  articlesLabel: pair("articles", "篇文章"),
+  startSeries: pair("Start reading", "开始阅读"),
+  continueSeries: pair("Continue reading", "继续阅读"),
+  reviewSeries: pair("Review", "复习"),
+  seriesProgress: pair("Learning progress", "学习进度"),
+  seriesProgressOf: pair(
+    "{n} of {total} chapters completed",
+    "共 {total} 章，已完成 {n} 章",
+  ),
+  prerequisites: pair("Prerequisites", "先修要求"),
+  completeChapter: pair("Chapter complete", "本章已完成"),
+  archiveYears: pair("Jump to year", "跳转到年份"),
   about: pair("About", "关于"),
   main: pair("Main", "主导航"),
   menu: pair("Menu", "菜单"),
@@ -215,6 +228,18 @@ export function monthCopy(month: number): Copy {
       timeZone: "UTC",
     }).format(Date.UTC(2000, month, 1));
   return pair(format("en"), format("zh-CN"));
+}
+export function archiveDateCopy(date: Date): Copy {
+  const months = [
+    "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+    "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+  ];
+  const month = date.getUTCMonth();
+  const day = date.getUTCDate();
+  return pair(
+    months[month] + " " + String(day).padStart(2, "0"),
+    (month + 1) + "月" + day + "日",
+  );
 }
 export function aria(key: Key) {
   return { "aria-label": ui[key].en, "data-zh-aria": ui[key].zh };

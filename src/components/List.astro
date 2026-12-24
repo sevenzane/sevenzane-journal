@@ -5,16 +5,23 @@ import Meta from "./Meta.astro";
 interface Props {
   posts: Post[];
   compact?: boolean;
+  headingLevel?: 2 | 3;
 }
-const { posts, compact } = Astro.props;
+const { posts, compact, headingLevel = 3 } = Astro.props;
 ---
 
 {posts.map((post) => (
   <article class="row" data-article-id={post.id}>
     <Meta post={post} />
-    <h3 lang="en">
-      <a href={url(post)}>{post.data.title}</a>
-    </h3>
+    {headingLevel === 2 ? (
+      <h2 lang="en">
+        <a href={url(post)}>{post.data.title}</a>
+      </h2>
+    ) : (
+      <h3 lang="en">
+        <a href={url(post)}>{post.data.title}</a>
+      </h3>
+    )}
     <p lang="en">{post.data.description}</p>
     {!compact && (
       <div class="links">

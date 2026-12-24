@@ -382,7 +382,7 @@ test("collapse all and reveal current persist across reload and navigation", asy
   await closeTree(page);
 
   await page
-    .locator('#article-list h3 a[href="/articles/gradient-descent/"]')
+    .locator('#article-list h2 a[href="/articles/gradient-descent/"]')
     .click();
   await expect(page).toHaveURL(/\/articles\/gradient-descent\/$/);
   await openTree(page);

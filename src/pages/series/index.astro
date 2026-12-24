@@ -8,9 +8,13 @@ import { journal } from "../../lib/content";
 
 <Layout title={ui.series}>
   <div class="narrow">
-    <h1>
+    <h1 class="collection-header">
       <Ui text="series" />
     </h1>
-    <SeriesList series={(await journal()).series} />
+    <SeriesList series={(await journal()).series} variant="learning" />
   </div>
+  <script>
+    import { mountSeriesProgress } from "../../lib/series-progress";
+    mountSeriesProgress();
+  </script>
 </Layout>

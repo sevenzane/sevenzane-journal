@@ -15,6 +15,7 @@ interface Props {
   showSubcategoryFacet?: boolean;
   showTagFacet?: boolean;
   idPrefix?: string;
+  headingLevel?: 2 | 3;
 }
 const {
   posts: source = (await journal()).posts,
@@ -25,6 +26,7 @@ const {
   showSubcategoryFacet = !!lockedCategory && !lockedSubcategory,
   showTagFacet = !lockedTag,
   idPrefix = "article",
+  headingLevel = 3,
 } = Astro.props;
 // Scope the static list as well as the interactive controls.
 const posts = source.filter(
@@ -183,7 +185,7 @@ const sortId = idPrefix + "-sort";
     </div>
   </section>
   <div class="article-list" id={idPrefix + "-list"}>
-    <List posts={posts} />
+    <List posts={posts} headingLevel={headingLevel} />
   </div>
 </div>
 
