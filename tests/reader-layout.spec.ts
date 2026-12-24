@@ -755,3 +755,49 @@ test('Full reader never renders an empty TOC grid track', async ({ page }) => {
   expect(narrowContainer.columns, narrowContainer.template).toBe(1);
   await fits(page);
 });
+
+test('reader-to-reader mid-drag ClientRouter swap restores startPref before reading prefs', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem("sz:user-prefs:v1", JSON.stringify({
+      version: 1,
+      fontScale: 1,
+      leading: 1.8,
+      layouts: { reader: { width: "medium", measure: 740 } },
+    }));
+  });
+  await page.goto(gradient);
+  const edge = page.locator('[data-reader-edge="right"]');
+  await expect(edge).toBeVisible();
+  const box = (await edge.boundingBox())!;
+  const x = Math.round(box.x + box.width / 2);
+  const y = Math.max(160, Math.ceil(box.y) + 12);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 40, y);
+  await expect.poll(() =>
+    page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--reader-measure").trim()),
+  ).toBe("660px");
+
+  // Trigger a ClientRouter swap while the drag is still live.
+  await page.evaluate(() => {
+    const link = document.querySelector<HTMLAnchorElement>('a[href="/articles/llm-inference/"]');
+    if (link) link.click();
+    else {
+      const a = document.createElement("a");
+      a.href = "/articles/llm-inference/";
+      document.body.append(a);
+      a.click();
+    }
+  });
+  await expect(page).toHaveURL(/\/articles\/llm-inference\/$/);
+  await page.mouse.up();
+  await expect(page.locator("html")).not.toHaveAttribute("data-resizing-reader", "");
+  await expect(page.locator("html")).not.toHaveAttribute("data-resizing-layout", "");
+  expect(
+    await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--reader-measure").trim()),
+  ).toBe("740px");
+  expect(
+    await page.evaluate(() => JSON.parse(localStorage.getItem("sz:user-prefs:v1")!).layouts.reader),
+  ).toEqual({ width: "medium", measure: 740 });
+});

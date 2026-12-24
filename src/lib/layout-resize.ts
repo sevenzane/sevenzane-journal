@@ -9,6 +9,13 @@ import {
 } from "./prefs";
 import { currentLocale, translate } from "./i18n";
 
+let activeCancel: (() => void) | undefined;
+
+// Restores any active resize draft regardless of astro:before-swap listener order.
+export function cancelActiveLayoutDrag(): void {
+  activeCancel?.();
+}
+
 export function initLayoutResize(container: HTMLElement, signal: AbortSignal): void {
   const scope = (container.dataset.layoutScope || currentScope()) as ReturnType<typeof currentScope>;
   const handles = Array.from(container.querySelectorAll<HTMLElement>("[data-layout-edge]"));
@@ -209,7 +216,10 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
   document.addEventListener("localechange", sync, { signal });
   const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(sync);
   observer?.observe(column);
+  const cancel = () => cancelDrag(true);
+  activeCancel = cancel;
   signal.addEventListener("abort", () => {
+    if (activeCancel === cancel) activeCancel = undefined;
     observer?.disconnect();
     cancelDrag(true);
   }, { once: true });

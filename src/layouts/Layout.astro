@@ -429,7 +429,7 @@ const nav = [
       import { bindSearch } from "../lib/search";
       import { bindNavMenu, setNavOpen } from "../lib/navmenu";
       import { consumeContentFocus } from "../lib/navfocus";
-      import { initLayoutResize } from "../lib/layout-resize";
+      import { cancelActiveLayoutDrag, initLayoutResize } from "../lib/layout-resize";
       import { readUserPrefs, type LayoutScope } from "../lib/prefs";
       let layoutController: AbortController | undefined;
       function initLayoutEdges() {
@@ -454,7 +454,8 @@ const nav = [
       }
 
       document.addEventListener("astro:before-swap", (event) => {
-        // End and restore any in-progress section drag before reading prefs.
+        // End and restore any in-progress resize drag (reader or section) before reading prefs.
+        cancelActiveLayoutDrag();
         layoutController?.abort();
         layoutController = undefined;
         // Preserve global display state across swaps, while the target SSR scope
