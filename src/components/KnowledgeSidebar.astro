@@ -52,8 +52,13 @@ const directMatches = [
       <button id="tree-close" {...aria("close")}>
         <Icon name="close" />
       </button>
-      <button id="tree-collapse" {...aria("collapseTree")}>
-        <Icon name="sidebar" />
+      <button
+        id="tree-collapse"
+        {...aria("collapseTree")}
+        title={ui.collapseTree.en}
+        data-zh-title={ui.collapseTree.zh}
+      >
+        <Icon name="sidebar-collapse" />
       </button>
     </div>
     <div class="tree-controls" hidden>
@@ -612,14 +617,6 @@ const directMatches = [
   .sort-line :global(.select-trigger) {
     flex: 1;
     padding-inline: 0.6rem;
-    background: var(--surface-subtle);
-    border-color: var(--border-subtle);
-    border-radius: var(--radius-control);
-  }
-  .sort-line :global(.select-trigger):is(:hover, [aria-expanded="true"]) {
-    background: var(--surface-hover);
-    color: var(--accent);
-    border-color: var(--border-control);
   }
   input {
     min-width: 0;

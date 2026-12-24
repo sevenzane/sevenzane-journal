@@ -7,8 +7,9 @@ interface Props {
   label: Key;
   options: { value: string; text: Key; icon?: "system" | "light" | "dark" }[];
   iconOnly?: boolean;
+  header?: Key;
 }
-const { id, label, options, iconOnly } = Astro.props;
+const { id, label, options, iconOnly, header } = Astro.props;
 const panel = id + "-options";
 ---
 <button
@@ -44,6 +45,11 @@ const panel = id + "-options";
   {...aria(label)}
   data-pagefind-ignore
 >
+  {header && (
+    <div class="select-header" role="presentation">
+      <Ui text={header} />
+    </div>
+  )}
   {options.map(({ value, text, icon }, index) => (
     <div
       role="option"

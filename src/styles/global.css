@@ -192,13 +192,6 @@ main:focus:not(:focus-visible) {
 }
 #open kbd {
   margin-left: auto;
-  padding: 0.16rem 0.38rem;
-  font: 500 11px/1.35 var(--sans);
-  letter-spacing: 0.02em;
-  color: var(--muted);
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 5px;
 }
 #open:hover,
 #open[aria-expanded="true"] {
@@ -210,8 +203,15 @@ main:focus:not(:focus-visible) {
   width: 17px;
 }
 kbd {
-  font: 12px var(--sans);
-  margin-left: 10px;
+  /* One keycap recipe: quiet elevated chip, whisper edge, 5px radius. */
+  display: inline-block;
+  padding: 0.16rem 0.38rem;
+  font: 500 11px/1.35 var(--sans);
+  letter-spacing: 0.02em;
+  color: var(--muted);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
 }
 .select-trigger {
   display: flex;
@@ -223,16 +223,36 @@ kbd {
   padding: 0.45rem 0.8rem;
   font: 500 0.9rem/1.4 var(--sans);
   text-align: left;
-  background: var(--paper);
+  background: var(--surface-subtle);
   color: var(--ink);
-  border: 1px solid var(--border-control);
-  border-radius: var(--small);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
-.select-trigger:hover,
+/* Hover and open stay neutral: only the chevron carries the accent while expanded. */
 .select-trigger[aria-expanded="true"] {
-  background: var(--soft);
+  background: var(--surface-hover);
+  color: var(--ink);
+  border-color: var(--border-control);
+}
+.select-trigger:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+  border-color: var(--border-control);
+}
+.select-trigger[aria-expanded="true"] > .select-chevron {
   color: var(--accent);
-  border-color: var(--accent);
+}
+/* Pressed reads as a transient cue, never as the persistent selection. */
+.select-trigger:active {
+  color: var(--accent-hover);
+}
+.select-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .select-chevron,
 .select-check {
@@ -264,12 +284,24 @@ kbd {
   overflow: auto;
   overscroll-behavior: contain;
   padding: 0.3rem;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
   background: var(--surface-elevated);
   box-shadow: var(--shadow-popover);
   color: var(--ink);
   font: 400 0.9rem/1.4 var(--sans);
+}
+.select-header {
+  padding: 0.55rem 0.65rem 0.3rem;
+  color: var(--muted);
+  font: 600 0.72rem/1.4 var(--sans);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  user-select: none;
+}
+.select-header:lang(zh) {
+  text-transform: none;
+  letter-spacing: 0.04em;
 }
 .select-panel:popover-open {
   animation: select-reveal var(--dur-fast) var(--ease-out);
@@ -286,16 +318,23 @@ kbd {
   gap: 0.6rem;
   min-height: 36px;
   padding: 0.45rem 0.65rem;
-  border-radius: var(--small);
+  border-radius: var(--radius-control);
   cursor: pointer;
 }
-.select-panel [role="option"]:is(:hover, :focus) {
-  background: var(--soft);
+.select-panel [role="option"]:hover {
+  background: var(--surface-hover);
+}
+.select-panel [role="option"]:active {
+  color: var(--accent-hover);
+}
+.select-panel [role="option"]:focus-visible {
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
 .select-panel [aria-selected="true"] {
-  font-weight: 600;
+  background: var(--surface-selected);
   color: var(--accent);
+  font-weight: 600;
 }
 .select-check {
   margin-left: auto;
@@ -445,12 +484,7 @@ dialog::backdrop {
 #site-search button.search-esc kbd {
   display: inline-block;
   margin: 0;
-  padding: 0.2rem 0.42rem;
-  font: 500 11px/1.3 var(--sans);
-  color: var(--muted);
   background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: 5px;
 }
 #site-search button.search-clear:hover,
 #site-search button.close:hover {
@@ -485,12 +519,6 @@ dialog::backdrop {
 .search-hints kbd {
   display: inline-block;
   margin: 0;
-  padding: 0.12rem 0.34rem;
-  font: 500 10.5px/1.35 var(--sans);
-  color: var(--muted);
-  background: var(--surface-elevated);
-  border: 1px solid var(--border-subtle);
-  border-radius: 5px;
 }
 #site-search > p {
   margin: 0;
@@ -734,8 +762,8 @@ footer {
   width: var(--separator-gap);
   text-align: center;
 }
-small,
-.topic-count {
+/* Badges stay boxed: they mark publication or content status. */
+small {
   font: 12px var(--sans);
   color: var(--muted);
   border: 1px solid var(--line);
@@ -792,8 +820,8 @@ small,
 }
 .topic-count {
   margin-left: auto;
-  background: var(--surface-subtle);
-  border: none;
+  font: 12px var(--sans);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .topic-note {
@@ -817,14 +845,21 @@ small,
   gap: 0.75rem;
   flex-wrap: wrap;
 }
+/* Taxonomy chips are navigation links, not selectable pills. */
 .chips a {
-  background: var(--soft);
-  padding: 0.55rem 0.9rem;
-  border-radius: var(--small);
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.1rem;
+  color: var(--ink);
+}
+.chips a:hover {
+  color: var(--accent);
 }
 .chips span {
-  color: var(--accent);
+  color: var(--muted);
   margin-left: 0.5em;
+  font-variant-numeric: tabular-nums;
 }
 @media (max-width: 930px) {
   .mast .wrap {
@@ -1020,6 +1055,18 @@ body:lang(zh) {
     [aria-expanded="true"]
   ) {
   background: var(--surface-hover);
+  color: var(--ink);
+}
+.mast
+  :is(
+    #sidebar-toggle,
+    #open,
+    #reading-toggle,
+    .language,
+    .theme,
+    #menu
+  )[aria-expanded="true"] {
+  background: var(--surface-hover);
   color: var(--accent);
 }
 .mast
@@ -1117,7 +1164,7 @@ html:has(#tree-drawer[open]) {
 }
 #back-to-top:hover {
   color: var(--accent-hover);
-  background: var(--soft);
+  background: var(--surface-hover);
 }
 /* The in-flow copy carries the control wherever the page column leaves no
    free margin for the floating one. */

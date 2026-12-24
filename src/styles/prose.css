@@ -285,12 +285,12 @@ details.toc {
   }
 }
 .prose thead {
-  background: var(--soft);
+  background: var(--surface-subtle);
 }
 .panel {
   padding: 1.2rem;
-  border: 1px solid var(--border-control);
-  border-radius: var(--radius);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
 }
 .panel p:last-child {
   margin-bottom: 0;
@@ -313,7 +313,7 @@ details.toc {
 }
 .callout.concept {
   --callout-border: var(--accent);
-  --callout-bg: var(--soft);
+  --callout-bg: var(--surface-subtle);
 }
 .callout-head {
   display: flex;

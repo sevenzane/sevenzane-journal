@@ -831,7 +831,7 @@ test("theme and reading settings dismiss each other and use the active palette",
       };
       const result = [
         color("surface-elevated"),
-        color("border-control"),
+        color("border-subtle"),
         color("accent"),
       ];
       probe.remove();

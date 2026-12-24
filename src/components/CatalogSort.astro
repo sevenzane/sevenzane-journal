@@ -16,5 +16,6 @@ const labels: Record<SortKey, Key> = {
 <SelectMenu
   id={Astro.props.id}
   label="sortBy"
+  header="sortBy"
   options={sortKeys.map((value) => ({ value, text: labels[value] }))}
 />

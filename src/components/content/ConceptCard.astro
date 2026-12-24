@@ -8,10 +8,18 @@ const { term, intuition, takeaway } = Astro.props;
 ---
 
 <div class="panel">
-  <strong class="accent">{term}</strong>
+  <strong class="term">{term}</strong>
   <p>{intuition}</p>
   <slot />
   <p>
     <b>Takeaway</b> · {takeaway}
   </p>
 </div>
+
+<style>
+  /* A term is emphasis, not a link: ink color keeps the accent semantic. */
+  .term {
+    color: var(--ink);
+    font-weight: 650;
+  }
+</style>
