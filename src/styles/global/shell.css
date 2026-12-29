@@ -1,9 +1,26 @@
 .mast {
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border-hairline);
   position: sticky;
   top: 0;
   z-index: 20;
   background: var(--paper);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .mast {
+    background: color-mix(in srgb, var(--paper) 25%, var(--surface-glass));
+    -webkit-backdrop-filter: blur(10px) saturate(1.15);
+    backdrop-filter: blur(10px) saturate(1.15);
+  }
+  :root[data-theme="dark"] .mast {
+    background: var(--surface-glass);
+  }
+}
+.mast[data-scrolled="true"] {
+  border-bottom-color: var(--line);
+  box-shadow: var(--shadow-card);
 }
 .mast .wrap {
   position: relative;
@@ -41,6 +58,21 @@
   font-weight: 690;
   letter-spacing: -0.05em;
   margin-right: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+.brand img {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .brand:hover img {
+    transform: scale(1.06) rotate(-3deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .brand:active img {
+    transform: scale(0.95);
+    transition-duration: var(--dur-press);
+  }
 }
 .mast nav {
   gap: clamp(1rem, 2.1vw, 2rem);
@@ -49,10 +81,39 @@
   font-weight: 500;
 }
 .mast nav a {
+  position: relative;
   padding: 1.6rem 0;
 }
-.mast nav [aria-current] {
-  box-shadow: inset 0 -2px var(--accent);
+.mast nav a::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleX(0.5);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+  pointer-events: none;
+}
+.mast nav [aria-current="page"]::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .mast nav a:not([aria-current="page"]):hover::after {
+    opacity: 0.35;
+    transform: scaleX(0.85);
+  }
+}
+@keyframes nav-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
 }
 /* Right-hand toolbar: one group, one corner radius, one hover fill. */
 .mast-tools {
@@ -139,12 +200,17 @@ footer {
     gap: 0;
     border-bottom: 1px solid var(--line);
     box-shadow: var(--shadow-popover);
+    animation: nav-reveal var(--dur-fast) var(--ease-settle);
   }
   .mast nav a {
     padding: 0.65rem;
+    border-radius: var(--radius-control);
   }
-  .mast nav [aria-current] {
-    box-shadow: none;
+  .mast nav a::after {
+    display: none;
+  }
+  .mast nav [aria-current="page"] {
+    background: var(--surface-selected);
   }
 }
 
@@ -283,6 +349,24 @@ footer {
   background: var(--surface-hover);
   color: var(--accent-hover);
 }
+.mast :is(#sidebar-toggle, #open, #reading-toggle, .language, .theme, #menu) {
+  -webkit-tap-highlight-color: transparent;
+}
+.mast :is(#sidebar-toggle, #open, #reading-toggle, .language, .theme, #menu):focus-visible {
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+.mast :is(#sidebar-toggle, #open, #reading-toggle, .language, .theme, #menu) > :not(.select-chevron) {
+  transition: transform var(--dur-press) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mast :is(#sidebar-toggle, #reading-toggle, .theme, #menu):not(:disabled):active > :not(.select-chevron) {
+    transform: scale(0.96);
+  }
+  .mast :is(#open, .language):not(:disabled):active > :not(.select-chevron) {
+    transform: scale(0.97);
+  }
+}
 @media (min-width: 1280px) {
   .workspace {
     transition: none;
@@ -328,7 +412,27 @@ html:has(#tree-drawer[open]) {
   border: 1px solid var(--border-control);
   border-radius: 50%;
   background: var(--surface-elevated);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--shadow-card);
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out);
+}
+#back-to-top:not([hidden]) {
+  animation: back-to-top-in var(--dur-fast) var(--ease-settle);
+}
+@keyframes back-to-top-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+#back-to-top svg,
+#back-to-top-footer svg {
+  transition: transform var(--dur-fast) var(--ease-out);
 }
 #back-to-top svg {
   margin: auto;
@@ -336,6 +440,26 @@ html:has(#tree-drawer[open]) {
 #back-to-top:hover {
   color: var(--accent-hover);
   background: var(--surface-hover);
+  border-color: var(--accent);
+  box-shadow: var(--shadow-card-hover);
+}
+#back-to-top:focus-visible {
+  box-shadow: var(--shadow-card), 0 0 0 4px var(--focus-ring);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  #back-to-top:hover {
+    transform: translateY(-2px);
+  }
+  #back-to-top:hover svg,
+  #back-to-top-footer:hover svg {
+    transform: translateY(-2px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #back-to-top:active {
+    transform: translateY(0) scale(0.96);
+    transition-duration: var(--dur-press);
+  }
 }
 /* The in-flow copy carries the control wherever the page column leaves no
    free margin for the floating one. */

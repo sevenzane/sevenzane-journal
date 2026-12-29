@@ -502,11 +502,13 @@ const nav = [
       });
 
       let pageController: AbortController | undefined;
+      let enterController: AbortController | undefined;
       function initBackToTop() {
         pageController?.abort();
         const controller = new AbortController();
         pageController = controller;
         const { signal } = controller;
+        const mast = document.querySelector<HTMLElement>(".mast");
         const back = document.querySelector<HTMLButtonElement>("#back-to-top")!;
         const inFlow =
           document.querySelector<HTMLButtonElement>("#back-to-top-footer")!;
@@ -569,6 +571,10 @@ const nav = [
         let stale = true;
         function render() {
           frame = 0;
+          if (mast) {
+            if (window.scrollY > 8) mast.dataset.scrolled = "true";
+            else delete mast.dataset.scrolled;
+          }
           if (stale) {
             floating = floats();
             stale = false;
@@ -605,6 +611,9 @@ const nav = [
       document.addEventListener("astro:before-swap", () => {
         pageController?.abort();
         pageController = undefined;
+        enterController?.abort();
+        enterController = undefined;
+        document.querySelector(".page-column")?.classList.remove("page-enter");
       });
       document.addEventListener("astro:after-swap", () => {
         syncNavCurrent();
@@ -617,14 +626,24 @@ const nav = [
         }
         const column = document.querySelector<HTMLElement>(".page-column");
         if (column) {
+          enterController?.abort();
+          const controller = new AbortController();
+          enterController = controller;
+          const onAnimationDone = (event: Event) => {
+            if (event.target !== column) return;
+            column.classList.remove("page-enter");
+            controller.abort();
+            if (enterController === controller) enterController = undefined;
+          };
+          column.addEventListener("animationend", onAnimationDone, {
+            signal: controller.signal,
+          });
+          column.addEventListener("animationcancel", onAnimationDone, {
+            signal: controller.signal,
+          });
           column.classList.remove("page-enter");
           void column.offsetWidth;
           column.classList.add("page-enter");
-          column.addEventListener(
-            "animationend",
-            () => column.classList.remove("page-enter"),
-            { once: true },
-          );
         }
       });
       document.addEventListener("astro:page-load", () => {

@@ -110,6 +110,16 @@ function formatViolations(
 }
 
 function parseRgb(value: string): [number, number, number, number] {
+  if (value.startsWith("color(srgb")) {
+    const parts = value
+      .slice(value.indexOf("(") + 1, -1)
+      .replace(/^srgb\s+/, "")
+      .replace("/", " ")
+      .trim()
+      .split(/\s+/)
+      .map(Number);
+    return [parts[0] * 255, parts[1] * 255, parts[2] * 255, parts[3] ?? 1];
+  }
   const match = value.match(/^rgba?\(([^)]+)\)$/i);
   if (!match) throw new Error(`Unsupported computed color: ${value}`);
   const parts = match[1]
@@ -142,6 +152,15 @@ function contrastRatio(foreground: string, background: string) {
   const lighter = Math.max(foregroundLuminance, backgroundLuminance);
   const darker = Math.min(foregroundLuminance, backgroundLuminance);
   return (lighter + 0.05) / (darker + 0.05);
+}
+
+function compositeOver(foreground: string, background: string): string {
+  const [fr, fg, fb, fa] = parseRgb(foreground);
+  const [br, bg, bb, ba] = parseRgb(background);
+  const alpha = fa + ba * (1 - fa);
+  const channel = (front: number, back: number) =>
+    Math.round(((front * fa + back * ba * (1 - fa)) / alpha) * 100) / 100;
+  return `rgb(${channel(fr, br)}, ${channel(fg, bg)}, ${channel(fb, bb)})`;
 }
 
 async function chooseTheme(page: Page, theme: "light" | "dark") {
@@ -667,3 +686,87 @@ test("synthetic Shiki green token keeps contrast in light, dark and print", asyn
   await expect(tag).toHaveCSS("color", "rgb(0, 0, 0)");
   await page.emulateMedia({ media: null });
 });
+
+for (const { theme, locale, label, worstBackdrop } of [
+  {
+    theme: "light",
+    locale: "en",
+    label: "light EN",
+    worstBackdrop: "rgb(0, 0, 0)",
+  },
+  {
+    theme: "dark",
+    locale: "zh-CN",
+    label: "dark ZH",
+    worstBackdrop: "rgb(255, 255, 255)",
+  },
+] as const) {
+  test(`scrolled glass masthead passes axe and worst-case contrast over prose and code in ${label}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await prepare(page, { theme, locale });
+    await page.goto("/articles/gradient-descent/");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    await expect(page.locator("html")).toHaveAttribute("lang", locale);
+
+    // Park a code block underneath the translucent masthead so both prose and
+    // code sit behind the scrolled glass while it is composited.
+    await page.evaluate(() => {
+      const pre = document.querySelector(".prose pre");
+      if (!pre) throw new Error("Expected a code block on the reader page");
+      const top = pre.getBoundingClientRect().top + window.scrollY;
+      window.scrollTo({ top: top - 40, behavior: "instant" });
+    });
+    const mast = page.locator(".mast");
+    await expect(mast).toHaveAttribute("data-scrolled", "true");
+    const backdropFilter = await mast.evaluate(
+      (el) => getComputedStyle(el).backdropFilter,
+    );
+    expect(backdropFilter).toContain("blur(10px)");
+    expect(
+      await page.evaluate(() => {
+        const mastBox = document.querySelector(".mast")!.getBoundingClientRect();
+        const preBox = document.querySelector(".prose pre")!.getBoundingClientRect();
+        return preBox.top < mastBox.bottom && preBox.bottom > mastBox.top;
+      }),
+      "code block overlaps the scrolled masthead",
+    ).toBe(true);
+
+    await expectNoAxeViolations(page, `scrolled glass masthead over code ${label}`);
+
+    const colors = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--muted)";
+      document.body.append(probe);
+      const muted = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        mastBackground: getComputedStyle(document.querySelector(".mast")!).backgroundColor,
+        brand: getComputedStyle(document.querySelector(".brand")!).color,
+        navIdle: getComputedStyle(
+          document.querySelector('#nav a:not([aria-current="page"])')!,
+        ).color,
+        navCurrent: getComputedStyle(
+          document.querySelector('#nav a[aria-current="page"]')!,
+        ).color,
+        muted,
+      };
+    });
+
+    const glassOverWorstCase = compositeOver(colors.mastBackground, worstBackdrop);
+    for (const [name, foreground] of Object.entries({
+      brand: colors.brand,
+      "#nav a": colors.navIdle,
+      '#nav a[aria-current="page"]': colors.navCurrent,
+      "--muted": colors.muted,
+    })) {
+      const compositedText = compositeOver(foreground, glassOverWorstCase);
+      const ratio = contrastRatio(compositedText, glassOverWorstCase);
+      expect(
+        ratio,
+        `${label} ${name} (${foreground} -> ${compositedText}) on glass ${colors.mastBackground} over ${worstBackdrop} (${glassOverWorstCase})`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}

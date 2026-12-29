@@ -21,7 +21,7 @@ const adjustments = [
   data-zh-title={ui.readingSettings.zh}
   data-pagefind-ignore
 >
-  Aa
+  <span>Aa</span>
 </button>
 <section
   id="reading-panel"
@@ -337,6 +337,27 @@ const adjustments = [
     justify-content: center;
     border-radius: var(--radius-control);
   }
+  #reading-panel button {
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #reading-panel .segments button:not(:disabled):active,
+    #reading-panel .stepper button:not(:disabled):active,
+    #reading-panel #reading-close:not(:disabled):active {
+      transform: scale(0.96);
+    }
+    #reading-panel #reading-focus:not(:disabled):active,
+    #reading-panel #reading-reset-scope:not(:disabled):active,
+    #reading-panel #reading-reset:not(:disabled):active {
+      transform: scale(0.985);
+    }
+  }
   #reading-toggle {
     width: 44px;
     font: 600 1.18rem var(--serif);
@@ -361,17 +382,18 @@ const adjustments = [
     padding: 0.35rem 1rem 0.5rem;
     overscroll-behavior: contain;
     font: 500 0.89rem/1.5 var(--sans);
+    transform-origin: top right;
   }
   #reading-panel [hidden] {
     display: none !important;
   }
   #reading-panel:not([hidden]) {
-    animation: reading-reveal var(--dur-fast) var(--ease-out);
+    animation: reading-reveal var(--dur-fast) var(--ease-settle);
   }
   @keyframes reading-reveal {
     from {
       opacity: 0;
-      transform: translateY(-4px);
+      transform: translateY(-4px) scale(0.98);
     }
   }
   .settings-head,
@@ -465,6 +487,7 @@ const adjustments = [
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 3px;
     background: var(--surface-subtle);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-control);
     padding: 3px;
     margin: 0.45rem 0 0.15rem;
@@ -472,6 +495,12 @@ const adjustments = [
   }
   #reading-panel .segments button[aria-pressed="true"] {
     background: var(--accent);
+    color: var(--paper);
+    font-weight: 600;
+    box-shadow: var(--shadow-card);
+  }
+  #reading-panel .segments button[aria-pressed="true"]:hover:not(:disabled) {
+    background: var(--accent-hover);
     color: var(--paper);
   }
   output,
@@ -529,17 +558,65 @@ const adjustments = [
   }
   .range input::-webkit-slider-thumb {
     appearance: none;
-    width: 16px;
-    height: 16px;
+    width: 18px;
+    height: 18px;
     border-radius: 50%;
+    border: 2px solid var(--surface-elevated);
     background: var(--accent);
+    box-shadow: var(--shadow-card), 0 0 0 1px var(--accent);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
   }
   .range input::-moz-range-thumb {
-    width: 16px;
-    height: 16px;
-    border: none;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--surface-elevated);
     border-radius: 50%;
     background: var(--accent);
+    box-shadow: var(--shadow-card), 0 0 0 1px var(--accent);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      transform var(--dur-fast) var(--ease-out);
+  }
+  .range input:hover::-webkit-slider-thumb {
+    background: var(--accent-hover);
+  }
+  .range input:hover::-moz-range-thumb {
+    background: var(--accent-hover);
+  }
+  .range input:active::-webkit-slider-thumb {
+    box-shadow: var(--shadow-card), 0 0 0 5px var(--focus-ring);
+  }
+  .range input:active::-moz-range-thumb {
+    box-shadow: var(--shadow-card), 0 0 0 5px var(--focus-ring);
+  }
+  .range input:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  .range input:focus-visible::-webkit-slider-thumb {
+    box-shadow: var(--shadow-card), 0 0 0 4px var(--focus-ring);
+  }
+  .range input:focus-visible::-moz-range-thumb {
+    box-shadow: var(--shadow-card), 0 0 0 4px var(--focus-ring);
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .range input:hover::-webkit-slider-thumb {
+      transform: scale(1.12);
+    }
+    .range input:hover::-moz-range-thumb {
+      transform: scale(1.12);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .range input:active::-webkit-slider-thumb {
+      transform: scale(1.18);
+    }
+    .range input:active::-moz-range-thumb {
+      transform: scale(1.18);
+    }
   }
   .reading-preview {
     border-block: 1px solid var(--line);
@@ -557,10 +634,15 @@ const adjustments = [
     width: 100%;
     padding-inline: 0.5rem;
     justify-content: flex-start;
+    border: 1px solid transparent;
+  }
+  #reading-panel #reading-focus:hover {
+    border-color: var(--border-subtle);
   }
   #reading-panel #reading-focus[aria-pressed="true"] {
     color: var(--accent);
     background: var(--surface-selected);
+    border-color: var(--accent);
   }
   #reading-focus kbd {
     margin-left: auto;

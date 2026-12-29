@@ -23,6 +23,7 @@ kbd {
   color: var(--ink);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-control);
+  -webkit-tap-highlight-color: transparent;
   transition:
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
@@ -49,6 +50,15 @@ kbd {
 .select-trigger:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+  box-shadow: 0 0 0 4px var(--focus-ring);
+}
+.select-trigger > :not(.select-chevron) {
+  transition: transform var(--dur-press) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .select-trigger:not(.theme):not(.language):not(:disabled):active > :not(.select-chevron) {
+    transform: scale(0.97);
+  }
 }
 .select-chevron,
 .select-check {
@@ -86,6 +96,12 @@ kbd {
   box-shadow: var(--shadow-popover);
   color: var(--ink);
   font: 400 0.9rem/1.4 var(--sans);
+  --select-offset: -3px;
+  transform-origin: top center;
+}
+.select-panel[data-placement="top"] {
+  --select-offset: 3px;
+  transform-origin: bottom center;
 }
 .select-header {
   padding: 0.55rem 0.65rem 0.3rem;
@@ -99,13 +115,13 @@ kbd {
   text-transform: none;
   letter-spacing: 0.04em;
 }
-.select-panel:popover-open {
+.select-panel[data-placement]:popover-open {
   animation: select-reveal var(--dur-fast) var(--ease-out);
 }
 @keyframes select-reveal {
   from {
     opacity: 0;
-    transform: translateY(-2px);
+    transform: translateY(var(--select-offset, -3px)) scale(0.98);
   }
 }
 .select-panel [role="option"] {
@@ -116,6 +132,9 @@ kbd {
   padding: 0.45rem 0.65rem;
   border-radius: var(--radius-control);
   cursor: pointer;
+  transition:
+    background-color var(--dur-press) var(--ease-out),
+    color var(--dur-press) var(--ease-out);
 }
 .select-panel [role="option"]:hover {
   background: var(--surface-hover);

@@ -51,6 +51,7 @@
   .page-column {
     animation: none !important;
     opacity: 1 !important;
+    transform: none !important;
   }
   .select-panel,
   .mast,

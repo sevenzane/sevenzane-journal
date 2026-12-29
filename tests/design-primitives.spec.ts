@@ -672,3 +672,377 @@ test("shortcut keycaps stay single-line inside their controls", async ({
     );
   }
 });
+
+function parseColorComponents(value: string): [number, number, number, number] {
+  if (value.startsWith("color(srgb")) {
+    const parts = value
+      .slice(value.indexOf("(") + 1, -1)
+      .replace(/^srgb\s+/, "")
+      .replace("/", " ")
+      .trim()
+      .split(/\s+/)
+      .map(Number);
+    return [parts[0] * 255, parts[1] * 255, parts[2] * 255, parts[3] ?? 1];
+  }
+  const parts = value
+    .slice(value.indexOf("(") + 1, -1)
+    .split(/[\s,/]+/)
+    .filter(Boolean)
+    .map(Number);
+  return [parts[0], parts[1], parts[2], parts[3] ?? 1];
+}
+
+test("glass masthead blurs, tints per theme, and tracks scrolled state", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  const mast = page.locator(".mast");
+
+  for (const theme of ["light", "dark"] as const) {
+    await chooseTheme(page, theme);
+    await page.evaluate(() =>
+      window.scrollTo({ top: 0, behavior: "instant" }),
+    );
+    await expect
+      .poll(() => mast.evaluate((el) => el.hasAttribute("data-scrolled")))
+      .toBe(false);
+    await expect(mast).toHaveCSS("box-shadow", "none");
+
+    const resting = await mast.evaluate((el) => {
+      const css = getComputedStyle(el);
+      return {
+        background: css.backgroundColor,
+        backdropFilter: css.backdropFilter,
+        height: el.getBoundingClientRect().height,
+      };
+    });
+    expect(resting.backdropFilter).toContain("blur(10px)");
+    expect(resting.height).toBe(76);
+    const [r, g, b, alpha] = parseColorComponents(resting.background);
+    if (theme === "light") {
+      expect(r).toBeCloseTo(252, 0);
+      expect(g).toBeCloseTo(251, 0);
+      expect(b).toBeCloseTo(248, 0);
+      expect(alpha).toBeCloseTo(0.88, 2);
+    } else {
+      expect(r).toBeCloseTo(27, 0);
+      expect(g).toBeCloseTo(27, 0);
+      expect(b).toBeCloseTo(35, 0);
+      expect(alpha).toBeCloseTo(0.82, 2);
+    }
+
+    await page.evaluate(() => window.scrollTo(0, 400));
+    await expect(mast).toHaveAttribute("data-scrolled", "true");
+    await expect
+      .poll(() => mast.evaluate((el) => getComputedStyle(el).boxShadow))
+      .not.toBe("none");
+    expect(Math.abs((await mast.boundingBox())!.y)).toBeLessThan(1);
+
+    await page.evaluate(() =>
+      window.scrollTo({ top: 0, behavior: "instant" }),
+    );
+    await expect
+      .poll(() => mast.evaluate((el) => el.hasAttribute("data-scrolled")))
+      .toBe(false);
+    await expect(mast).toHaveCSS("box-shadow", "none");
+  }
+});
+
+test("select menus share one direction-aware keyframe and clean up placement", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+
+  const panelState = (selector: string) =>
+    page.evaluate((panelSelector) => {
+      const panel = document.querySelector<HTMLElement>(panelSelector)!;
+      const css = getComputedStyle(panel);
+      const [originX, originY] = css.transformOrigin
+        .split(/\s+/)
+        .map((part) => parseFloat(part));
+      const boxWidth = panel.offsetWidth;
+      const boxHeight = panel.offsetHeight;
+      return {
+        placement: panel.getAttribute("data-placement"),
+        animationNames: css.animationName.split(",").map((name) => name.trim()),
+        duration: css.animationDuration,
+        originX,
+        originY,
+        boxWidth,
+        boxHeight,
+        offset: css.getPropertyValue("--select-offset").trim(),
+      };
+    }, selector);
+
+  const themePanel = page.locator("#theme-options");
+  await page.locator("#theme").click();
+  await expect(themePanel).toBeVisible();
+  const bottom = await panelState("#theme-options");
+  expect(bottom.placement).toBe("bottom");
+  expect(bottom.animationNames).toEqual(["select-reveal"]);
+  expect(bottom.duration).toBe("0.14s");
+  expect(bottom.offset).toBe("-3px");
+  expect(Math.abs(bottom.originX - bottom.boxWidth / 2)).toBeLessThan(1);
+  expect(Math.abs(bottom.originY)).toBeLessThan(0.5);
+  await page.keyboard.press("Escape");
+  await expect(themePanel).toBeHidden();
+  expect(await themePanel.getAttribute("data-placement")).toBeNull();
+
+  // Shorten the viewport so the search footer sits near the bottom edge and the
+  // language list flips above its trigger without changing its animation.
+  await page.setViewportSize({ width: 1440, height: 500 });
+  await page.locator("#open").click();
+  await expect(page.locator("#site-search")).toBeVisible();
+  await page.locator("#site-search input").fill("learning");
+  await expect.poll(() => page.locator("#results a").count()).toBeGreaterThanOrEqual(3);
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const rect = document.getElementById("search-language")!.getBoundingClientRect();
+        return innerHeight - rect.bottom;
+      }),
+    )
+    .toBeLessThan(40);
+
+  const languagePanel = page.locator("#search-language-options");
+  await page.locator("#search-language").click();
+  await expect(languagePanel).toBeVisible();
+  const top = await panelState("#search-language-options");
+  expect(top.placement).toBe("top");
+  expect(top.animationNames).toEqual(["select-reveal"]);
+  expect(top.duration).toBe("0.14s");
+  expect(top.offset).toBe("3px");
+  expect(Math.abs(top.originX - top.boxWidth / 2)).toBeLessThan(1);
+  expect(Math.abs(top.originY - top.boxHeight)).toBeLessThan(1);
+  await page.keyboard.press("Escape");
+  await expect(languagePanel).toBeHidden();
+  expect(await languagePanel.getAttribute("data-placement")).toBeNull();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#site-search")).toBeHidden();
+});
+
+type PageEnterWindow = Window & {
+  __pageEnter?: {
+    names: string[];
+    transforms: string[];
+    progressTops: number[];
+  };
+};
+
+async function installPageEnterProbe(page: Page) {
+  await page.evaluate(() => {
+    const state = {
+      names: [] as string[],
+      transforms: [] as string[],
+      progressTops: [] as number[],
+    };
+    (window as PageEnterWindow).__pageEnter = state;
+    document.addEventListener("animationstart", (event) => {
+      const target = event.target as HTMLElement | null;
+      if (!target?.classList?.contains("page-column")) return;
+      const column = target;
+      state.names.push(event.animationName);
+      state.transforms.push(getComputedStyle(column).transform);
+      const trackProgress = () => {
+        const progress = document.getElementById("reading-progress");
+        if (!column.isConnected || !column.classList.contains("page-enter"))
+          return;
+        if (progress) state.progressTops.push(progress.getBoundingClientRect().top);
+        requestAnimationFrame(trackProgress);
+      };
+      requestAnimationFrame(trackProgress);
+    });
+  });
+}
+
+async function resetPageEnterProbe(page: Page) {
+  await page.evaluate(() => {
+    const state = (window as PageEnterWindow).__pageEnter!;
+    state.names.length = 0;
+    state.transforms.length = 0;
+    state.progressTops.length = 0;
+  });
+}
+
+function pageEnterSnapshot(page: Page) {
+  return page.evaluate(() => {
+    const state = (window as PageEnterWindow).__pageEnter!;
+    return {
+      names: [...state.names],
+      transforms: [...state.transforms],
+      progressTops: [...state.progressTops],
+    };
+  });
+}
+
+test("ClientRouter page-enter lifts collections, fades readers opacity-only, and cleans up", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await installPageEnterProbe(page);
+
+  await page.locator('#nav a[href="/articles/"]').click();
+  await expect(page).toHaveURL(/\/articles\/$/);
+  await expect
+    .poll(async () => (await pageEnterSnapshot(page)).names.length)
+    .toBe(1);
+  await expect(page.locator(".page-column")).not.toHaveClass(/page-enter/);
+  await expect(page.locator(".page-column")).toHaveCSS("transform", "none");
+  const collection = await pageEnterSnapshot(page);
+  expect(collection.names).toEqual(["page-fade"]);
+
+  await resetPageEnterProbe(page);
+  await page.locator('a[href="/articles/gradient-descent/"]').first().click();
+  await expect(page).toHaveURL(/\/articles\/gradient-descent\/$/);
+  await expect(page.locator("#reading-progress")).toHaveCount(1);
+  await expect
+    .poll(async () => (await pageEnterSnapshot(page)).progressTops.length)
+    .toBeGreaterThan(2);
+  await expect(page.locator(".page-column")).not.toHaveClass(/page-enter/);
+  await expect(page.locator(".page-column")).toHaveCSS("transform", "none");
+  const reader = await pageEnterSnapshot(page);
+  expect(reader.names).toEqual(["page-fade-opacity"]);
+  expect(reader.transforms).toEqual(["none"]);
+  for (const top of reader.progressTops) {
+    expect(Math.abs(top - 76), "reader progress stays pinned to viewport").toBeLessThan(
+      0.5,
+    );
+  }
+});
+
+test("ClientRouter page-enter uses the opacity-only reduced-motion keyframe", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await installPageEnterProbe(page);
+
+  await page.locator('#nav a[href="/articles/"]').click();
+  await expect(page).toHaveURL(/\/articles\/$/);
+  await expect
+    .poll(async () => (await pageEnterSnapshot(page)).names)
+    .toEqual(["page-fade-reduced"]);
+  await expect(page.locator(".page-column")).not.toHaveClass(/page-enter/);
+  await expect(page.locator(".page-column")).toHaveCSS("transform", "none");
+});
+
+test("press detents scale inner masthead children only and stop under reduced motion", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(gradient);
+
+  const pressSnapshot = (selector: string) =>
+    page.evaluate((sel) => {
+      const el = document.querySelector<HTMLElement>(sel)!;
+      const box = el.getBoundingClientRect();
+      const children = [...el.children].filter(
+        (child) =>
+          !child.classList.contains("select-chevron") &&
+          getComputedStyle(child).display !== "none",
+      );
+      return {
+        width: box.width,
+        height: box.height,
+        transform: getComputedStyle(el).transform,
+        transitionDuration: getComputedStyle(el).transitionDuration,
+        childTransforms: children.map((child) => getComputedStyle(child).transform),
+      };
+    }, selector);
+
+  const releasePointer = async () => {
+    await page.mouse.move(2, 400);
+    await page.mouse.up();
+    await page.keyboard.press("Escape");
+  };
+
+  for (const { selector, scale } of [
+    { selector: "#reading-toggle", scale: "matrix(0.96, 0, 0, 0.96, 0, 0)" },
+    { selector: "#theme", scale: "matrix(0.96, 0, 0, 0.96, 0, 0)" },
+    { selector: "#open", scale: "matrix(0.97, 0, 0, 0.97, 0, 0)" },
+  ]) {
+    await page.locator(selector).hover();
+    await page.mouse.down();
+    if (selector === "#open")
+      await expect(page.locator("#open")).toHaveCSS("transition-duration", "0.14s");
+    await expect
+      .poll(async () => {
+        const snap = await pressSnapshot(selector);
+        return (
+          snap.childTransforms.length > 0 &&
+          snap.childTransforms.every((transform) => transform === scale)
+        );
+      })
+      .toBe(true);
+    const pressed = await pressSnapshot(selector);
+    expect(pressed.width, `${selector} width while pressed`).toBeGreaterThanOrEqual(44);
+    expect(pressed.height, `${selector} height while pressed`).toBeGreaterThanOrEqual(44);
+    expect(pressed.transform, `${selector} outer box never scales`).toBe("none");
+    if (selector === "#open") expect(pressed.transitionDuration).toBe("0.14s");
+    await releasePointer();
+  }
+
+  // Catch #back-to-top on the very frame it unhides, before entrance settles.
+  await page.evaluate(() =>
+    window.scrollTo({ top: 0, behavior: "instant" }),
+  );
+  await expect(page.locator("#back-to-top")).toBeHidden();
+  const revealSamples = await page.evaluate(
+    () =>
+      new Promise<{ width: number; height: number; name: string }[]>((resolve) => {
+        const back = document.getElementById("back-to-top")!;
+        const samples: { width: number; height: number; name: string }[] = [];
+        const observer = new MutationObserver(() => {
+          if (back.hidden) return;
+          observer.disconnect();
+          const measure = () => {
+            const box = back.getBoundingClientRect();
+            samples.push({
+              width: box.width,
+              height: box.height,
+              name: getComputedStyle(back).animationName,
+            });
+          };
+          measure();
+          let frames = 0;
+          const nextFrame = () => {
+            measure();
+            if (++frames < 4) requestAnimationFrame(nextFrame);
+            else resolve(samples);
+          };
+          requestAnimationFrame(nextFrame);
+        });
+        observer.observe(back, { attributes: true, attributeFilter: ["hidden"] });
+        window.scrollTo({ top: 600, behavior: "instant" });
+      }),
+  );
+  expect(revealSamples.length).toBeGreaterThanOrEqual(2);
+  for (const sample of revealSamples) {
+    expect(sample.width).toBeGreaterThanOrEqual(44);
+    expect(sample.height).toBeGreaterThanOrEqual(44);
+  }
+  expect(revealSamples[0].name).toBe("back-to-top-in");
+
+  // Reduced motion never retains pressed or entrance transforms.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForTimeout(50);
+  for (const selector of ["#reading-toggle", "#theme", "#back-to-top"]) {
+    await page.locator(selector).hover();
+    await page.mouse.down();
+    const pressed = await pressSnapshot(selector);
+    expect(pressed.width).toBeGreaterThanOrEqual(44);
+    expect(pressed.height).toBeGreaterThanOrEqual(44);
+    expect(pressed.transform, `${selector} reduced-motion outer transform`).toBe("none");
+    for (const transform of pressed.childTransforms)
+      expect(transform, `${selector} reduced-motion child transform`).toBe("none");
+    await releasePointer();
+  }
+});

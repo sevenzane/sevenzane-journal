@@ -50,6 +50,7 @@ export function bindDropdown(
     const below = height - rect.bottom - gap - edge;
     const above = rect.top - gap - edge;
     const flip = below < panel.scrollHeight + 2 && above > below;
+    panel.dataset.placement = flip ? "top" : "bottom";
     panel.style.maxHeight = Math.max(0, flip ? above : below) + "px";
     panel.style.left =
       Math.max(edge, Math.min(rect.left, width - panel.offsetWidth - edge)) +
@@ -89,6 +90,7 @@ export function bindDropdown(
     (event) => {
       const opening = (event as ToggleEvent).newState === "open";
       trigger.setAttribute("aria-expanded", String(opening));
+      if (!opening) delete panel.dataset.placement;
     },
     { signal },
   );

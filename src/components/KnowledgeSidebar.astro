@@ -683,12 +683,12 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     color: var(--ink);
   }
   #tree-drawer[open] {
-    animation: drawer-enter var(--dur-base) var(--ease-out);
+    animation: drawer-enter var(--dur-base) var(--ease-settle);
   }
   @keyframes drawer-enter {
     from {
       opacity: 0;
-      transform: translateX(-16px);
+      transform: translateX(-24px);
     }
   }
   #tree-drawer #knowledge-sidebar,
@@ -733,6 +733,13 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     height: 44px;
     border-radius: var(--radius-control);
     margin-right: 0;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
   }
   label {
     display: block;
@@ -745,6 +752,10 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     left: 0.7rem;
     transform: translateY(-50%);
     color: var(--muted);
+    transition: color var(--dur-fast) var(--ease-out);
+  }
+  label:focus-within :global(svg) {
+    color: var(--accent);
   }
   .sort-line :global(.select-trigger) {
     flex: 1;
@@ -760,7 +771,11 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     padding: 0 0.6rem;
     transition:
       border-color var(--dur-fast) var(--ease-out),
-      background-color var(--dur-fast) var(--ease-out);
+      background-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out);
+  }
+  input:focus-visible {
+    box-shadow: 0 0 0 3px var(--focus-ring);
   }
   input:hover {
     border-color: var(--border-control);
@@ -802,6 +817,19 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     color: var(--muted);
     border-radius: 999px;
     padding: 0.26rem 0.55rem;
+    -webkit-tap-highlight-color: transparent;
+    transition:
+      color var(--dur-fast) var(--ease-out),
+      background-color var(--dur-fast) var(--ease-out),
+      border-color var(--dur-fast) var(--ease-out),
+      box-shadow var(--dur-fast) var(--ease-out),
+      transform var(--dur-press) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .tree-head button:not(:disabled):active,
+    .tree-tags button:not(:disabled):active {
+      transform: scale(0.96);
+    }
   }
   .tree-tags button:hover {
     background: var(--surface-hover);
