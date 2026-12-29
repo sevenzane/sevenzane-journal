@@ -72,6 +72,153 @@ async function fits(page: Page) {
   ).toBe(true);
 }
 
+async function motionDurations(page: Page) {
+  return page.evaluate(() => {
+    const tokens = [
+      "--dur-press",
+      "--dur-fast",
+      "--dur-base",
+      "--dur-slow",
+      "--dur-panel",
+    ];
+    const root = getComputedStyle(document.documentElement);
+    return tokens.map((token) => {
+      const value = root.getPropertyValue(token).trim();
+      const amount = parseFloat(value);
+      return value.endsWith("ms") ? amount : amount * 1000;
+    });
+  });
+}
+
+async function resolvedTokens(page: Page) {
+  return page.evaluate(() => {
+    const read = (setup: (el: HTMLElement) => void, property: string) => {
+      const el = document.createElement("span");
+      el.style.position = "absolute";
+      el.style.visibility = "hidden";
+      setup(el);
+      document.body.append(el);
+      const value = getComputedStyle(el).getPropertyValue(property).trim();
+      el.remove();
+      return value;
+    };
+    const color = (token: string) =>
+      read((el) => el.style.setProperty("color", `var(${token})`), "color");
+    const background = (token: string) =>
+      read(
+        (el) => el.style.setProperty("background-color", `var(${token})`),
+        "background-color",
+      );
+    const border = (token: string) =>
+      read(
+        (el) =>
+          el.style.setProperty("border", `1px solid var(${token})`),
+        "border-top-color",
+      );
+    const shadow = (token: string) =>
+      read((el) => el.style.setProperty("box-shadow", `var(${token})`), "box-shadow");
+    return {
+      mono: read(
+        (el) => el.style.setProperty("font-family", "var(--mono)"),
+        "font-family",
+      ),
+      success: color("--status-success"),
+      successBg: background("--status-success-bg"),
+      successBorder: border("--status-success-border"),
+      danger: color("--status-danger"),
+      dangerBg: background("--status-danger-bg"),
+      dangerBorder: border("--status-danger-border"),
+      warning: color("--status-warning"),
+      warningBg: background("--status-warning-bg"),
+      warningBorder: border("--status-warning-border"),
+      info: color("--status-info"),
+      infoBg: background("--status-info-bg"),
+      infoBorder: border("--status-info-border"),
+      surfaceGlass: background("--surface-glass"),
+      accentWash: background("--accent-wash"),
+      borderHairline: border("--border-hairline"),
+      focusRing: read(
+        (el) => el.style.setProperty("outline", "2px solid var(--focus-ring)"),
+        "outline-color",
+      ),
+      shadowCard: shadow("--shadow-card"),
+      shadowCardHover: shadow("--shadow-card-hover"),
+      shadowPopover: shadow("--shadow-popover"),
+      shadowDialog: shadow("--shadow-dialog"),
+    };
+  });
+}
+
+async function keycapGeometry(page: Page, selector: string, container: string) {
+  return page.evaluate(
+    ({ selector, container }) => {
+      const kbd = document.querySelector<HTMLElement>(selector);
+      const host = kbd?.closest<HTMLElement>(container);
+      if (!kbd || !host) throw new Error(`Missing ${selector} inside ${container}`);
+      const box = kbd.getBoundingClientRect();
+      const hostBox = host.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(kbd);
+      const textRects = [...range.getClientRects()].filter(
+        (rect) => rect.width > 0 && rect.height > 0,
+      );
+      return {
+        box: {
+          left: box.left,
+          top: box.top,
+          right: box.right,
+          bottom: box.bottom,
+        },
+        host: {
+          left: hostBox.left,
+          top: hostBox.top,
+          right: hostBox.right,
+          bottom: hostBox.bottom,
+        },
+        textRects: textRects.map((rect) => ({
+          left: rect.left,
+          right: rect.right,
+          top: rect.top,
+          bottom: rect.bottom,
+        })),
+        scrollWidth: kbd.scrollWidth,
+        clientWidth: kbd.clientWidth,
+      };
+    },
+    { selector, container },
+  );
+}
+
+function expectKeycapFits(
+  geometry: Awaited<ReturnType<typeof keycapGeometry>>,
+  label: string,
+) {
+  expect(geometry.textRects, `${label}: one line of text`).toHaveLength(1);
+  const [text] = geometry.textRects;
+  expect(text.left, `${label}: text inside keycap left`).toBeGreaterThanOrEqual(
+    geometry.box.left - 0.5,
+  );
+  expect(text.right, `${label}: text inside keycap right`).toBeLessThanOrEqual(
+    geometry.box.right + 0.5,
+  );
+  expect(geometry.box.left, `${label}: inside host left`).toBeGreaterThanOrEqual(
+    geometry.host.left - 0.5,
+  );
+  expect(geometry.box.right, `${label}: inside host right`).toBeLessThanOrEqual(
+    geometry.host.right + 0.5,
+  );
+  expect(geometry.box.top, `${label}: inside host top`).toBeGreaterThanOrEqual(
+    geometry.host.top - 0.5,
+  );
+  expect(geometry.box.bottom, `${label}: inside host bottom`).toBeLessThanOrEqual(
+    geometry.host.bottom + 0.5,
+  );
+  expect(
+    geometry.scrollWidth,
+    `${label}: keycap does not overflow its text`,
+  ).toBeLessThanOrEqual(geometry.clientWidth + 1);
+}
+
 test("select triggers rest calm and keep hover and press neutral", async ({
   page,
 }) => {
@@ -396,4 +543,132 @@ test("counts and taxonomy chips read as plain metadata and navigation", async ({
   const chipBox = (await chip.boundingBox())!;
   expect(chipBox.height).toBeGreaterThanOrEqual(44);
   await fits(page);
+});
+
+test("motion tokens step with the reduced-motion preference", async ({ page }) => {
+  await page.goto("/");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await motionDurations(page)).toEqual([110, 140, 200, 280, 340]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await motionDurations(page)).toEqual([0, 0, 0, 0, 0]);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+});
+
+test("typography, status, chrome and shadow tokens resolve in both themes", async ({
+  page,
+}) => {
+  await page.goto("/");
+  for (const theme of ["light", "dark"] as const) {
+    await chooseTheme(page, theme);
+    const tokens = await resolvedTokens(page);
+    expect(tokens.mono).toContain("ui-monospace");
+    expect(tokens.mono).toContain("Menlo");
+    expect(tokens.mono).not.toContain("var(");
+    if (theme === "light") {
+      expect(tokens).toMatchObject({
+        success: "rgb(45, 98, 85)",
+        successBg: "rgb(237, 245, 241)",
+        successBorder: "rgb(66, 119, 106)",
+        danger: "rgb(154, 61, 18)",
+        dangerBg: "rgb(252, 240, 233)",
+        dangerBorder: "rgb(182, 80, 32)",
+        warning: "rgb(133, 77, 14)",
+        warningBg: "rgb(251, 245, 230)",
+        warningBorder: "rgb(161, 98, 7)",
+        info: "rgb(63, 83, 107)",
+        infoBg: "rgb(239, 242, 245)",
+        infoBorder: "rgb(100, 116, 138)",
+        surfaceGlass: "rgba(252, 251, 248, 0.84)",
+        accentWash: "rgba(104, 80, 152, 0.09)",
+        borderHairline: "rgba(36, 35, 48, 0.08)",
+        focusRing: "rgba(104, 80, 152, 0.28)",
+      });
+      expect(tokens.shadowCard).toContain("rgba(24, 20, 40");
+      expect(tokens.shadowCardHover).toContain("rgba(24, 20, 40");
+    } else {
+      expect(tokens).toMatchObject({
+        success: "rgb(138, 191, 171)",
+        successBg: "rgb(30, 45, 43)",
+        successBorder: "rgb(138, 191, 171)",
+        danger: "rgb(255, 164, 108)",
+        dangerBg: "rgb(51, 37, 33)",
+        dangerBorder: "rgb(255, 164, 108)",
+        warning: "rgb(242, 201, 125)",
+        warningBg: "rgb(49, 41, 28)",
+        warningBorder: "rgb(217, 169, 89)",
+        info: "rgb(162, 178, 200)",
+        infoBg: "rgb(35, 41, 52)",
+        infoBorder: "rgb(162, 178, 200)",
+        surfaceGlass: "rgba(27, 27, 35, 0.82)",
+        accentWash: "rgba(193, 171, 242, 0.12)",
+        borderHairline: "rgba(243, 240, 235, 0.09)",
+        focusRing: "rgba(193, 171, 242, 0.34)",
+      });
+      expect(tokens.shadowCard).toContain("rgba(0, 0, 0");
+      expect(tokens.shadowCardHover).toContain("rgba(0, 0, 0");
+    }
+    expect(tokens.shadowCard).not.toBe("none");
+    expect(tokens.shadowCardHover).not.toBe("none");
+  }
+  await fits(page);
+});
+
+test("print resets status, glass, hairline and shadow tokens", async ({ page }) => {
+  await page.goto("/");
+  await chooseTheme(page, "dark");
+  await page.emulateMedia({ media: "print" });
+  const tokens = await resolvedTokens(page);
+  expect(tokens).toMatchObject({
+    success: "rgb(0, 0, 0)",
+    successBg: "rgb(245, 245, 245)",
+    successBorder: "rgb(102, 102, 102)",
+    danger: "rgb(0, 0, 0)",
+    dangerBg: "rgb(245, 245, 245)",
+    dangerBorder: "rgb(102, 102, 102)",
+    warning: "rgb(0, 0, 0)",
+    warningBg: "rgb(245, 245, 245)",
+    warningBorder: "rgb(102, 102, 102)",
+    info: "rgb(0, 0, 0)",
+    infoBg: "rgb(245, 245, 245)",
+    infoBorder: "rgb(102, 102, 102)",
+    surfaceGlass: "rgb(255, 255, 255)",
+    accentWash: "rgba(0, 0, 0, 0)",
+    borderHairline: "rgb(204, 204, 204)",
+    focusRing: "rgba(0, 0, 0, 0)",
+    shadowCard: "none",
+    shadowCardHover: "none",
+    shadowPopover: "none",
+    shadowDialog: "none",
+  });
+  await page.emulateMedia({ media: null });
+});
+
+test("shortcut keycaps stay single-line inside their controls", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1051, height: 800 });
+  await page.goto("/");
+  const openKbd = page.locator("#open kbd");
+  await expect(openKbd).toBeVisible();
+  expectKeycapFits(
+    await keycapGeometry(page, "#open kbd", "#open"),
+    "#open kbd at 1051px",
+  );
+  await page.setViewportSize({ width: 1050, height: 800 });
+  await expect(openKbd).toBeHidden();
+
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(gradient);
+    await page.locator("#reading-toggle").click();
+    const panel = page.locator("#reading-panel");
+    await expect(panel).toBeVisible();
+    const focus = page.locator("#reading-focus");
+    await expect(focus).toBeVisible();
+    await expect(focus.locator("kbd")).toBeVisible();
+    expectKeycapFits(
+      await keycapGeometry(page, "#reading-focus kbd", "#reading-panel"),
+      `#reading-focus kbd at ${width}px`,
+    );
+  }
 });

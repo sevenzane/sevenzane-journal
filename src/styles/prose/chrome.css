@@ -1,0 +1,326 @@
+.reader h1 {
+  margin: 1rem 0;
+  font-size: calc(clamp(2.1rem, 4vw, 3rem) * var(--font-scale));
+}
+.reader
+  :is(.meta, .links, .summary, .toc, .panel, table, figcaption, .chapters) {
+  font-family: var(--sans);
+}
+.summary {
+  font-size: calc(1.08rem * var(--font-scale));
+  line-height: var(--reading-leading);
+}
+.reader .links {
+  margin: 1rem 0 0.35rem;
+}
+.reader .links .series-link:not(:last-child) {
+  padding-inline-end: 0.7rem;
+  margin-inline-end: 0.15rem;
+  border-inline-end: 1px solid var(--line);
+}
+.article-toolbar,
+.resume-banner {
+  font: 500 0.85rem/1.4 var(--sans);
+  color: var(--muted);
+  margin-bottom: 1rem;
+}
+.article-toolbar {
+  border-bottom: 1px solid var(--border-subtle);
+  padding-bottom: 0.25rem;
+}
+.reader-buttons,
+.resume-banner:not([hidden]),
+.citation-label {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.article-toolbar button,
+.resume-banner button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  min-width: 44px;
+  padding-inline: 0.55rem;
+  border-radius: var(--radius-control);
+}
+.article-toolbar svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+.article-toolbar button:hover,
+.resume-banner button:hover {
+  background: var(--surface-hover);
+  color: var(--ink);
+}
+.article-toolbar :is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: var(--surface-selected);
+  color: var(--accent);
+}
+.article-toolbar [aria-pressed="true"] svg {
+  fill: currentColor;
+}
+.resume-banner:not([hidden]) {
+  flex-wrap: wrap;
+  padding-inline: 0.65rem;
+}
+.resume-banner > span,
+.citation-label strong {
+  margin-right: auto;
+}
+.resume-banner [data-resume],
+.citation-label button,
+.manual-copy a {
+  color: var(--accent);
+}
+.citation-panel,
+.manual-copy,
+.resume-banner {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+.citation-panel,
+.manual-copy {
+  color: var(--ink);
+  padding: 0.3rem 1rem 1rem;
+}
+.citation-panel {
+  margin: 0.3rem 0 0.6rem;
+}
+.citation-panel pre {
+  font: 400 0.83rem/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.citation-panel [data-citation="plainText"] {
+  font-family: var(--sans);
+}
+.manual-copy {
+  margin: auto;
+  width: min(34rem, 100% - 2rem);
+}
+.manual-copy textarea {
+  width: 100%;
+  max-height: 50dvh;
+  resize: vertical;
+  font: 400 0.85rem/1.5 var(--mono);
+  padding: 0.5rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+}
+.manual-copy a:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: underline;
+}
+@container article (max-width: 450px) {
+  .reader-buttons {
+    justify-content: space-between;
+    gap: 0;
+    font-size: 0.8rem;
+  }
+  .reader-buttons button {
+    padding-inline: 0.25rem;
+  }
+  .reader-buttons svg {
+    display: none;
+  }
+  .resume-banner:not([hidden]) {
+    gap: 0;
+    padding-inline: 0.35rem;
+    font-size: 0.8rem;
+  }
+}
+.toc {
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+aside.toc {
+  position: sticky;
+  top: calc(var(--mast-h) + 1.5rem);
+  align-self: start;
+  max-height: calc(100dvh - var(--mast-h) - 2.5rem);
+  overflow: auto;
+}
+.toc a {
+  display: block;
+  padding: 0.42rem 0 0.42rem 0.9rem;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+.toc a:hover {
+  /* Neutral hover: readable ink and a control-grade edge, never an accent wash. */
+  color: var(--ink);
+  border-left-color: var(--border-control);
+}
+.toc a.active,
+.toc a[aria-current="location"] {
+  /* Parity with the left tree's current row: accent text, an inset accent
+     bar and weight, on the same quiet surface — no heavy background. */
+  color: var(--accent);
+  font-weight: 600;
+  border-left-color: transparent;
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.toc strong {
+  display: block;
+  margin-bottom: 0.8rem;
+}
+.toc .sub {
+  padding-left: 1.75rem;
+}
+details.toc {
+  display: none;
+  /* Keep the inline contents above the math that follows it. */
+  position: relative;
+  z-index: 1;
+}
+details.toc summary {
+  min-height: 44px;
+  padding-block: 0.55rem;
+}
+details.toc a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.chapters {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.chapters [rel="next"] {
+  margin-left: auto;
+  text-align: right;
+}
+
+.chapters {
+  border-top: 1px solid var(--line);
+  margin-top: 2rem;
+  padding: 1.5rem 0;
+  font-size: 0.93rem;
+  color: var(--accent);
+}
+.chapters a {
+  max-width: 47%;
+}
+
+@container page (max-width: 930px) {
+  aside.toc {
+    display: none;
+  }
+  details.toc {
+    display: block;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 1rem;
+  }
+}
+
+/* Tighten the header stack on small screens so the body starts higher. */
+@media (max-width: 620px) {
+  .reader h1 {
+    margin: 0.4rem 0;
+  }
+  .reader .summary {
+    margin: 0.35rem 0;
+  }
+  .reader .links {
+    margin: 0.2rem 0 0;
+  }
+  .reader .links .series-link:not(:last-child) {
+    padding-inline-end: 0;
+    margin-inline-end: 0;
+    border-inline-end: 0;
+  }
+  .article-toolbar {
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+  details.toc {
+    padding-bottom: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .chapters a {
+    width: 100%;
+    max-width: none;
+  }
+}
+
+#reading-progress {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--mast-h);
+  z-index: 21;
+  height: 2px;
+  pointer-events: none;
+  background: var(--accent);
+  transform-origin: left;
+  transform: scaleX(0);
+}
+.prose :is(h2, h3):has(.heading-anchor) {
+  position: relative;
+  padding-inline-end: 2rem;
+}
+.heading-anchor {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 1.9rem;
+  height: 1.9rem;
+  font: 500 1.1rem/1 var(--sans);
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+/* Extend the touch target to 44px without enlarging the visible glyph. */
+.heading-anchor::before {
+  content: "";
+  position: absolute;
+  inset: -0.55rem;
+}
+@media (hover: none) {
+  .heading-anchor {
+    opacity: 0.8;
+  }
+}
+.prose :is(h2, h3):hover .heading-anchor,
+.heading-anchor:focus-visible,
+.heading-anchor:not([data-state="idle"]) {
+  opacity: 1;
+  color: var(--accent);
+}
+.related {
+  margin-top: 2rem;
+}
+.related .sectionHead {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.related h2 {
+  font-size: 1.25em;
+}
+.related > a {
+  display: grid;
+  gap: 0.25rem;
+  padding: 1rem 0;
+  line-height: 1.4;
+  border-bottom: 1px solid var(--line);
+}
+.related > a > span,
+.related .sectionHead a {
+  font: 500 0.87rem/1.5 var(--sans);
+}
+.related > a > span {
+  color: var(--muted);
+}

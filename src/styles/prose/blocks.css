@@ -1,0 +1,325 @@
+.prose pre {
+  font-size: calc(0.86rem * var(--font-scale));
+  font-family: var(--mono);
+}
+.prose pre code {
+  font-family: var(--mono);
+}
+.prose pre,
+.codebar {
+  padding: 1rem;
+  line-height: 1.65;
+  border: 1px solid var(--border-control);
+  border-radius: 0 0 var(--small) var(--small);
+}
+.codebar {
+  font: 0.85rem var(--sans);
+  display: flex;
+  justify-content: space-between;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+  border-radius: var(--small) var(--small) 0 0;
+}
+/* The bar and the block below it share one frame. */
+.codebar + pre {
+  border-top: none;
+}
+/* github-light orange (#e36209, 3.37:1), red (#d73a49, 4.42:1) and green
+   (#22863a, 4.47:1) fall below 4.5:1 on warm --paper (#fcfbf8).
+   Keep at (0,2,1) before [data-theme="dark"] (0,2,1) and @media print (0,3,1). */
+.astro-code span[style*="color:#e36209" i] {
+  color: #b34700 !important;
+}
+.astro-code span[style*="color:#d73a49" i] {
+  color: #c22536 !important;
+}
+.astro-code span[style*="color:#22863a" i] {
+  color: #1c7430 !important;
+}
+[data-theme="dark"] .astro-code,
+[data-theme="dark"] .astro-code span {
+  color: var(--shiki-dark) !important;
+  background-color: var(--shiki-dark-bg) !important;
+}
+/* github-dark comments (#6a737d) fall below 4.5:1 on its #24292e surface. */
+[data-theme="dark"] .astro-code span[style*="--shiki-dark:#6a737d" i] {
+  --shiki-dark: #9198a1 !important;
+}
+.katex {
+  overflow-wrap: normal;
+}
+.prose .katex-display {
+  max-width: 100%;
+  margin: 1.25em 0;
+  padding: 0.45rem 0;
+  overflow-x: auto;
+}
+.katex-display > .katex {
+  /* Keep the start of a centered, oversized equation within scroll reach. */
+  min-width: max-content;
+}
+.table-wrap,
+.mermaid-view {
+  display: block;
+  max-width: 100%;
+  overflow: auto;
+  padding: 0.5rem 0;
+}
+/* Zero-JS continuation cue. The shadow layers stay with the viewport while
+   the cover layers scroll with the content, so each edge only shows a fade
+   while more of the block remains beyond it. */
+.table-wrap,
+.prose .katex-display,
+.prose pre {
+  --cue-surface: var(--paper);
+  --cue-shadow: color-mix(in srgb, var(--ink) 14%, transparent);
+  background-image:
+    linear-gradient(to right, var(--cue-surface) 30%, transparent),
+    linear-gradient(to left, var(--cue-surface) 30%, transparent),
+    linear-gradient(to right, var(--cue-shadow), transparent),
+    linear-gradient(to left, var(--cue-shadow), transparent);
+  background-position: left center, right center, left center, right center;
+  background-repeat: no-repeat;
+  background-size: 2.5rem 100%, 2.5rem 100%, 0.9rem 100%, 0.9rem 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+/* Give the code block the surface its cue fades against. */
+.prose pre {
+  background-color: var(--cue-surface) !important;
+}
+[data-theme="dark"] .prose pre {
+  --cue-surface: var(--shiki-dark-bg);
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.reader :is(.table-wrap, .panel) {
+  font-size: calc(0.96rem * var(--font-scale));
+}
+.table-wrap,
+.panel {
+  line-height: 1.65;
+  margin: 1.6rem 0;
+}
+.prose td,
+.prose th {
+  padding: 0.65rem 0.8rem;
+  text-align: left;
+  border: 1px solid var(--border-control);
+  min-width: 8rem;
+}
+@media (max-width: 700px) {
+  .prose td,
+  .prose th {
+    min-width: 5.25rem;
+    padding: 0.5rem 0.55rem;
+  }
+}
+.prose thead {
+  background: var(--surface-subtle);
+}
+.panel {
+  padding: 1.2rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+.prose > .wide-content,
+.prose > astro-island > .wide-content {
+  /* Opt-in wide tier for eligible learning blocks. Ordinary prose, code and
+     tables never leave the reading measure, and an opted-in block stays at
+     the ordinary column width unless a safe breakout is available. */
+  width: 100%;
+}
+:root[data-focus="true"] .prose > .wide-content,
+:root[data-focus="true"] .prose > astro-island > .wide-content {
+  width: calc(100% + 2 * var(--focus-wide-bleed));
+  margin-inline: calc(-1 * var(--focus-wide-bleed));
+}
+.panel p:last-child {
+  margin-bottom: 0;
+}
+.callout {
+  border-inline-start: 4px solid var(--callout-border);
+  background: var(--callout-bg);
+}
+.callout.note {
+  --callout-border: var(--note-border);
+  --callout-bg: var(--note-bg);
+}
+.callout.tip {
+  --callout-border: var(--tip-border);
+  --callout-bg: var(--tip-bg);
+}
+.callout.warning {
+  --callout-border: var(--cue);
+  --callout-bg: var(--warning-bg);
+}
+.callout.concept {
+  --callout-border: var(--accent);
+  --callout-bg: var(--surface-subtle);
+}
+.callout-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.callout-head svg {
+  flex: none;
+  color: var(--callout-border);
+}
+figcaption,
+caption {
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+  padding: 0.7rem 0;
+}
+.diagram-frame {
+  container-type: inline-size;
+}
+.mermaid-view {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  min-height: 180px;
+}
+/* Responsive flowcharts switch to top-down layout below 600px. */
+@container (width < 600px) {
+  .mermaid-view[data-responsive="true"] {
+    min-height: clamp(22rem, 140cqi, 32rem);
+  }
+}
+.mermaid-view svg {
+  margin: auto;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 36rem;
+}
+.chart {
+  position: relative;
+  height: 255px;
+}
+.chart-canvas {
+  height: 100%;
+}
+.chart .figure-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.figure-message {
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+html[data-lang="zh"] .figure-message :lang(en),
+html:not([data-lang="zh"]) .figure-message :lang(zh) {
+  display: none;
+}
+.reader .simulator {
+  font-size: calc(0.88rem * var(--font-scale));
+}
+.actions button {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--small);
+  background: var(--soft);
+}
+.objective .select-trigger {
+  width: 100%;
+  margin: 0.4rem 0 1rem;
+}
+/* Keep dropdown labels in the interface face instead of the reader serif. */
+.simulator .select-trigger {
+  font-family: var(--sans);
+}
+.controls,
+.simulator dl {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+.controls input {
+  display: block;
+  width: 100%;
+  accent-color: var(--accent);
+  height: 32px;
+}
+.simulator dl {
+  grid-template-columns: repeat(4, 1fr);
+  margin: 1rem 0;
+  font-variant-numeric: tabular-nums;
+}
+.simulator dd,
+.actions strong {
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.actions {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.actions strong {
+  margin-left: auto;
+  text-align: right;
+}
+
+@media (max-width: 560px) {
+  .panel {
+    padding: 0.8rem;
+  }
+  .controls {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+  .simulator dl {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.architecture.vertical {
+  display: none;
+  width: 200px;
+  margin: auto;
+}
+@media (max-width: 620px) {
+  .architecture {
+    display: none;
+  }
+  .architecture.vertical {
+    display: block;
+  }
+}
+
+.codebar {
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.codebar button {
+  white-space: nowrap;
+}
+.simulator button {
+  font-family: inherit;
+}
+html[data-lang="zh"] .simulator:lang(en) {
+  visibility: hidden;
+}
+@media (max-width: 360px) {
+  .actions strong {
+    flex-basis: 100%;
+    text-align: left;
+  }
+  .actions button {
+    padding-inline: 0.6rem;
+  }
+}

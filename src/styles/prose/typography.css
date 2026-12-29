@@ -1,0 +1,64 @@
+/* Isolate the article body so its math cannot paint or hit-test over the
+   contents disclosure, without clipping any equation overflow. */
+.prose {
+  position: relative;
+  isolation: isolate;
+  z-index: 0;
+}
+.prose p {
+  color: inherit;
+  margin: 1em 0;
+}
+.prose h2,
+.references h2 {
+  font-size: calc(1.8rem * var(--font-scale));
+}
+.prose h3 {
+  font-size: calc(1.55rem * var(--font-scale));
+}
+@media (max-width: 700px) {
+  .references h2,
+  .prose h2 {
+    font-size: calc(1.55rem * var(--font-scale));
+  }
+  .prose h3 {
+    font-size: calc(1.4rem * var(--font-scale));
+  }
+}
+.references h2,
+.prose :is(h2, h3) {
+  margin: 1.65em 0 0.7em;
+  scroll-margin-top: calc(var(--mast-h) + 1.5rem);
+}
+.prose a,
+.references a {
+  text-decoration: underline;
+  color: var(--accent);
+}
+.prose ul,
+.prose ol,
+.references ol {
+  padding-left: 1.35em;
+  list-style: revert;
+}
+.prose blockquote {
+  padding-left: 1.25em;
+  border-left: 3px solid var(--accent);
+  font-style: italic;
+}
+.prose :not(pre) > code {
+  background: var(--soft);
+  padding: 0.1em 0.3em;
+  font-size: 0.84em;
+  font-family: var(--mono);
+}
+
+@media (max-width: 620px) {
+  .prose > :first-child {
+    margin-top: 0;
+  }
+}
+
+.prose blockquote:lang(zh) {
+  font-style: normal;
+}

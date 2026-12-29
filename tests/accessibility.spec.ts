@@ -109,6 +109,49 @@ function formatViolations(
     .join("\n");
 }
 
+function parseRgb(value: string): [number, number, number, number] {
+  const match = value.match(/^rgba?\(([^)]+)\)$/i);
+  if (!match) throw new Error(`Unsupported computed color: ${value}`);
+  const parts = match[1]
+    .split(/[\s,/]+/)
+    .filter(Boolean)
+    .map(Number);
+  if (parts.length < 3 || parts.some((part) => Number.isNaN(part))) {
+    throw new Error(`Unsupported computed color: ${value}`);
+  }
+  return [parts[0], parts[1], parts[2], parts[3] ?? 1];
+}
+
+function relativeLuminance(value: string) {
+  const [r, g, b, alpha] = parseRgb(value);
+  if (alpha !== 1) {
+    throw new Error(`Expected an opaque color, received: ${value}`);
+  }
+  const channel = (component: number) => {
+    const srgb = component / 255;
+    return srgb <= 0.04045
+      ? srgb / 12.92
+      : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrastRatio(foreground: string, background: string) {
+  const foregroundLuminance = relativeLuminance(foreground);
+  const backgroundLuminance = relativeLuminance(background);
+  const lighter = Math.max(foregroundLuminance, backgroundLuminance);
+  const darker = Math.min(foregroundLuminance, backgroundLuminance);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+async function chooseTheme(page: Page, theme: "light" | "dark") {
+  await page.locator("#theme").click();
+  await page
+    .locator(`#theme-options [role="option"][data-value="${theme}"]`)
+    .click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+}
+
 async function expectNoAxeViolations(page: Page, context: string) {
   await settle(page);
   const { violations } = await new AxeBuilder({ page })
@@ -553,4 +596,74 @@ test("axe: full component showcase passes on the development server", async ({
   await simulator.scrollIntoViewIfNeeded();
   await expect(simulator).toBeVisible();
   await expectNoAxeViolations(page, "development showcase components");
+});
+
+test("code tokens meet WCAG AA contrast in both themes", async ({ page }) => {
+  for (const theme of ["light", "dark"] as const) {
+    await prepare(page, { theme, locale: "en" });
+    for (const path of [
+      "/articles/gradient-descent/",
+      "/articles/reliable-agents/",
+    ]) {
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const spans = await page.locator(".astro-code").evaluateAll((blocks) =>
+        blocks.flatMap((pre) => {
+          const background = getComputedStyle(pre).backgroundColor;
+          return [...pre.querySelectorAll("span")].map((span) => ({
+            background,
+            color: getComputedStyle(span).color,
+            sample: (span.textContent ?? "").replace(/\s+/g, " ").slice(0, 32),
+          }));
+        }),
+      );
+      expect(spans.length, `${theme} ${path} code spans`).toBeGreaterThan(0);
+      for (const { background, color, sample } of spans) {
+        expect(
+          contrastRatio(color, background),
+          `${theme} ${path} "${sample}" ${color} on ${background}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  }
+});
+
+test("synthetic Shiki green token keeps contrast in light, dark and print", async ({
+  page,
+}) => {
+  await prepare(page, { theme: "light", locale: "en" });
+  await page.goto("/articles/gradient-descent/");
+  await page.evaluate(() => {
+    const code = document.querySelector(".astro-code code");
+    if (!code) throw new Error("Expected a Shiki code block");
+    code.insertAdjacentHTML(
+      "beforeend",
+      '<span id="synthetic-tag" style="color:#22863a;--shiki-dark:#85e89d">tag</span>',
+    );
+  });
+  const tag = page.locator("#synthetic-tag");
+  const resolved = () =>
+    tag.evaluate((element) => ({
+      color: getComputedStyle(element).color,
+      background: getComputedStyle(element.closest("pre")!).backgroundColor,
+    }));
+
+  await expect(tag).toHaveCSS("color", "rgb(28, 116, 48)");
+  const light = await resolved();
+  expect(
+    contrastRatio(light.color, light.background),
+    `light ${light.color} on ${light.background}`,
+  ).toBeGreaterThanOrEqual(4.5);
+
+  await chooseTheme(page, "dark");
+  await expect(tag).toHaveCSS("color", "rgb(133, 232, 157)");
+  const dark = await resolved();
+  expect(
+    contrastRatio(dark.color, dark.background),
+    `dark ${dark.color} on ${dark.background}`,
+  ).toBeGreaterThanOrEqual(4.5);
+
+  await page.emulateMedia({ media: "print" });
+  await expect(tag).toHaveCSS("color", "rgb(0, 0, 0)");
+  await page.emulateMedia({ media: null });
 });

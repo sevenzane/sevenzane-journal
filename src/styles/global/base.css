@@ -1,0 +1,129 @@
+html {
+  scroll-behavior: smooth;
+}
+a,
+button,
+summary {
+  transition-property: color, background-color, border-color, box-shadow;
+  transition-duration: var(--dur-fast);
+  transition-timing-function: var(--ease-out);
+}
+body {
+  font: 16px/1.65 var(--sans);
+  background: var(--paper);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.wrap {
+  width: min(var(--wrap-max), 100% - 2 * var(--gap));
+  margin: auto;
+}
+main.wrap[data-layout-scope] {
+  /* Full prefers the scope maximum, so the measure alone caps every mode. */
+  width: min(var(--page-measure), calc(100% - 2 * clamp(1.25rem, 3.5vw, 2.75rem)));
+  max-width: none;
+}
+main.wrap[data-layout="reader"] {
+  width: min(var(--wrap-max), calc(100% - 1.5rem));
+  max-width: none;
+}
+main {
+  font-size: calc(1rem * var(--font-scale));
+  line-height: var(--reading-leading);
+  min-height: 78vh;
+  padding: 3.6rem 0 5rem;
+  scroll-margin-top: var(--mast-h);
+}
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+  line-height: 1.18;
+  letter-spacing: -0.03em;
+  font-weight: 580;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(2.25rem, 5vw, 3.55rem);
+}
+h2 {
+  font-size: 1.8rem;
+}
+h3 {
+  font-size: 1.55rem;
+}
+p,
+.muted,
+footer {
+  color: var(--muted);
+}
+a:hover,
+.accent,
+.intro h1 span,
+nav [aria-current],
+.sectionHead a,
+.meta a,
+.eyebrow,
+.links {
+  color: var(--accent);
+}
+button,
+summary {
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+main:focus:not(:focus-visible) {
+  outline: none;
+}
+.skip-link {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 50;
+  transform: translateY(calc(-100% - 1.5rem));
+  padding: 0.6rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--paper);
+  font-weight: 600;
+}
+.skip-link:focus-visible {
+  transform: none;
+  color: var(--paper);
+}
+
+@media (max-width: 700px) {
+  main {
+    padding: 2rem 0 3rem;
+  }
+  h2 {
+    font-size: 1.55rem;
+  }
+}
+
+/* Only the initial Chinese render waits for the synchronous label pass. */
+html[data-locale-pending] body {
+  visibility: hidden;
+}
+body:lang(zh) {
+  line-height: 1.75;
+  hanging-punctuation: allow-end;
+}
+:is(h1, h2, h3):lang(zh) {
+  letter-spacing: 0;
+  line-height: 1.38;
+  font-weight: 600;
+}
+.eyebrow:lang(zh) {
+  text-transform: none;
+  letter-spacing: 0.05em;
+  font-weight: 600;
+  font-size: 0.78rem;
+}

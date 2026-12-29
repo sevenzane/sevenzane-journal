@@ -1,0 +1,270 @@
+.intro p {
+  font-size: 1.1em;
+  margin-top: 0.55rem;
+}
+.feature {
+  position: relative;
+  isolation: isolate;
+  margin: 2.45rem 0 3rem;
+  background: var(--soft);
+  border: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
+  border-radius: var(--radius-card);
+  padding: 2.1rem 3.5%;
+  overflow: hidden;
+  transition:
+    border-color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+.feature:has(+ .feature-secondary) {
+  margin-bottom: 1rem;
+}
+.feature-secondary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+}
+.feature-secondary article {
+  padding: 1rem 1.25rem;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  transition:
+    background-color var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out);
+}
+.feature-secondary article:hover {
+  background: var(--surface-hover);
+  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.feature-secondary h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin-bottom: 0.6rem;
+  font-size: 1.35rem;
+}
+.feature-secondary svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--accent);
+}
+.feature:hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.feature > .feature-text {
+  width: 56%;
+}
+/* One framing rule for the authored cover and every semantic wireframe, so
+   the illustration never shifts the card it belongs to. */
+.illustration {
+  position: absolute;
+  width: 44%;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  aspect-ratio: 486 / 250;
+  color: var(--accent);
+  z-index: -1;
+}
+.illustration > :is(svg, img) {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.illustration .surface {
+  position: static;
+  width: 100%;
+  height: 100%;
+  transform: none;
+  z-index: auto;
+}
+.illustration-cover {
+  object-fit: cover;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+.surface {
+  position: absolute;
+  width: 44%;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  color: var(--accent);
+  z-index: -1;
+}
+.eyebrow {
+  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.13em;
+  font-weight: 680;
+}
+.feature h2 {
+  font-size: clamp(2rem, 3vw, 2.45rem);
+  margin: 1rem 0 0.7rem;
+}
+.feature h2 a:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.feature .meta {
+  margin-top: 1.4rem;
+}
+.meta a {
+  position: relative;
+  font-weight: 590;
+}
+.columns {
+  display: grid;
+  grid-template-columns: 2.15fr 1fr;
+  gap: 7%;
+}
+.sectionHead {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 1rem;
+}
+.sectionHead a,
+.links,
+.muted {
+  font-size: 0.87rem;
+  font-weight: 500;
+}
+.meta,
+.links {
+  flex-wrap: wrap;
+  row-gap: 0.3rem;
+}
+.meta {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+/* Draw separators in the gap so wrapped rows start flush with the column. */
+.meta {
+  --separator-gap: 1.3rem;
+  column-gap: var(--separator-gap);
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.meta > :is(time, span) {
+  position: relative;
+  white-space: nowrap;
+}
+.meta > :is(time, span)::before {
+  content: "·";
+  position: absolute;
+  right: 100%;
+  width: var(--separator-gap);
+  text-align: center;
+}
+/* Badges stay boxed: they mark publication or content status. */
+small {
+  font: 12px var(--sans);
+  color: var(--muted);
+  border: 1px solid var(--line);
+  padding: 0.12rem 0.42rem;
+  border-radius: 5px;
+  margin-left: 0.35rem;
+}
+.meta small {
+  margin-left: 0;
+}
+.feature small {
+  border-color: color-mix(in srgb, var(--muted) 33%, transparent);
+}
+.row {
+  padding: 1.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.row h3 {
+  margin: 0.45rem 0;
+}
+.row p {
+  font-size: 0.96em;
+}
+.row .links {
+  margin-top: 0.75rem;
+}
+.topic {
+  align-items: flex-start;
+  gap: 0.85rem;
+  padding: 0.95rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.topic svg {
+  flex: none;
+  margin-top: 0.14rem;
+  color: var(--accent);
+}
+.topic-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+.topic-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.topic-head strong {
+  font-weight: 600;
+}
+.topic-count {
+  margin-left: auto;
+  font: 12px var(--sans);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.topic-note {
+  color: var(--muted);
+  font-size: 0.83rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+@media (max-width: 930px) {
+  .columns {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+}
+
+@media (max-width: 700px) {
+  .intro p {
+    font-size: 1em;
+  }
+  .feature {
+    margin: 1.6rem 0 2rem;
+    padding: 1.25rem;
+  }
+  .feature > .feature-text {
+    width: 100%;
+  }
+  .feature h2 {
+    font-size: 1.8rem;
+  }
+  .illustration {
+    position: static;
+    transform: none;
+    width: 100%;
+    margin-top: 1.25rem;
+  }
+  .surface {
+    position: static;
+    transform: none;
+    width: 100%;
+    height: 145px;
+    margin-top: 1rem;
+  }
+  .meta {
+    font-size: 0.75rem;
+    --separator-gap: 0.9rem;
+  }
+}

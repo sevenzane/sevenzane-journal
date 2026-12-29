@@ -1,7 +1,18 @@
 :root {
   --dur-fast: 140ms;
   --dur-base: 200ms;
+  --dur-press: 110ms;
+  --dur-slow: 280ms;
+  --dur-panel: 340ms;
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-settle: cubic-bezier(0.22, 0.8, 0.2, 1);
+  --ease-replace: cubic-bezier(0.4, 0, 0.2, 1);
+  /* Subtle damped spring via CSS linear() — best at 240–380ms.
+     Always declare a fallback (e.g. var(--ease-settle)) before using it. */
+  --ease-spring-subtle: linear(
+    0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%,
+    1.017 20.4%, 1.031 24.4%, 1.016 30.8%, 1.001 40.4%, 1 100%
+  );
   --sidebar-width: 268px;
   --sidebar-min: 220px;
   --sidebar-max: 420px;
@@ -38,6 +49,9 @@
   --sans:
     "Inter Variable", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
     "Source Han Sans SC", sans-serif;
+  --mono:
+    ui-monospace, "SFMono-Regular", "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
   --serif:
     "Source Serif 4 Variable", "Songti SC", "Noto Serif CJK SC",
     "Source Han Serif SC", serif;
@@ -60,6 +74,28 @@
   /* Whisper boundary for resting controls; --border-control stays for
      hover, focus and any boundary that has to read as an edge. */
   --border-subtle: #dedad1;
+  /* Semantic feedback (verified >= 4.5:1 on --paper, --surface-subtle, --surface-elevated, own -bg) */
+  --status-success: #2d6255;
+  --status-success-bg: #edf5f1;
+  --status-success-border: #42776a;
+  --status-danger: #9a3d12;
+  --status-danger-bg: #fcf0e9;
+  --status-danger-border: #b65020;
+  --status-warning: #854d0e;
+  --status-warning-bg: #fbf5e6;
+  --status-warning-border: #a16207;
+  --status-info: #3f536b;
+  --status-info-bg: #eff2f5;
+  --status-info-border: #64748a;
+  /* Refined surface, chrome, shadow & decorative focus halo for F10–F14 */
+  --surface-glass: rgb(252 251 248 / 0.84);
+  --accent-wash: rgb(104 80 152 / 0.09);
+  --border-hairline: rgb(36 35 48 / 0.08);
+  /* Decorative soft halo ONLY — always pair with 2px solid var(--accent) outline;
+     never use alone as a WCAG 2.4.7 focus-visible indicator. */
+  --focus-ring: rgb(104 80 152 / 0.28);
+  --shadow-card: 0 1px 2px rgb(24 20 40 / 0.05), 0 4px 12px rgb(24 20 40 / 0.04);
+  --shadow-card-hover: 0 2px 6px rgb(24 20 40 / 0.07), 0 10px 26px rgb(24 20 40 / 0.08);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -89,13 +125,34 @@
   --surface-hover: #2c2b38;
   --surface-selected: #2e2a40;
   --border-subtle: #35333f;
+  --status-success: #8abfab;
+  --status-success-bg: #1e2d2b;
+  --status-success-border: #8abfab;
+  --status-danger: #ffa46c;
+  --status-danger-bg: #332521;
+  --status-danger-border: #ffa46c;
+  --status-warning: #f2c97d;
+  --status-warning-bg: #31291c;
+  --status-warning-border: #d9a959;
+  --status-info: #a2b2c8;
+  --status-info-bg: #232934;
+  --status-info-border: #a2b2c8;
+  --surface-glass: rgb(27 27 35 / 0.82);
+  --accent-wash: rgb(193 171 242 / 0.12);
+  --border-hairline: rgb(243 240 235 / 0.09);
+  --focus-ring: rgb(193 171 242 / 0.34);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28), 0 4px 14px rgb(0 0 0 / 0.22);
+  --shadow-card-hover: 0 4px 12px rgb(0 0 0 / 0.36), 0 14px 32px rgb(0 0 0 / 0.34);
 }
 
 
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --dur-press: 0ms;
     --dur-fast: 0ms;
     --dur-base: 0ms;
+    --dur-slow: 0ms;
+    --dur-panel: 0ms;
   }
 }
 

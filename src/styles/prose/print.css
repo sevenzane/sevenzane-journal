@@ -1,0 +1,137 @@
+@media print {
+  @page {
+    margin: 15mm;
+  }
+  .reader-edge,
+  aside.toc,
+  details.toc,
+  .codebar,
+  .heading-anchor,
+  .chapters,
+  .related,
+  .simulator .objective,
+  .simulator .controls,
+  .simulator .actions,
+  .simulator .select-trigger,
+  .chart-tooltip {
+    display: none !important;
+  }
+  .reader {
+    display: block;
+    width: 100%;
+    max-width: none;
+    font-size: 11pt;
+  }
+  .reader .simulator {
+    max-width: 680px;
+    margin-inline: auto;
+    break-inside: avoid;
+  }
+  .prose p {
+    margin-block: 0.65em;
+  }
+  .prose :is(h2, h3) {
+    margin-block: 1.1em 0.5em;
+  }
+  .prose .panel {
+    margin-block: 0.9rem;
+    padding-block: 0.75rem;
+  }
+  .reader h1 {
+    font-size: 24pt;
+  }
+  .references h2,
+  .prose h2 {
+    font-size: 16pt;
+  }
+  .prose h3 {
+    font-size: 13pt;
+  }
+  .prose :is(h2, h3):has(.heading-anchor) {
+    padding-inline-end: 0;
+  }
+  .references li {
+    break-inside: avoid;
+  }
+  .references a[href^="http" i]::after,
+  .prose a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.85em;
+    overflow-wrap: anywhere;
+  }
+  .prose pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 9pt;
+    border-radius: var(--small);
+  }
+  .reader .prose .astro-code,
+  .reader .prose .astro-code span {
+    background: transparent !important;
+    color: var(--ink) !important;
+  }
+  .prose :is(th, td) {
+    min-width: 0;
+  }
+  .katex-display {
+    break-inside: avoid;
+  }
+  .table-wrap,
+  .katex-display,
+  .prose pre {
+    overflow: visible !important;
+    background-image: none !important;
+  }
+  .prose .callout {
+    --callout-bg: var(--soft);
+    --callout-border: var(--border-control);
+  }
+  .wide-content {
+    width: 100% !important;
+    margin-inline: 0 !important;
+  }
+  /* Override the hydrated SVG's screen palette, including decision nodes,
+     arrowheads and the rectangles behind edge labels. */
+  .mermaid-view svg .node :is(rect, polygon, .label-container) {
+    fill: var(--surface-subtle) !important;
+    stroke: var(--border-control) !important;
+  }
+  .mermaid-view svg .flowchart-link {
+    stroke: var(--ink) !important;
+  }
+  .mermaid-view svg :is(path.marker, text) {
+    fill: var(--ink) !important;
+  }
+  .mermaid-view svg .edgeLabel rect {
+    fill: var(--paper) !important;
+    stroke: var(--border-control) !important;
+  }
+  .chart-canvas > div,
+  .chart-canvas canvas {
+    width: 100% !important;
+  }
+  /* ECharts paints the screen palette directly into its bitmap. */
+  [data-theme="dark"] .chart-canvas canvas {
+    filter: grayscale(1) invert(1);
+  }
+  /* KnowledgeCheck prints as self-contained study material without controls. */
+  .knowledge-check {
+    break-inside: avoid;
+    background: transparent !important;
+  }
+  .knowledge-check .kc-actions,
+  .knowledge-check .kc-check,
+  .knowledge-check .kc-status {
+    display: none !important;
+  }
+  .knowledge-check .kc-explanation:not([open]) > .kc-explanation-body,
+  .knowledge-check .kc-hint:not([open]) > .kc-hint-body {
+    display: block !important;
+    content-visibility: visible !important;
+  }
+  /* Modern Chromium hides closed <details> content via ::details-content. */
+  .knowledge-check details::details-content {
+    content-visibility: visible !important;
+    block-size: auto !important;
+  }
+}

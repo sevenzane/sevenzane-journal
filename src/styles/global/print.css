@@ -1,0 +1,115 @@
+@media print {
+  @page {
+    margin: 18mm;
+  }
+  :root,
+  :root[data-theme] {
+    color-scheme: light;
+    --paper: #fff;
+    --ink: #000;
+    --muted: #444;
+    --line: #ccc;
+    --border-control: #666;
+    --soft: #f5f5f5;
+    --surface-elevated: var(--paper);
+    --surface-sidebar: var(--paper);
+    --surface-subtle: #f5f5f5;
+    --surface-hover: #f5f5f5;
+    --surface-selected: #f5f5f5;
+    --border-subtle: #ccc;
+    --accent: var(--ink);
+    --cue: var(--muted);
+    --font-scale: 1 !important;
+    --reading-leading: 1.5 !important;
+    --surface-glass: var(--paper);
+    --accent-wash: transparent;
+    --border-hairline: var(--line);
+    --focus-ring: transparent;
+    --shadow-card: none;
+    --shadow-card-hover: none;
+    --shadow-popover: none;
+    --shadow-dialog: none;
+    --status-success: var(--ink);
+    --status-success-bg: var(--soft);
+    --status-success-border: var(--border-control);
+    --status-danger: var(--ink);
+    --status-danger-bg: var(--soft);
+    --status-danger-border: var(--border-control);
+    --status-warning: var(--ink);
+    --status-warning-bg: var(--soft);
+    --status-warning-border: var(--border-control);
+    --status-info: var(--ink);
+    --status-info-bg: var(--soft);
+    --status-info-border: var(--border-control);
+  }
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important;
+    transition: none !important;
+  }
+  .page-column {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+  .select-panel,
+  .mast,
+  footer,
+  .sidebar-shell,
+  #knowledge-sidebar,
+  #tree-drawer,
+  #site-search,
+  #reading-panel,
+  #reading-progress,
+  #back-to-top,
+  #back-to-top-footer,
+  .skip-link,
+  .breadcrumb,
+  .article-filters,
+  .article-toolbar,
+  .resume-banner,
+  .citation-panel,
+  .manual-copy,
+  .series-progress,
+  .series-path-footer,
+  .chapter-complete,
+  .series-cta,
+  .archive-jumps,
+  .layout-edge,
+  .reader-edge,
+  dialog::backdrop {
+    display: none !important;
+  }
+  .workspace,
+  main.wrap,
+  main.wrap[data-layout] {
+    display: block !important;
+    width: 100%;
+    max-width: none;
+    min-height: 0;
+    padding: 0;
+  }
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  .panel,
+  figure,
+  pre,
+  blockquote,
+  table {
+    break-inside: avoid;
+  }
+  .archive-year > summary,
+  .archive-row {
+    break-inside: avoid;
+  }
+  .archive-year > summary {
+    break-after: avoid;
+  }
+  .archive-year:not([open]) > .archive-rows {
+    display: block !important;
+    content-visibility: visible !important;
+  }
+}

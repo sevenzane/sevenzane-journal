@@ -1,0 +1,21 @@
+.layout-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  z-index: 3;
+  cursor: col-resize;
+  opacity: 0;
+  touch-action: none;
+  user-select: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+main.wrap[data-layout-scope] { position: relative; }
+.layout-edge[data-layout-edge="left"] { left: -16px; }
+.layout-edge[data-layout-edge="right"] { right: -16px; }
+.layout-edge::before { content: ""; position: absolute; inset: 0 5px; background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 2px; }
+.layout-edge::after { content: ""; position: absolute; top: 50%; left: 50%; width: 8px; height: 52px; transform: translate(-50%, -50%); border-radius: 999px; background: var(--surface-elevated); border: 1.5px solid var(--accent); box-shadow: var(--shadow-popover); }
+.layout-edge:is(:hover, :focus-visible), .layout-edge[data-dragging], :root[data-resizing-layout] .layout-edge { opacity: 1; }
+.layout-edge:focus-visible { outline: none; }
+@media (max-width: 930px) { .layout-edge { display: none; } }
+:root[data-resizing-layout], :root[data-resizing-layout] * { cursor: col-resize !important; user-select: none; }

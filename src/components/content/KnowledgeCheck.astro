@@ -224,16 +224,10 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
     font-weight: 600;
   }
   .knowledge-check[data-state="correct"] .kc-status {
-    color: #2d6255;
+    color: var(--status-success);
   }
   .knowledge-check[data-state="incorrect"] .kc-status {
-    color: #9a3d12;
-  }
-  :global([data-theme="dark"]) .knowledge-check[data-state="correct"] .kc-status {
-    color: #8abfab;
-  }
-  :global([data-theme="dark"]) .knowledge-check[data-state="incorrect"] .kc-status {
-    color: #ffa46c;
+    color: var(--status-danger);
   }
 </style>
 
