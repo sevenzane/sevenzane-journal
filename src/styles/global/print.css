@@ -72,10 +72,14 @@
   .citation-panel,
   .manual-copy,
   .series-progress,
+  .series-progress-panel,
   .series-path-footer,
   .chapter-complete,
   .series-cta,
   .archive-jumps,
+  .category-arrow,
+  .about-link-arrow,
+  .missing-actions,
   .layout-edge,
   .reader-edge,
   dialog::backdrop {
@@ -112,8 +116,26 @@
     display: none !important;
   }
   .archive-year > summary,
-  .archive-row {
+  .archive-row,
+  .category-card,
+  .series-path-card,
+  .series-path-art,
+  .syllabus-item,
+  .chapter-card,
+  .about-colophon,
+  .about-ledger,
+  .about-focus-card,
+  .about-area-card,
+  .about-project-card,
+  .about-link-grid a,
+  .missing-plate {
     break-inside: avoid;
+  }
+  .category-card,
+  .series-path-card,
+  .about-project-card,
+  .missing-btn {
+    transform: none !important;
   }
   .archive-year > summary {
     break-after: avoid;

@@ -1,17 +1,35 @@
 ---
 import { ui } from "../lib/i18n";
 import Ui from "../components/Ui.astro";
+import Icon from "../components/Icon.astro";
 import Layout from "../layouts/Layout.astro";
 ---
 
 <Layout title={ui.missing} scope="articles" resizable={false}>
   <div class="narrow">
-    <span>404</span>
-    <h1>
-      <Ui text="missing" />
-    </h1>
-    <a class="accent" href="/articles/">
-      <Ui text="browse" />
-    </a>
+    <div class="missing-plate">
+      <span class="missing-index" aria-hidden="true">404</span>
+      <h1><Ui text="missing" /></h1>
+      <p class="missing-lead"><Ui text="missingLead" /></p>
+      <div class="missing-actions" data-pagefind-ignore>
+        <a class="missing-btn primary" href="/">
+          <Ui text="returnHome" />
+        </a>
+        <a class="missing-btn" href="/articles/">
+          <Ui text="browse" />
+        </a>
+        <button
+          type="button"
+          class="missing-btn"
+          id="missing-search"
+          data-open-search
+          aria-haspopup="dialog"
+          data-pagefind-ignore
+        >
+          <Icon name="search" />
+          <Ui text="searchJournal" />
+        </button>
+      </div>
+    </div>
   </div>
 </Layout>

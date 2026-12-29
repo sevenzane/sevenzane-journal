@@ -1,42 +1,131 @@
 ---
-import { ui } from "../lib/i18n";
+import { dateCopy, ui } from "../lib/i18n";
 import Ui from "../components/Ui.astro";
+import Icon from "../components/Icon.astro";
 import Layout from "../layouts/Layout.astro";
 import { site } from "../config/site";
+import { journal, url } from "../lib/content";
+
+const { posts, categories, series } = await journal();
+// Newest revision across published posts only, matching Home's colophon rule.
+const latestDate = new Date(
+  posts.reduce(
+    (max, post) => Math.max(max, +(post.data.updatedAt ?? post.data.publishedAt)),
+    0,
+  ),
+);
+const areaIcons = ["network", "cube", "layers", "concept"] as const;
+const linkTitleByUrl = new Map(site.links.map((item) => [item.url, item.title]));
+const aboutLinks = [
+  { url: "/articles/", title: ui.articles },
+  { url: "/archive/", title: linkTitleByUrl.get("/archive/") ?? ui.archive },
+  { url: "/rss.xml", title: linkTitleByUrl.get("/rss.xml") ?? ui.links },
+];
+const projects = site.projects.map((project) => {
+  const postPath = project.url.split("#")[0];
+  return {
+    project,
+    post: posts.find((item) => url(item) === postPath),
+  };
+});
 ---
 
 <Layout title={ui.about} scope="about">
-  <div class="narrow">
-    <h1>
-      <Ui text="about" />
-    </h1>
-    <h2>
-      <Ui text="focus" />
-    </h2>
-    <p>
-      <Ui text={site.focus} />
-    </p>
-    <h2>
-      <Ui text="areas" />
-    </h2>
-    <ul class="list-disc pl-5">
-      {site.areas.map((a) => (
-        <li>
-          <Ui text={a} />
-        </li>
-      ))}
-    </ul>
-    {[site.projects, site.links].map((items, i) => (
-      <section>
-        <h2>
-          <Ui text={i ? "links" : "projects"} />
-        </h2>
-        {items.map((link) => (
-          <a class="block accent" href={link.url}>
-            <Ui text={link.title} /> →
-          </a>
+  <div class="narrow about-page">
+    <header class="about-colophon">
+      <div class="about-colophon-head">
+        <div class="about-mark">
+          <img src="/mark.svg" alt="" width="36" height="36" />
+        </div>
+        <div class="about-colophon-titles">
+          <span class="about-kicker" lang="en">{site.name}</span>
+          <h1 class="about-title"><Ui text="about" /></h1>
+        </div>
+      </div>
+      <p class="about-lead"><Ui text={site.description} /></p>
+      <div class="about-ledger" data-pagefind-ignore>
+        <span class="about-ledger-item">
+          <Ui
+            text={posts.length === 1 ? "articleCount" : "articlesCount"}
+            count={posts.length}
+          />
+        </span>
+        <span class="about-ledger-item">
+          <Ui
+            text={categories.length === 1 ? "topicCount" : "topicsCount"}
+            count={categories.length}
+          />
+        </span>
+        <span class="about-ledger-item">
+          <Ui text="seriesCount" count={series.length} />
+        </span>
+        <time class="about-ledger-item" datetime={latestDate.toISOString()}>
+          <Ui text={dateCopy(latestDate, true)} />
+        </time>
+      </div>
+    </header>
+
+    <section class="about-focus-card" aria-labelledby="about-focus-title">
+      <h2 id="about-focus-title"><Ui text="focus" /></h2>
+      <p><Ui text={site.focus} /></p>
+    </section>
+
+    <section class="about-section" aria-labelledby="about-areas-title">
+      <h2 id="about-areas-title"><Ui text="areas" /></h2>
+      <div class="about-area-grid">
+        {site.areas.map((area, index) => (
+          <article class="about-area-card">
+            <div class="about-area-top">
+              <span class="about-area-icon">
+                <Icon name={areaIcons[index % areaIcons.length] ?? "concept"} />
+              </span>
+              <span class="about-area-index">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+            </div>
+            <h3><Ui text={area} /></h3>
+          </article>
+        ))}
+      </div>
+    </section>
+
+    {projects.length > 0 && (
+      <section class="about-section" aria-labelledby="about-projects-title">
+        <h2 id="about-projects-title"><Ui text="projects" /></h2>
+        {projects.map(({ project, post }) => (
+          <article class="about-project-card">
+            <div class="about-project-body">
+              <h3>
+                <a href={project.url}>
+                  <Ui text="interactiveExperiment" />
+                </a>
+              </h3>
+              {post && (
+                <p class="about-project-description" lang={post.data.lang}>
+                  {post.data.description}
+                </p>
+              )}
+            </div>
+            <span class="about-link-arrow about-project-arrow" aria-hidden="true">
+              <Icon name="arrow" />
+            </span>
+          </article>
         ))}
       </section>
-    ))}
+    )}
+
+    <section class="about-section" aria-labelledby="about-links-title">
+      <h2 id="about-links-title"><Ui text="links" /></h2>
+      <div class="about-link-grid">
+        {aboutLinks.map((item) => (
+          <a class="about-link-card" href={item.url}>
+            <Ui text={item.title} />
+            <span class="about-link-arrow" aria-hidden="true">
+              <Icon name="arrow" />
+            </span>
+          </a>
+        ))}
+      </div>
+    </section>
   </div>
 </Layout>

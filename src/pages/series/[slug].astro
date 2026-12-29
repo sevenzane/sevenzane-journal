@@ -6,7 +6,7 @@ import Ui from "../../components/Ui.astro";
 import Layout from "../../layouts/Layout.astro";
 import { computeSeriesProgress } from "../../lib/series-progress";
 import { translate, ui } from "../../lib/i18n";
-import { journal, url } from "../../lib/content";
+import { journal, minutes, url } from "../../lib/content";
 export async function getStaticPaths() {
   return (await journal()).series.map((s) => ({
     params: { slug: s.id },
@@ -93,35 +93,48 @@ const initial = computeSeriesProgress(chapters.map((p) => p.id));
       </div>
       <section class="series-chapters" aria-labelledby="series-chapters-title">
         <h2 id="series-chapters-title"><Ui text="chapterNav" /></h2>
-        <ol>
-          {chapters.map((p) => (
-            <li class="row" data-chapter-row={p.id} data-completed="false">
-              <div class="chapter-row-main">
-                <span class="accent">
-                  <Ui text="part" count={p.data.seriesOrder} />
-                  {p.data.draft && <DraftBadge />}
-                  {p.data.sample && (
-                    <>
-                      {" "}
-                      · <Ui text="sample" />
-                    </>
-                  )}
-                </span>
-                <h3 lang={p.data.lang}>
-                  <a href={url(p)}>{p.data.title}</a>
-                </h3>
-                <p lang={p.data.lang}>{p.data.description}</p>
+        <ol class="syllabus-spine">
+          {chapters.map((p, index) => (
+            <li
+              class="row syllabus-item"
+              data-chapter-row={p.id}
+              data-completed="false"
+            >
+              <span class="syllabus-node" aria-hidden="true">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <div class="chapter-card">
+                <div class="chapter-row-main">
+                  <div class="chapter-kicker">
+                    <span class="chapter-kicker-part accent">
+                      <Ui text="part" count={p.data.seriesOrder} />
+                    </span>
+                    {p.data.draft && <DraftBadge />}
+                    <span aria-hidden="true">·</span>
+                    <Ui text="reading" count={minutes(p)} />
+                    {p.data.sample && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <Ui text="sample" />
+                      </>
+                    )}
+                  </div>
+                  <h3 lang={p.data.lang}>
+                    <a href={url(p)}>{p.data.title}</a>
+                  </h3>
+                  <p lang={p.data.lang}>{p.data.description}</p>
+                </div>
+                <label class="chapter-complete" data-pagefind-ignore>
+                  <input
+                    type="checkbox"
+                    data-chapter-complete={p.id}
+                    data-pagefind-ignore
+                    aria-label={ui.completeChapter.en + ": " + p.data.title}
+                    data-zh-aria={ui.completeChapter.zh + "：" + p.data.title}
+                  />
+                  <span><Ui text="completeChapter" /></span>
+                </label>
               </div>
-              <label class="chapter-complete" data-pagefind-ignore>
-                <input
-                  type="checkbox"
-                  data-chapter-complete={p.id}
-                  data-pagefind-ignore
-                  aria-label={ui.completeChapter.en + ": " + p.data.title}
-                  data-zh-aria={ui.completeChapter.zh + "：" + p.data.title}
-                />
-                <span><Ui text="completeChapter" /></span>
-              </label>
             </li>
           ))}
         </ol>

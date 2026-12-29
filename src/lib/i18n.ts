@@ -217,8 +217,18 @@ export const ui = {
   focus: pair("Journal Focus", "期刊定位"),
   areas: pair("Research Areas", "研究领域"),
   projects: pair("Projects", "项目"),
+  interactiveExperiment: pair(
+    "Interactive gradient descent",
+    "交互式梯度下降",
+  ),
   links: pair("Links", "链接"),
   missing: pair("Page not found", "页面未找到"),
+  missingLead: pair(
+    "The page you are looking for may have moved or no longer exists.",
+    "你查找的页面可能已移动或不再存在。",
+  ),
+  returnHome: pair("Return home", "返回首页"),
+  searchJournal: pair("Search journal", "搜索期刊"),
   browse: pair("Browse articles →", "浏览文章 →"),
   updated: pair("Updated {n}", "更新于 {n}"),
   reading: pair("{n} min read", "{n} 分钟阅读"),

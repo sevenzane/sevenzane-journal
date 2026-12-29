@@ -347,6 +347,7 @@ export function bindSearch() {
   let timer: number;
   let version = 0;
   let closeByNavigation = false;
+  let opener: HTMLElement | null = null;
 
   function syncClear() {
     clearButton.hidden = !input.value;
@@ -705,27 +706,56 @@ export function bindSearch() {
     }
     event.preventDefault();
   });
-  function show() {
+  function show(invoker: HTMLElement = trigger) {
     document.querySelector<HTMLDialogElement>("#tree-drawer[open]")?.close();
     closeByNavigation = false;
     cancelContentFocus("search");
     syncClear();
-    dialog.showModal();
+    if (!dialog.open) {
+      opener = invoker;
+      dialog.showModal();
+    }
     input.focus();
     input.select();
     schedule();
   }
-  trigger.onclick = show;
+  trigger.onclick = () => show(trigger);
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const invoker = target.closest<HTMLElement>("[data-open-search]");
+      if (!invoker) return;
+      event.preventDefault();
+      show(invoker);
+    },
+    { signal: bookmarkController.signal },
+  );
   dialog.querySelector<HTMLButtonElement>(".close")!.onclick = dismiss;
   dialog.addEventListener("close", () => {
     // A queued close event can arrive after a synchronous reopen.
     if (dialog.open) return;
     composing = false;
     invalidate();
+    const returnFocus = opener?.isConnected ? opener : trigger;
+    opener = null;
     if (closeByNavigation) return;
-    trigger.focus({ preventScroll: true });
+    returnFocus.focus({ preventScroll: true });
   });
-  document.addEventListener("astro:before-swap", invalidate);
+  document.addEventListener("astro:before-swap", () => {
+    opener = null;
+    invalidate();
+  });
   dialog.addEventListener("click", (event) => {
     if (event.target !== dialog) return;
     const { left, right, top, bottom } = dialog.getBoundingClientRect();
@@ -741,7 +771,7 @@ export function bindSearch() {
   document.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
-      show();
+      show(trigger);
     }
   });
   document.addEventListener("localechange", refresh);
