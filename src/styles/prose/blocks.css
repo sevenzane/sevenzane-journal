@@ -141,6 +141,14 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
 }
+figure.panel {
+  background: var(--surface-elevated);
+  box-shadow: var(--shadow-card);
+}
+.prose .concept-card .katex-display,
+.prose .concept-card .table-wrap {
+  --cue-surface: var(--surface-elevated);
+}
 .prose > .wide-content,
 .prose > astro-island > .wide-content {
   /* Opt-in wide tier for eligible learning blocks. Ordinary prose, code and
@@ -157,8 +165,9 @@
   margin-bottom: 0;
 }
 .callout {
-  border-inline-start: 4px solid var(--callout-border);
+  border: 1px solid var(--callout-border);
   background: var(--callout-bg);
+  color: var(--ink);
 }
 .callout.note {
   --callout-border: var(--note-border);
@@ -174,16 +183,42 @@
 }
 .callout.concept {
   --callout-border: var(--accent);
-  --callout-bg: var(--surface-subtle);
+  --callout-bg: var(--soft);
 }
 .callout-head {
   display: flex;
   align-items: center;
   gap: 0.6rem;
 }
+.callout-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-elevated);
+}
 .callout-head svg {
   flex: none;
+  inline-size: 17px;
+  block-size: 17px;
   color: var(--callout-border);
+  stroke: var(--callout-border);
+}
+.callout-head strong {
+  color: var(--ink);
+}
+.callout-body {
+  margin-top: 0.55rem;
+}
+.callout-body > p:first-child {
+  margin-top: 0;
+}
+.callout-body > p:last-child {
+  margin-bottom: 0;
 }
 figcaption,
 caption {
@@ -229,8 +264,9 @@ caption {
   pointer-events: none;
 }
 .figure-message {
+  font-family: var(--sans);
   color: var(--muted);
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   text-align: center;
 }
 html[data-lang="zh"] .figure-message :lang(en),
@@ -239,12 +275,7 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
 }
 .reader .simulator {
   font-size: calc(0.88rem * var(--font-scale));
-}
-.actions button {
-  padding: 0.55rem 0.8rem;
-  border: 1px solid var(--border-control);
-  border-radius: var(--small);
-  background: var(--soft);
+  color: var(--ink);
 }
 .objective .select-trigger {
   width: 100%;
@@ -254,58 +285,276 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
 .simulator .select-trigger {
   font-family: var(--sans);
 }
-.controls,
-.simulator dl {
+.simulator .controls {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin: 0.15rem 0 0.75rem;
 }
-.controls input {
-  display: block;
-  width: 100%;
-  accent-color: var(--accent);
-  height: 32px;
+.simulator .sim-control {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  min-width: 0;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 0.82rem;
+  line-height: 1.4;
 }
-.simulator dl {
-  grid-template-columns: repeat(4, 1fr);
-  margin: 1rem 0;
+.simulator .sim-control-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.simulator .sim-control-val {
+  font-family: var(--mono);
   font-variant-numeric: tabular-nums;
-}
-.simulator dd,
-.actions strong {
-  font-weight: 650;
+  font-weight: 600;
   color: var(--accent);
 }
-
-.actions {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  flex-wrap: wrap;
+.simulator .sim-range {
+  --fill: 0%;
+  appearance: none;
+  -webkit-appearance: none;
+  display: block;
+  inline-size: 100%;
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
 }
-
-.actions strong {
+.simulator .sim-range:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.simulator .sim-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--fill, 0%),
+    var(--border-subtle) var(--fill, 0%)
+  );
+  transition: none;
+}
+.simulator .sim-range::-moz-range-track {
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--accent) var(--fill, 0%),
+    var(--border-subtle) var(--fill, 0%)
+  );
+  transition: none;
+}
+.simulator .sim-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -7px;
+  border: 2px solid var(--surface-elevated);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--shadow-card), 0 0 0 1px var(--accent);
+}
+.simulator .sim-range::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--surface-elevated);
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: var(--shadow-card), 0 0 0 1px var(--accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .simulator .sim-range:hover::-webkit-slider-thumb {
+    background: var(--accent-hover);
+  }
+  .simulator .sim-range:hover::-moz-range-thumb {
+    background: var(--accent-hover);
+  }
+}
+.simulator .sim-plot {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.simulator .sim-axis-labels {
+  fill: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.simulator .sim-plot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+.simulator .sim-history-title {
+  font-weight: 650;
+  color: var(--ink);
+}
+.simulator .sim-peak {
+  font-variant-numeric: tabular-nums;
+}
+.simulator .sim-history {
+  margin-top: 0.15rem;
+}
+.simulator .sim-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+  margin: 0.85rem 0 1rem;
+}
+.simulator .sim-metrics > div {
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+.simulator .sim-metrics dt {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+.simulator .sim-metrics dd {
+  margin: 0.15rem 0 0;
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  line-height: 1.35;
+}
+.simulator .actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.simulator .actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-weight: 600;
+  line-height: 1.2;
+}
+@media (hover: hover) and (pointer: fine) {
+  .simulator .actions button:hover:not(:disabled) {
+    background: var(--surface-hover);
+    border-color: var(--border-control);
+    color: var(--ink);
+  }
+}
+.simulator .actions button.sim-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--paper);
+}
+@media (hover: hover) and (pointer: fine) {
+  .simulator .actions button.sim-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: var(--paper);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .simulator .actions button {
+    transition-property: transform, background-color, border-color, color;
+    transition-duration: var(--dur-fast);
+    transition-timing-function: var(--ease-out);
+  }
+  .simulator .actions button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+.simulator .actions strong {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
   margin-left: auto;
+  padding: 0.2rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background-color: var(--surface-subtle);
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.35;
   text-align: right;
+}
+.simulator .actions strong[data-status="ready"] {
+  background-color: var(--surface-subtle);
+  border-color: var(--border-subtle);
+  color: var(--muted);
+}
+.simulator .actions strong[data-status="running"],
+.simulator .actions strong[data-status="limit"] {
+  background-color: var(--status-info-bg);
+  border-color: var(--status-info-border);
+  color: var(--status-info);
+}
+.simulator .actions strong[data-status="oscillating"] {
+  background-color: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--status-warning);
+}
+.simulator .actions strong[data-status="converged"] {
+  background-color: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+.simulator .actions strong[data-status="diverging"] {
+  background-color: var(--status-danger-bg);
+  border-color: var(--status-danger-border);
+  color: var(--status-danger);
 }
 
 @media (max-width: 560px) {
   .panel {
     padding: 0.8rem;
   }
-  .controls {
+  .simulator .controls {
     grid-template-columns: 1fr;
-    gap: 0.25rem;
+    gap: 0.4rem;
   }
-  .simulator dl {
-    grid-template-columns: repeat(2, 1fr);
+  .simulator .sim-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
+.architecture {
+  display: block;
+  width: 100%;
+  height: auto;
+}
 .architecture.vertical {
   display: none;
-  width: 200px;
-  margin: auto;
+  width: min(100%, 200px);
+  margin-inline: auto;
+}
+.architecture-figure figcaption {
+  padding-bottom: 0;
 }
 @media (max-width: 620px) {
   .architecture {
@@ -382,11 +631,13 @@ html[data-lang="zh"] .simulator:lang(en) {
   visibility: hidden;
 }
 @media (max-width: 360px) {
-  .actions strong {
+  .simulator .actions strong {
     flex-basis: 100%;
+    margin-left: 0;
     text-align: left;
+    justify-content: flex-start;
   }
-  .actions button {
+  .simulator .actions button {
     padding-inline: 0.6rem;
   }
 }

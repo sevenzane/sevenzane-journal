@@ -1,6 +1,6 @@
 ---
-import { ui } from "../../lib/i18n";
 import Ui from "../Ui.astro";
+import Icon from "../Icon.astro";
 
 export interface KnowledgeCheckOption {
   text: string;
@@ -85,7 +85,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
     </div>
     {hint !== undefined && (
       <details class="kc-hint">
-        <summary><Ui text="kcHint" /></summary>
+        <summary><span class="kc-disclosure-icon" aria-hidden="true"><Icon name="chevron" /></span><Ui text="kcHint" /></summary>
         <p class="kc-hint-body" lang={lang}>{hint}</p>
       </details>
     )}
@@ -98,10 +98,12 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
       aria-live="polite"
       aria-atomic="true"
       data-state="unanswered"
+      data-empty="true"
+      data-prompted="false"
       hidden
-    >{ui.kcUnanswered.en}</p>
+    ><span class="kc-status-icon" aria-hidden="true"></span><span class="kc-status-text"></span><span class="kc-status-icon" aria-hidden="true"></span></p>
     <details class="kc-explanation">
-      <summary><Ui text="kcExplanation" /></summary>
+      <summary><span class="kc-disclosure-icon" aria-hidden="true"><Icon name="chevron" /></span><Ui text="kcExplanation" /></summary>
       <div class="kc-explanation-body" lang={lang}>
         <p>{explanation}</p>
       </div>
@@ -113,14 +115,18 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
   .knowledge-check {
     min-inline-size: 0;
     margin: 1.6rem 0;
-    padding: 1.15rem 1.25rem;
+    padding: 1.2rem 1.3rem;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-card);
-    background: var(--surface-subtle);
+    background: var(--surface-elevated);
+    box-shadow: var(--shadow-card);
     color: var(--ink);
     font-family: var(--sans);
     font-size: calc(0.96rem * var(--font-scale));
     line-height: 1.6;
+  }
+  .knowledge-check [hidden] {
+    display: none !important;
   }
   .kc-question {
     float: inline-start;
@@ -136,26 +142,39 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
   }
   .kc-options {
     display: grid;
-    gap: 0.5rem;
+    gap: 0.55rem;
   }
   .kc-option {
     display: flex;
     align-items: center;
-    gap: 0.65rem;
+    gap: 0.7rem;
     min-height: 44px;
-    padding: 0.5rem 0.75rem;
+    padding: 0.6rem 0.85rem;
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-control);
     background: var(--paper);
+    color: var(--ink);
     cursor: pointer;
   }
-  .kc-option:hover {
-    border-color: var(--border-control);
-    background: var(--surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .kc-option:hover {
+      border-color: var(--border-control);
+      background: var(--surface-hover);
+    }
   }
   .kc-option:has(input:checked) {
     border-color: var(--accent);
     background: var(--surface-selected);
+  }
+  .knowledge-check[data-state="correct"] .kc-option:has(input:checked) {
+    border-color: var(--status-success-border);
+    background: var(--status-success-bg);
+    color: var(--status-success);
+  }
+  .knowledge-check[data-state="incorrect"] .kc-option:has(input:checked) {
+    border-color: var(--status-danger-border);
+    background: var(--status-danger-bg);
+    color: var(--status-danger);
   }
   .kc-option input[type="radio"] {
     flex: none;
@@ -163,6 +182,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
     block-size: 1.15rem;
     margin: 0;
     accent-color: var(--accent);
+    cursor: pointer;
   }
   .kc-option:has(input:focus-visible) {
     outline: 2px solid var(--accent);
@@ -176,22 +196,57 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
   .knowledge-check summary {
     display: flex;
     align-items: center;
+    gap: 0.5rem;
     min-height: 44px;
     color: var(--accent);
     cursor: pointer;
     font-weight: 600;
+    list-style: none;
+  }
+  .knowledge-check summary::-webkit-details-marker {
+    display: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .knowledge-check summary:hover {
+      color: var(--accent-hover);
+    }
   }
   .knowledge-check summary:focus-visible,
   .kc-check:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+    border-radius: var(--radius-control);
+  }
+  .kc-disclosure-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 1rem;
+    block-size: 1rem;
+    color: var(--accent);
+  }
+  .kc-disclosure-icon svg {
+    display: block;
+    inline-size: 1rem;
+    block-size: 1rem;
+  }
+  .knowledge-check details[open] > summary .kc-disclosure-icon {
+    transform: rotate(90deg);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .kc-disclosure-icon {
+      transition: transform var(--dur-fast) var(--ease-out);
+    }
   }
   .kc-hint-body {
     margin: 0 0 0.75rem;
+    padding-inline-start: 1.5rem;
     color: var(--ink);
   }
   .kc-explanation-body {
     margin: 0 0 0.5rem;
+    padding-inline-start: 1.5rem;
     color: var(--ink);
   }
   .kc-explanation-body p {
@@ -206,28 +261,95 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
     justify-content: center;
     min-height: 44px;
     min-width: 44px;
-    padding: 0.5rem 1rem;
-    border: 1px solid var(--border-control);
+    padding: 0.55rem 1.15rem;
+    border: 1px solid var(--accent);
     border-radius: var(--radius-control);
-    background: var(--surface-elevated);
-    color: var(--ink);
+    background: var(--accent);
+    color: var(--paper);
     font: 600 0.92rem/1.2 var(--sans);
     cursor: pointer;
   }
-  .kc-check:hover {
-    background: var(--surface-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .kc-check:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      color: var(--paper);
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .kc-check {
+      transition-property: transform, background-color, border-color;
+      transition-duration: var(--dur-fast);
+      transition-timing-function: var(--ease-out);
+    }
+    .kc-check:active:not(:disabled) {
+      transform: scale(0.97);
+    }
   }
   .kc-status {
     min-height: 1.5em;
-    margin: 0.6rem 0 0;
+    margin: 0.65rem 0 0;
     color: var(--muted);
     font-weight: 600;
   }
-  .knowledge-check[data-state="correct"] .kc-status {
-    color: var(--status-success);
+  .kc-status:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    min-height: 2.5rem;
+    padding: 0.5rem 0.8rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
   }
-  .knowledge-check[data-state="incorrect"] .kc-status {
+  .kc-status-icon {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .kc-status-icon:first-child::before {
+    content: "";
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .kc-status-icon:last-child {
+    margin-inline-start: auto;
+  }
+  .kc-status-icon:last-child::before {
+    content: "";
+    inline-size: 0.5rem;
+    block-size: 0.5rem;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    opacity: 0.65;
+  }
+  .knowledge-check .kc-status[data-empty="true"] {
+    min-height: 1.5rem;
+    margin: 0;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+  .knowledge-check .kc-status[data-empty="true"] .kc-status-icon {
+    display: none;
+  }
+  .knowledge-check[data-state="unanswered"] .kc-status:not([data-empty="true"]) {
+    background-color: var(--status-warning-bg);
+    border-color: var(--status-warning-border);
+    color: var(--status-warning);
+  }
+  .knowledge-check[data-state="incorrect"] .kc-status:not([data-empty="true"]) {
+    background-color: var(--status-danger-bg);
+    border-color: var(--status-danger-border);
     color: var(--status-danger);
+  }
+  .knowledge-check[data-state="correct"] .kc-status:not([data-empty="true"]) {
+    background-color: var(--status-success-bg);
+    border-color: var(--status-success-border);
+    color: var(--status-success);
   }
 </style>
 
@@ -241,7 +363,8 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
       if (cleanups.has(root)) continue;
       const button = root.querySelector<HTMLButtonElement>(".kc-check");
       const status = root.querySelector<HTMLElement>(".kc-status");
-      if (!button || !status) continue;
+      const statusText = status?.querySelector<HTMLElement>(".kc-status-text");
+      if (!button || !status || !statusText) continue;
       const actions = root.querySelector<HTMLElement>(".kc-actions");
       if (actions) actions.hidden = false;
       status.hidden = false;
@@ -249,7 +372,11 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
       const controller = new AbortController();
       const { signal } = controller;
 
-      const renderStatus = (state: string, quiet = false) => {
+      const renderStatus = (
+        state: string,
+        quiet = false,
+        prompted = false,
+      ) => {
         const key =
           state === "correct"
             ? "kcCorrect"
@@ -257,7 +384,11 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
               ? "kcIncorrect"
               : "kcUnanswered";
         const locale = currentLocale();
-        status.textContent = quiet ? "" : ui[key][locale === "en" ? "en" : "zh"];
+        status.dataset.empty = quiet ? "true" : "false";
+        status.dataset.prompted = prompted ? "true" : "false";
+        statusText.textContent = quiet
+          ? ""
+          : ui[key][locale === "en" ? "en" : "zh"];
         status.lang = locale;
         status.dataset.state = state;
         root.dataset.state = state;
@@ -275,7 +406,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
               : Number(checked.value) === Number(root.dataset.correct)
                 ? "correct"
                 : "incorrect";
-          renderStatus(state);
+          renderStatus(state, false, state === "unanswered");
         },
         { signal },
       );
@@ -286,17 +417,30 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
             event.target instanceof HTMLInputElement &&
             event.target.type === "radio"
           ) {
-            renderStatus("unanswered", true);
+            renderStatus("unanswered", true, false);
           }
         },
         { signal },
       );
       document.addEventListener(
         "localechange",
-        () => renderStatus(root.dataset.state ?? "unanswered", !status.textContent),
+        () => {
+          if (status.dataset.empty === "true") {
+            status.lang = currentLocale();
+            status.dataset.state = "unanswered";
+            root.dataset.state = "unanswered";
+            statusText.textContent = "";
+            return;
+          }
+          renderStatus(
+            status.dataset.state ?? root.dataset.state ?? "unanswered",
+            false,
+            status.dataset.prompted === "true",
+          );
+        },
         { signal },
       );
-      renderStatus(root.dataset.state ?? "unanswered");
+      renderStatus("unanswered", true, false);
       cleanups.set(root, () => controller.abort());
     }
   }

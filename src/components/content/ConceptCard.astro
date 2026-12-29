@@ -1,4 +1,6 @@
 ---
+import Icon from "../Icon.astro";
+
 interface Props {
   term: string;
   intuition: string;
@@ -7,19 +9,85 @@ interface Props {
 const { term, intuition, takeaway } = Astro.props;
 ---
 
-<div class="panel">
-  <strong class="term">{term}</strong>
-  <p>{intuition}</p>
-  <slot />
-  <p>
-    <b>Takeaway</b> · {takeaway}
-  </p>
+<div class="panel concept-card">
+  <div class="concept-head">
+    <span class="concept-mark" aria-hidden="true"><Icon name="concept" /></span>
+    <strong class="term">{term}</strong>
+  </div>
+  <div class="concept-body">
+    <p class="concept-intuition">{intuition}</p>
+    <slot />
+  </div>
+  <div class="concept-takeaway">
+    <p><b>Takeaway</b> · {takeaway}</p>
+  </div>
 </div>
 
 <style>
+  .concept-card {
+    padding: 0;
+    overflow: clip;
+    background: var(--surface-elevated);
+    box-shadow: var(--shadow-card);
+  }
+  .concept-head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.7rem 1.1rem;
+    background: var(--surface-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .concept-mark {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    inline-size: 28px;
+    block-size: 28px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--surface-elevated);
+    color: var(--accent);
+  }
+  .concept-mark svg {
+    display: block;
+    inline-size: 16px;
+    block-size: 16px;
+  }
   /* A term is emphasis, not a link: ink color keeps the accent semantic. */
   .term {
     color: var(--ink);
     font-weight: 650;
+  }
+  .concept-body {
+    padding: 0.95rem 1.1rem;
+    color: var(--ink);
+  }
+  .concept-intuition {
+    margin: 0;
+    color: var(--ink);
+  }
+  .concept-intuition:not(:last-child) {
+    margin-bottom: 0.65rem;
+  }
+  .concept-card .concept-body > :global(:last-child) {
+    margin-bottom: 0;
+  }
+  .concept-card .concept-body > :global(.katex-display) {
+    margin-block: 0.75rem;
+  }
+  .concept-card .concept-body > :global(.katex-display:last-child) {
+    margin-bottom: 0;
+  }
+  .concept-takeaway {
+    padding: 0.65rem 1.1rem;
+    background: var(--surface-subtle);
+    border-top: 1px solid var(--border-subtle);
+  }
+  .concept-takeaway p {
+    margin: 0;
+    color: var(--ink);
+    font-size: 0.92em;
   }
 </style>

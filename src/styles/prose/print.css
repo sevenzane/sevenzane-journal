@@ -105,6 +105,56 @@
     --callout-bg: var(--soft);
     --callout-border: var(--border-control);
   }
+  .callout-icon {
+    background: transparent !important;
+    border-color: var(--border-control);
+  }
+  .prose .concept-card {
+    overflow: visible !important;
+    background: transparent !important;
+    padding: 0;
+  }
+  .prose .concept-card .concept-head,
+  .prose .concept-card .concept-body,
+  .prose .concept-card .concept-takeaway {
+    padding-block: 0.4rem;
+    padding-inline: 0.65rem;
+  }
+  .sim-plot {
+    background: transparent !important;
+  }
+  .sim-plot polyline,
+  .sim-plot line,
+  .sim-plot > path {
+    stroke: var(--ink) !important;
+  }
+  .sim-plot > g[clip-path] > polyline:first-child {
+    stroke: var(--muted) !important;
+  }
+  .sim-plot circle {
+    fill: var(--ink) !important;
+  }
+  .sim-plot .sim-halo {
+    fill: var(--muted) !important;
+    fill-opacity: 0.2 !important;
+  }
+  .sim-plot .sim-point {
+    fill: var(--ink) !important;
+    stroke: var(--paper) !important;
+  }
+  .sim-plot .sim-axis-labels {
+    fill: var(--ink) !important;
+  }
+  .sim-plot-meta,
+  .sim-metrics dt,
+  .sim-metrics dd {
+    color: var(--ink) !important;
+  }
+  .sim-metrics > div {
+    background: transparent !important;
+    border-color: var(--border-control) !important;
+    break-inside: avoid;
+  }
   .wide-content {
     width: 100% !important;
     margin-inline: 0 !important;
@@ -152,5 +202,12 @@
   .knowledge-check details::details-content {
     content-visibility: visible !important;
     block-size: auto !important;
+  }
+  .kc-disclosure-icon {
+    display: none !important;
+  }
+  .kc-hint-body,
+  .kc-explanation-body {
+    padding-inline-start: 0 !important;
   }
 }

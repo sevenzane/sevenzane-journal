@@ -10,8 +10,12 @@ const { type = "note", title = type[0].toUpperCase() + type.slice(1) } =
 
 <aside class={"panel callout " + type}>
   <div class="callout-head">
-    <Icon name={type === "note" ? "info" : type} />
+    <span class="callout-icon" aria-hidden="true">
+      <Icon name={type === "note" ? "info" : type} />
+    </span>
     <strong>{title}</strong>
   </div>
-  <slot />
+  <div class="callout-body">
+    <slot />
+  </div>
 </aside>

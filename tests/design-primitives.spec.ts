@@ -1,4 +1,4 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { test as base, expect, type Locator, type Page } from "@playwright/test";
 
 const gradient = "/articles/gradient-descent/";
 const mobile = (page: Page) => page.viewportSize()!.width < 930;
@@ -1045,4 +1045,358 @@ test("press detents scale inner masthead children only and stop under reduced mo
       expect(transform, `${selector} reduced-motion child transform`).toBe("none");
     await releasePointer();
   }
+});
+
+function contrastFromColors(color: string, background: string) {
+  const parse = (value: string) => {
+    const parts = value.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0];
+    return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+  };
+  const lum = (r: number, g: number, b: number) => {
+    const f = (v: number) => {
+      const c = v / 255;
+      return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const fg = parse(color);
+  const bg = parse(background);
+  const l1 = lum(fg.r, fg.g, fg.b);
+  const l2 = lum(bg.r, bg.g, bg.b);
+  return {
+    bgAlpha: bg.a,
+    ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+  };
+}
+
+async function surfaceContrast(locator: Locator) {
+  const palette = await locator.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { color: cs.color, backgroundColor: cs.backgroundColor };
+  });
+  return { ...palette, ...contrastFromColors(palette.color, palette.backgroundColor) };
+}
+
+test("F13 callout and concept-card craft hold across themes and print", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  const warning = page.locator(".callout.warning").first();
+  const card = page.locator(".concept-card").first();
+  await expect(warning).toBeVisible();
+  await expect(card).toBeVisible();
+
+  // Structure: icon badge + head/body wrappers and three concept bands.
+  const iconBadge = warning.locator(".callout-head .callout-icon");
+  await expect(iconBadge).toHaveCount(1);
+  await expect(iconBadge).toHaveAttribute("aria-hidden", "true");
+  await expect(iconBadge.locator("svg")).toHaveCount(1);
+  const badgeBox = (await iconBadge.boundingBox())!;
+  expect(badgeBox.width).toBeCloseTo(28, 0);
+  expect(badgeBox.height).toBeCloseTo(28, 0);
+  await expect(warning.locator(".callout-body")).toHaveCount(1);
+  await expect(warning.locator(".callout-body p").first()).toBeVisible();
+
+  await expect(card.locator(".concept-head .concept-mark")).toHaveCount(1);
+  await expect(card.locator(".concept-head .concept-mark")).toHaveAttribute(
+    "aria-hidden",
+    "true",
+  );
+  await expect(card.locator(".concept-head .term")).toHaveText("Gradient descent");
+  await expect(card.locator(".concept-body .concept-intuition")).toHaveCount(1);
+  await expect(card.locator(".concept-body .katex-display")).toHaveCount(1);
+  await expect(card.locator(".concept-takeaway")).toContainText("Takeaway");
+
+  const screenBandPadding = await card.locator(".concept-head").evaluate(
+    (el) => parseFloat(getComputedStyle(el).paddingTop),
+  );
+
+  for (const theme of ["light", "dark"] as const) {
+    await chooseTheme(page, theme);
+    const cue = await tokenColor(page, "cue");
+    const subtleBorder = await tokenColor(page, "border-subtle");
+    const surfaceSubtle = await tokenColor(page, "surface-subtle");
+    const surfaceElevated = await tokenColor(page, "surface-elevated");
+
+    // Uniform 1px border in --cue (no side-tab), --ink text and --cue icon stroke.
+    for (const side of ["Top", "Right", "Bottom", "Left"] as const) {
+      await expect(warning).toHaveCSS(`border-${side.toLowerCase()}-width`, "1px");
+      await expect(warning).toHaveCSS(`border-${side.toLowerCase()}-color`, cue);
+    }
+    await expect(warning).toHaveCSS("border-left-color", cue);
+    await expect(warning).toHaveCSS(
+      "background-color",
+      await tokenColor(page, "warning-bg"),
+    );
+    await expect(warning).toHaveCSS("color", await tokenColor(page, "ink"));
+    await expect(warning.locator(".callout-head svg")).toHaveCSS("stroke", cue);
+
+    // ConceptCard three-band anatomy and elevated surface.
+    await expect(card).toHaveCSS("background-color", surfaceElevated);
+    await expect(card).toHaveCSS("overflow-x", "clip");
+    expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe(
+      "none",
+    );
+    const head = card.locator(".concept-head");
+    const takeaway = card.locator(".concept-takeaway");
+    await expect(head).toHaveCSS("background-color", surfaceSubtle);
+    await expect(head).toHaveCSS("border-bottom-width", "1px");
+    await expect(head).toHaveCSS("border-bottom-color", subtleBorder);
+    await expect(takeaway).toHaveCSS("background-color", surfaceSubtle);
+    await expect(takeaway).toHaveCSS("border-top-width", "1px");
+    await expect(takeaway).toHaveCSS("border-top-color", subtleBorder);
+    await expect(card.locator(".term")).toHaveCSS(
+      "color",
+      await tokenColor(page, "ink"),
+    );
+    await expect(card.locator(".term")).toHaveCSS("font-weight", "650");
+
+    // Continuation cue inside the card matches --surface-elevated, not --paper.
+    const mathCue = await card.locator(".katex-display").evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--cue-surface)";
+      el.append(probe);
+      const resolved = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return {
+        raw: getComputedStyle(el).getPropertyValue("--cue-surface").trim(),
+        resolved,
+        backgroundImage: getComputedStyle(el).backgroundImage,
+      };
+    });
+    expect(mathCue.resolved).toBe(surfaceElevated);
+    expect(mathCue.resolved).not.toBe(await tokenColor(page, "paper"));
+    expect(mathCue.backgroundImage.match(/linear-gradient\(/g)).toHaveLength(4);
+  }
+
+  await page.emulateMedia({ media: "print" });
+  try {
+    const printed = await card.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        overflowX: cs.overflowX,
+        overflowY: cs.overflowY,
+        background: cs.backgroundColor,
+        headPadTop: parseFloat(
+          getComputedStyle(el.querySelector(".concept-head")!).paddingTop,
+        ),
+      };
+    });
+    expect(printed.overflowX).toBe("visible");
+    expect(printed.overflowY).toBe("visible");
+    expect(printed.background).toBe("rgba(0, 0, 0, 0)");
+    expect(printed.headPadTop).toBeGreaterThan(0);
+    expect(printed.headPadTop).toBeLessThan(screenBandPadding);
+    await fits(page);
+  } finally {
+    await page.emulateMedia({ media: "screen" });
+  }
+});
+
+test("F13 architecture diagram keeps locked box, text, port and path contracts", async ({
+  page,
+}) => {
+  await page.goto("/articles/llm-inference/");
+  const figure = page.locator("figure.panel.architecture-figure.wide-content");
+  await expect(figure).toHaveCount(1);
+  await expect(page.locator("svg.architecture:visible")).toHaveCount(1);
+
+  const audit = await page.evaluate(() => {
+    return [...document.querySelectorAll("svg.architecture")].map((svg) => {
+      const groups = [...svg.querySelectorAll("g")];
+      return {
+        groupCount: groups.length,
+        rectCount: svg.querySelectorAll("rect").length,
+        pathCount: svg.querySelectorAll("path").length,
+        labels: [...svg.querySelectorAll("text")].map((t) => t.textContent),
+        boxes: groups.map((g) => {
+          const first = g.firstElementChild;
+          const text = g.querySelector("text");
+          return {
+            tag: first?.tagName,
+            width: first?.getAttribute("width"),
+            height: first?.getAttribute("height"),
+            rx: first?.getAttribute("rx"),
+            ports: [...g.querySelectorAll("circle")].map((c) =>
+              c.getAttribute("r"),
+            ),
+            rectInGroup: g.querySelectorAll("rect").length,
+            textInGroup: g.querySelectorAll("text").length,
+            pathInGroup: g.querySelectorAll("path").length,
+            textAttrs: text
+              ? {
+                  x: text.getAttribute("x"),
+                  y: text.getAttribute("y"),
+                  anchor: text.getAttribute("text-anchor"),
+                  baseline: text.getAttribute("dominant-baseline"),
+                  fontSize: text.getAttribute("font-size"),
+                }
+              : null,
+          };
+        }),
+      };
+    });
+  });
+
+  expect(audit).toHaveLength(2);
+  for (const svg of audit) {
+    expect(svg.groupCount).toBe(4);
+    expect(svg.rectCount).toBe(4);
+    expect(svg.pathCount).toBe(3);
+    expect(svg.labels).toEqual(["Prompt", "Prefill", "KV cache", "Decode"]);
+    svg.boxes.forEach((box, index) => {
+      expect(box.tag).toBe("rect");
+      expect(box.width).toBe("124");
+      expect(box.height).toBe("54");
+      expect(box.rx).toBe("9");
+      expect(box.rectInGroup).toBe(1);
+      expect(box.textInGroup).toBe(1);
+      expect(box.ports.length).toBe(2);
+      expect(box.ports.every((r) => r === "2.5")).toBe(true);
+      expect(box.pathInGroup).toBe(index < 3 ? 1 : 0);
+      expect(box.textAttrs).toEqual({
+        x: "62",
+        y: "27",
+        anchor: "middle",
+        baseline: "central",
+        fontSize: "13.5",
+      });
+    });
+  }
+  await fits(page);
+});
+
+test("F13 simulator craft, primary contrast and status surfaces hold in both themes", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem("locale", "en");
+    } catch {}
+  });
+  await page.goto(gradient);
+  const sim = page.locator(".simulator");
+  await sim.scrollIntoViewIfNeeded();
+  await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+
+  // Exactly one <strong>, and [Step, Play/Pause, Reset] button order with type=button.
+  await expect(sim.locator("strong")).toHaveCount(1);
+  const statusStrong = sim.locator('strong[role="status"]');
+  await expect(statusStrong).toHaveCount(1);
+  await expect(statusStrong).toHaveAttribute("aria-live", "polite");
+  await expect(statusStrong).toHaveAttribute("aria-atomic", "true");
+
+  const buttons = sim.locator(".actions button");
+  await expect(buttons).toHaveCount(3);
+  await expect(buttons).toHaveText(["Step", "Play", "Reset"]);
+  expect(
+    await buttons.evaluateAll((els) =>
+      els.every((b) => b instanceof HTMLButtonElement && b.type === "button"),
+    ),
+  ).toBe(true);
+
+  const primary = page.locator(".simulator .actions button.sim-primary");
+  await expect(primary).toHaveAttribute("data-playing", "false");
+
+  for (const theme of ["light", "dark"] as const) {
+    await chooseTheme(page, theme);
+    await page.mouse.move(2, 2);
+    const accent = await tokenColor(page, "accent");
+    const accentHover = await tokenColor(page, "accent-hover");
+    const paper = await tokenColor(page, "paper");
+
+    await expect(primary).toHaveCSS("background-color", accent);
+    const rest = await surfaceContrast(primary);
+    expect(rest.bgAlpha, `${theme} primary normal bg alpha`).toBe(1);
+    expect(rest.ratio, `${theme} primary normal contrast`).toBeGreaterThanOrEqual(4.5);
+
+    await primary.hover();
+    await expect(primary).toHaveCSS("background-color", accentHover);
+    await expect(primary).toHaveCSS("color", paper);
+    const hovered = await surfaceContrast(primary);
+    expect(hovered.bgAlpha, `${theme} primary hover bg alpha`).toBe(1);
+    expect(hovered.ratio, `${theme} primary hover contrast`).toBeGreaterThanOrEqual(4.5);
+
+    // Primary stays high-contrast while playing (data-playing="true") too.
+    await primary.click();
+    await expect(primary).toHaveAttribute("data-playing", "true");
+    const playingNormal = await surfaceContrast(primary);
+    expect(playingNormal.ratio).toBeGreaterThanOrEqual(4.5);
+    await primary.click();
+    await expect(primary).toHaveAttribute("data-playing", "false");
+    await page.mouse.move(2, 2);
+  }
+
+  // .sim-range --fill tracks slider position immediately.
+  const rateRange = sim.locator("input.sim-range").first();
+  await sim.getByLabel(/Learning rate/).fill("0.5");
+  const fillValue = await rateRange.evaluate((el) =>
+    getComputedStyle(el).getPropertyValue("--fill").trim(),
+  );
+  expect(fillValue.endsWith("%")).toBe(true);
+  const expectedFill = ((0.5 - 0.01) / (1 - 0.01)) * 100;
+  expect(Math.abs(parseFloat(fillValue) - expectedFill)).toBeLessThan(0.05);
+
+  // Calm halo behind the stroked current iterate dot.
+  const halo = sim.locator(".sim-halo");
+  await expect(halo).toHaveCount(1);
+  await expect(halo).toHaveAttribute("r", "11");
+  const haloStyle = await halo.evaluate((el) => ({
+    fill: getComputedStyle(el).fill,
+    opacity: getComputedStyle(el).fillOpacity,
+    nextIsPoint: el.nextElementSibling?.classList.contains("sim-point") ?? false,
+  }));
+  expect(haloStyle.fill).toBe(await tokenColor(page, "cue"));
+  expect(haloStyle.opacity).toBe("0.16");
+  expect(haloStyle.nextIsPoint).toBe(true);
+  const dot = sim.locator(".sim-point");
+  await expect(dot).toHaveAttribute("r", "5.5");
+  await expect(dot).toHaveCSS("stroke", await tokenColor(page, "paper"));
+  expect(await dot.evaluate((el) => parseFloat(getComputedStyle(el).strokeWidth))).toBeCloseTo(1.75, 2);
+
+  // Mono axis labels and four tabular mono metric tiles.
+  await expect(sim.locator(".sim-axis-labels")).toHaveCount(1);
+  const axisStyle = await sim.locator(".sim-axis-labels text").first().evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { family: cs.fontFamily, size: cs.fontSize };
+  });
+  expect(axisStyle.family).toContain("ui-monospace");
+  expect(axisStyle.size).toBe("11px");
+  const metricValues = sim.locator(".sim-metrics dd");
+  await expect(metricValues).toHaveCount(4);
+  for (const dd of await metricValues.all()) {
+    const cs = await dd.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return { family: style.fontFamily, numeric: style.fontVariantNumeric };
+    });
+    expect(cs.family).toContain("ui-monospace");
+    expect(cs.numeric).toContain("tabular-nums");
+  }
+
+  // Opaque semantic backgrounds on ready, converged and diverging statuses.
+  const expectOpaqueStatus = async (state: string) => {
+    const badge = sim.locator(`strong[data-status="${state}"]`);
+    await expect(badge).toHaveCount(1);
+    const surface = await surfaceContrast(badge);
+    expect(surface.bgAlpha, `${state} background alpha`).toBe(1);
+    expect(surface.backgroundColor).not.toBe("rgba(0, 0, 0, 0)");
+    expect(surface.ratio, `${state} status text contrast`).toBeGreaterThanOrEqual(4.5);
+  };
+  await expect(statusStrong).toHaveAttribute("data-status", "ready");
+  await expectOpaqueStatus("ready");
+
+  await sim.getByLabel(/Initial/).fill("0");
+  await expect(statusStrong).toHaveAttribute("data-status", "converged");
+  await expectOpaqueStatus("converged");
+
+  await sim.locator(".select-trigger").click();
+  await sim.locator('[role="option"][data-value="1"]').click();
+  await sim.getByLabel(/Initial/).fill("2");
+  await sim.getByLabel(/Learning rate/).fill("1");
+  await sim.getByRole("button", { name: "Step", exact: true }).click();
+  await sim.getByRole("button", { name: "Step", exact: true }).click();
+  await expect(statusStrong).toHaveAttribute("data-status", "diverging");
+  await expectOpaqueStatus("diverging");
+
+  await fits(page);
 });

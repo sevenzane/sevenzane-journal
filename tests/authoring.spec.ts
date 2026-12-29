@@ -353,8 +353,172 @@ test.describe("KnowledgeCheck", () => {
       await expect(explanation.locator(".kc-explanation-body")).toContainText(
         "contracts the distance to zero",
       );
+      await expect(first.locator(".kc-disclosure-icon").first()).toBeHidden();
+      await expect(first.locator(".kc-hint-body")).toHaveCSS("padding-left", "0px");
+      await expect(explanation.locator(".kc-explanation-body")).toHaveCSS(
+        "padding-left",
+        "0px",
+      );
     } finally {
       await page.emulateMedia({ media: "screen" });
     }
+  });
+
+  test("F13 starts quiet, prompts on empty check and never revives cleared status across localechange", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem("locale", "en");
+      } catch {}
+    });
+    await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    const first = page.locator("#kc-learning-rate-check");
+    const status = first.locator(".kc-status");
+    const check = first.locator(".kc-check");
+    await expect(check).toBeEnabled();
+    await expect(status).toBeVisible();
+
+    // Initial quiet state: empty, unprompted, transparent banner, no stray whitespace.
+    await expect(status).toHaveAttribute("data-empty", "true");
+    await expect(status).toHaveAttribute("data-prompted", "false");
+    await expect(status).toHaveAttribute("data-state", "unanswered");
+    expect(await status.evaluate((el) => el.textContent)).toBe("");
+    await expect(status).toHaveText("");
+    const quietStyle = await status.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        background: cs.backgroundColor,
+        strayTextNodes: [...el.childNodes].filter(
+          (node) =>
+            node.nodeType === Node.TEXT_NODE && (node.textContent ?? "") !== "",
+        ).length,
+        iconCount: el.querySelectorAll(".kc-status-icon[aria-hidden='true']").length,
+      };
+    });
+    expect(quietStyle.background).toBe("rgba(0, 0, 0, 0)");
+    expect(quietStyle.strayTextNodes).toBe(0);
+    expect(quietStyle.iconCount).toBe(2);
+
+    // Disclosure chevrons exist and rotate when <details> opens (zero-JS native details).
+    for (const disclosure of ["details.kc-hint", "details.kc-explanation"]) {
+      const box = first.locator(disclosure);
+      const icon = box.locator("summary .kc-disclosure-icon");
+      await expect(icon).toHaveCount(1);
+      await expect(icon).toHaveAttribute("aria-hidden", "true");
+      await expect(icon.locator("svg")).toHaveCount(1);
+      expect(await icon.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
+      await box.locator("summary").click();
+      await expect.poll(() => icon.evaluate((el) => getComputedStyle(el).transform)).not.toBe("none");
+      await box.locator("summary").click();
+    }
+
+    // Interactive targets stay >= 44px.
+    for (const option of await first.locator(".kc-option").all()) {
+      expect((await option.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    }
+    expect((await check.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+
+    // Empty Check click shows a warning banner with opaque semantic tokens.
+    await check.click();
+    await expect(status).toHaveAttribute("data-empty", "false");
+    await expect(status).toHaveAttribute("data-prompted", "true");
+    await expect(status).toHaveAttribute("data-state", "unanswered");
+    await expect(status).toHaveText("Select an answer, then check it.");
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      const banner = await status.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const probe = (token: string) => {
+          const s = document.createElement("span");
+          s.style.color = `var(${token})`;
+          el.append(s);
+          const value = getComputedStyle(s).color;
+          s.remove();
+          return value;
+        };
+        const parse = (v: string) => v.match(/[\d.]+/g)!.map(Number);
+        const lum = (rgb: number[]) => {
+          const f = (v: number) => {
+            const c = v / 255;
+            return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+          };
+          return 0.2126 * f(rgb[0]) + 0.7152 * f(rgb[1]) + 0.0722 * f(rgb[2]);
+        };
+        const fg = parse(cs.color);
+        const bg = parse(cs.backgroundColor);
+        const l1 = lum(fg);
+        const l2 = lum(bg);
+        return {
+          bg: cs.backgroundColor,
+          color: cs.color,
+          borderColor: cs.borderTopColor,
+          bgAlpha: bg.length > 3 ? bg[3] : 1,
+          warningBg: probe("--status-warning-bg"),
+          warningInk: probe("--status-warning"),
+          warningBorder: probe("--status-warning-border"),
+          ratio: (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05),
+        };
+      });
+      expect(banner.bgAlpha, `${theme} unanswered banner alpha`).toBe(1);
+      expect(banner.bg).toBe(banner.warningBg);
+      expect(banner.color).toBe(banner.warningInk);
+      expect(banner.borderColor).toBe(banner.warningBorder);
+      expect(banner.ratio).toBeGreaterThanOrEqual(4.5);
+    }
+    await page.evaluate(() => document.documentElement.setAttribute("data-theme", "light"));
+
+    // Prompted unanswered banner translates via dataset state, staying prompted.
+    await switchLanguage(page);
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    await expect(status).toHaveText("请先选择一个答案，再核对结果。");
+    await expect(status).toHaveAttribute("data-prompted", "true");
+    await expect(status).toHaveAttribute("data-empty", "false");
+    await switchLanguage(page);
+    await expect(status).toHaveText("Select an answer, then check it.");
+
+    // Grade an incorrect answer, then change radio to clear feedback.
+    await first.locator(".kc-option").nth(0).click();
+    await check.click();
+    await expect(status).toHaveAttribute("data-state", "incorrect");
+    await expect(status).toHaveAttribute("data-empty", "false");
+    await expect(status).toContainText("Not quite");
+    await first.locator(".kc-option").nth(2).click();
+    await expect(status).toHaveAttribute("data-state", "unanswered");
+    await expect(status).toHaveAttribute("data-empty", "true");
+    await expect(status).toHaveAttribute("data-prompted", "false");
+    expect(await status.evaluate((el) => el.textContent)).toBe("");
+    expect(await status.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+      "rgba(0, 0, 0, 0)",
+    );
+
+    // localechange must NOT revive cleared text in either direction.
+    await switchLanguage(page);
+    await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
+    expect(await status.evaluate((el) => el.textContent)).toBe("");
+    await expect(status).toHaveAttribute("data-empty", "true");
+    await expect(status).toHaveAttribute("data-prompted", "false");
+    await expect(status).toHaveAttribute("lang", "zh-CN");
+    await switchLanguage(page);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    expect(await status.evaluate((el) => el.textContent)).toBe("");
+    await expect(status).toHaveAttribute("data-empty", "true");
+    await expect(status).toHaveAttribute("data-prompted", "false");
+    await expect(first.locator('input[type="radio"]').nth(2)).toBeChecked();
+
+    // Correct grading styles checked option and status with success tokens.
+    await first.locator(".kc-option").nth(1).click();
+    await check.click();
+    await expect(status).toHaveAttribute("data-state", "correct");
+    await expect(status).toHaveText("Correct! Well done.");
+    const correctBanner = await status.evaluate((el) => {
+      const probe = document.createElement("span");
+      probe.style.backgroundColor = "var(--status-success-bg)";
+      el.append(probe);
+      const expected = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { bg: getComputedStyle(el).backgroundColor, expected };
+    });
+    expect(correctBanner.bg).toBe(correctBanner.expected);
   });
 });

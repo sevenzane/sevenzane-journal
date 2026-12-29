@@ -1,7 +1,14 @@
 import { translate, type Key } from "../../lib/i18n";
 import { useLocale } from "./useLocale";
 import { bindDropdown } from "../../lib/dropdown";
-import { useId, useState, useEffect, useRef, useEffectEvent } from "react";
+import {
+  useId,
+  useState,
+  useEffect,
+  useRef,
+  useEffectEvent,
+  type CSSProperties,
+} from "react";
 const objectives = [
   {
     id: "quadratic" as const,
@@ -165,25 +172,37 @@ export default function GradientDescentSimulator() {
             step: 0.1,
             set: setStart,
           },
-        ].map((c) => (
-          <label key={c.id}>
-            {tLabel(c.id)} <b>{c.value}</b>
-            <input
-              type="range"
-              min={c.min}
-              max={c.max}
-              step={c.step}
-              value={c.value}
-              onChange={(e) => {
-                const v = +e.target.value;
-                c.set(v);
-                reset(c.set === setStart ? v : start);
-              }}
-            />
-          </label>
-        ))}
+        ].map((c) => {
+          const fill = Math.min(
+            100,
+            Math.max(0, ((c.value - c.min) / (c.max - c.min)) * 100),
+          );
+          return (
+            <label key={c.id} className="sim-control">
+              <span className="sim-control-label">
+                <span>{tLabel(c.id)}</span>{" "}
+                <b className="sim-control-val">{c.value}</b>
+              </span>
+              <input
+                className="sim-range"
+                type="range"
+                min={c.min}
+                max={c.max}
+                step={c.step}
+                value={c.value}
+                style={{ "--fill": `${fill}%` } as CSSProperties}
+                onChange={(e) => {
+                  const v = +e.target.value;
+                  c.set(v);
+                  reset(c.set === setStart ? v : start);
+                }}
+              />
+            </label>
+          );
+        })}
       </div>
       <svg
+        className="sim-plot"
         viewBox="0 0 520 245"
         role="img"
         aria-label={tLabel("trajectory")}
@@ -215,12 +234,28 @@ export default function GradientDescentSimulator() {
             strokeWidth="3"
           />
         </g>
-        <circle cx={X(x)} cy={Y(x)} r="6" fill="var(--cue)" />
-        <g fill="currentColor">
-          <text x="14" y="235">
+        <circle
+          className="sim-halo"
+          cx={X(x)}
+          cy={Y(x)}
+          r="11"
+          fill="var(--cue)"
+          fillOpacity="0.16"
+        />
+        <circle
+          className="sim-point"
+          cx={X(x)}
+          cy={Y(x)}
+          r="5.5"
+          fill="var(--cue)"
+          stroke="var(--paper)"
+          strokeWidth="1.75"
+        />
+        <g className="sim-axis-labels">
+          <text x="20" y="235" textAnchor="start">
             −{format(bound)}
           </text>
-          <text x="255" y="235">
+          <text x="260" y="235" textAnchor="middle">
             0
           </text>
           <text x="500" y="235" textAnchor="end">
@@ -228,8 +263,17 @@ export default function GradientDescentSimulator() {
           </text>
         </g>
       </svg>
-      <span>{translate(locale, "loss", format(peak))}</span>
-      <svg viewBox="0 0 520 96" role="img" aria-label={tLabel("history")}>
+      <div className="sim-plot-meta">
+        <span className="sim-history-title">{tLabel("history")}</span>
+        <span className="sim-peak">{translate(locale, "loss", format(peak))}</span>
+      </div>
+      <svg
+        className="sim-plot sim-history"
+        viewBox="0 0 520 96"
+        role="img"
+        aria-label={tLabel("history")}
+        fill="none"
+      >
         <path d="M10 5V86H510" fill="none" stroke="var(--line)" />
         <circle
           cx="10"
@@ -248,9 +292,11 @@ export default function GradientDescentSimulator() {
           fill="none"
           stroke="var(--accent)"
           strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
         />
       </svg>
-      <dl>
+      <dl className="sim-metrics">
         {[tLabel("steps"), "xₜ", "f(xₜ)", tLabel("gradient")].map(
           (label, i) => (
             <div key={i}>
@@ -261,14 +307,27 @@ export default function GradientDescentSimulator() {
         )}
       </dl>
       <div className="actions">
-        <button disabled={done || playing} onClick={step}>
+        <button type="button" disabled={done || playing} onClick={step}>
           {tLabel("step")}
         </button>
-        <button disabled={done} onClick={() => setPlaying(!playing)}>
+        <button
+          type="button"
+          className="sim-primary"
+          data-playing={playing ? "true" : "false"}
+          disabled={done}
+          onClick={() => setPlaying(!playing)}
+        >
           {tLabel(playing ? "pause" : "play")}
         </button>
-        <button onClick={() => reset()}>{tLabel("reset")}</button>
-        <strong role="status" aria-live="polite" aria-atomic="true">
+        <button type="button" onClick={() => reset()}>
+          {tLabel("reset")}
+        </button>
+        <strong
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+          data-status={status}
+        >
           {tLabel(status)}
         </strong>
       </div>
