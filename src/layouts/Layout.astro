@@ -254,6 +254,11 @@ const nav = [
             <a class="inline-flex items-center gap-1" href="/rss.xml" lang="en">
               <Icon name="rss" /> RSS
             </a>
+            {import.meta.env.DEV && (
+              <a href="/dev/components/" data-dev-studio-link>
+                <Ui text="authoringStudio" />
+              </a>
+            )}
             <button
               type="button"
               id="back-to-top-footer"

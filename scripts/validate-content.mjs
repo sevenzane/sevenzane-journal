@@ -585,10 +585,14 @@ for (const post of posts) {
 
 // Collect dist files and parse HTML once --------------------------------------------
 const distHtmlFiles = listFiles(dirs.dist, (f) => f.endsWith(".html"));
+const showcaseNeedle = "/dev/components";
+const showcaseHtmlLeaks = [];
 const parsedHtml = new Map(); // file -> { doc, ids, headings }
 for (const file of distHtmlFiles) {
   try {
-    const doc = parseHtml(fs.readFileSync(file, "utf8"));
+    const html = fs.readFileSync(file, "utf8");
+    if (html.includes(showcaseNeedle)) showcaseHtmlLeaks.push(file);
+    const doc = parseHtml(html);
     const ids = new Set();
     const headings = [];
     walkElements(doc, (el) => {
@@ -1169,7 +1173,9 @@ const toArticleSlug = (urlPath) => {
 
 // Group 8: Showcase isolation --------------------------------------------------------
 {
-  const showcaseNeedle = "/dev/components";
+  for (const file of showcaseHtmlLeaks) {
+    report(file, "Showcase isolation: /dev/components appears in generated production HTML");
+  }
   const devRouteFiles = listFiles(path.join(dirs.dist, "dev"));
   for (const f of devRouteFiles) {
     const rel = toPosix(path.relative(dirs.dist, f));

@@ -28,6 +28,13 @@ function devComponentShowcase() {
   return {
     name: "dev-component-showcase",
     hooks: {
+      "astro:build:start": () => {
+        if (process.env.NODE_ENV === "development") {
+          throw new Error(
+            "Refusing to build with NODE_ENV=development. Unset NODE_ENV to keep drafts and the Authoring Studio out of production.",
+          );
+        }
+      },
       "astro:config:setup": ({ command, injectRoute }) => {
         if (command === "dev") {
           injectRoute({

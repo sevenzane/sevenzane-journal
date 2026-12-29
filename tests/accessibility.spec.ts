@@ -614,6 +614,10 @@ test("axe: full component showcase passes on the development server", async ({
   const simulator = page.locator(".simulator");
   await simulator.scrollIntoViewIfNeeded();
   await expect(simulator).toBeVisible();
+  await page.locator("details.studio-snippet").evaluateAll((items: HTMLDetailsElement[]) => {
+    for (const item of items) item.open = true;
+  });
+  await expect(page.locator(".studio-copy").first()).toBeVisible();
   await expectNoAxeViolations(page, "development showcase components");
 });
 

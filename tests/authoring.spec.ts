@@ -108,6 +108,10 @@ test.describe("development component showcase", () => {
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
       await page.goto(`${DEV_ORIGIN}/dev/components/`);
+      await page.locator("details.studio-snippet").evaluateAll((items: HTMLDetailsElement[]) => {
+        for (const item of items) item.open = true;
+      });
+      await expect(page.locator("#studio-components .studio-code:visible")).toHaveCount(8);
       // Scroll real figures into view so client:visible islands hydrate.
       await page.locator(".mermaid-view").scrollIntoViewIfNeeded();
       await expect(page.locator(".mermaid-view svg").first()).toBeVisible({
@@ -520,5 +524,99 @@ test.describe("KnowledgeCheck", () => {
       return { bg: getComputedStyle(el).backgroundColor, expected };
     });
     expect(correctBanner.bg).toBe(correctBanner.expected);
+  });
+});
+
+test.describe("Authoring Studio", () => {
+  test("links local drafts and preserves the eight component examples", async ({ page }) => {
+    await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    const jump = page.locator("nav.studio-jump");
+    await expect(jump).toHaveAccessibleName("Authoring Studio sections");
+    for (const id of ["studio-drafts", "studio-workflow", "studio-components", "studio-checklist"]) {
+      await expect(jump.locator(`a[href="#${id}"]`)).toBeVisible();
+      await expect(page.locator(`#${id} > h2`)).toBeVisible();
+    }
+    const draft = page.locator(".studio-drafts li", { hasText: "Speculative Decoding Working Notes" });
+    await expect(draft.locator("a")).toHaveAttribute("href", "/articles/speculative-decoding/");
+    await expect(draft).toContainText(/Inference Experiments.*en.*1 min read/);
+    await expect(draft.locator("code")).toHaveText("src/content/articles/speculative-decoding.md");
+    await expect(page.locator("#studio-workflow ol li")).toHaveCount(4);
+    await expect(page.locator("#studio-workflow .studio-code").first()).toContainText("pnpm new:article");
+    await expect(page.locator("#studio-workflow .studio-code").last()).toContainText("draft: true");
+    await expect(page.locator("#studio-checklist ul li").first()).toBeVisible();
+    const examples = page.locator("#studio-components details.studio-snippet");
+    await expect(examples).toHaveCount(8);
+    for (const name of ["Callout", "ConceptCard", "ComparisonTable", "ArchitectureDiagram",
+      "MermaidDiagram", "Chart", "GradientDescentSimulator", "KnowledgeCheck"]) {
+      const snippet = examples.filter({ hasText: "<" + name });
+      await expect(snippet.locator("pre.studio-code code")).toHaveCount(1);
+      await expect(snippet.locator("[data-copy-snippet]")).toHaveCount(1);
+    }
+    await draft.locator("a").click();
+    await expect(page.locator("#main-content h1")).toHaveText("Speculative Decoding Working Notes");
+  });
+
+  test("copies literal MDX, localizes feedback and rebinds after navigation", async ({ page }) => {
+    await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    const snippet = page.locator("#studio-components details.studio-snippet").first();
+    const copy = snippet.locator("[data-copy-snippet]");
+    await snippet.locator("summary").click();
+    await expect(copy).toHaveText("Copy");
+    const source = await snippet.locator("code").textContent();
+    await copy.click();
+    await expect(copy).toHaveText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(source);
+    await switchLanguage(page);
+    await expect(snippet.locator("summary")).toContainText("代码片段");
+    await expect(copy).toHaveText("复制");
+    await expect(snippet.locator("code")).toHaveText(source!);
+    await page.locator(".studio-drafts a").first().click();
+    await expect(page.locator(".showcase")).toHaveCount(0);
+    await page.locator("footer [data-dev-studio-link]").click();
+    await snippet.locator("summary").click();
+    await copy.click();
+    await expect(copy).toHaveText("已复制");
+    await page.emulateMedia({ media: "print" });
+    await expect(copy).toBeHidden();
+    await expect(page.locator(".studio-jump")).toBeHidden();
+  });
+
+  test("keeps native snippets readable without JavaScript", async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(`${DEV_ORIGIN}/dev/components/`);
+      const snippet = page.locator("#studio-components details.studio-snippet").last();
+      await snippet.locator("summary").click();
+      await expect(snippet.locator("code")).toBeVisible();
+      await expect(snippet.locator("code")).toContainText("<KnowledgeCheck");
+      await expect(snippet.locator("[data-copy-snippet]")).toHaveAttribute("hidden", "");
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("footer entry wraps with the in-flow top control and stays out of production", async ({ page }) => {
+    await page.goto(DEV_ORIGIN);
+    const link = page.locator("footer nav [data-dev-studio-link]");
+    await expect(link).toHaveAttribute("href", "/dev/components/");
+    await expect(link).toHaveText("Authoring Studio");
+    for (const width of [320, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await link.scrollIntoViewIfNeeded();
+      await expect(link).toBeVisible();
+      await expect(page.locator("#back-to-top")).toBeHidden();
+      await expect(page.locator("#back-to-top-footer")).toBeVisible();
+      expect(await page.locator("footer nav").evaluate((nav) => {
+        const boxes = Array.from(nav.children, (child) => child.getBoundingClientRect());
+        return nav.scrollWidth <= nav.clientWidth &&
+          boxes.every((box) => box.left >= 0 && box.right <= document.documentElement.clientWidth) &&
+          boxes.some((box) => box.top >= boxes[0].bottom);
+      })).toBe(true);
+    }
+    await switchLanguage(page);
+    await expect(link).toHaveText("写作工作台");
+    await page.goto(PREVIEW_ORIGIN);
+    await expect(page.locator("[data-dev-studio-link]")).toHaveCount(0);
   });
 });

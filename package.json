@@ -5,6 +5,8 @@
   "packageManager": "pnpm@11.28.13",
   "scripts": {
     "dev": "astro dev",
+    "new:article": "node scripts/new-article.mjs",
+    "verify:publish": "pnpm check && pnpm build && pnpm check:content",
     "check": "astro check && tsc --noEmit",
     "build": "astro build && pagefind --site dist --exclude-selectors .katex",
     "preview": "astro preview",

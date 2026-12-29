@@ -1,4 +1,7 @@
 ---
+import Ui from "../components/Ui.astro";
+import { aria } from "../lib/i18n";
+import { journal, minutes, url } from "../lib/content";
 import Layout from "../layouts/Layout.astro";
 import References from "../components/References.astro";
 import Callout from "../components/content/Callout.astro";
@@ -10,6 +13,70 @@ import Chart from "../components/content/Chart";
 import GradientDescentSimulator from "../components/content/GradientDescentSimulator";
 import KnowledgeCheck from "../components/content/KnowledgeCheck.astro";
 import "../styles/prose.css";
+
+const { posts } = await journal();
+const drafts = posts.filter((post) => post.data.draft);
+const sections = [
+  ["studio-drafts", "studioDrafts"],
+  ["studio-workflow", "studioWorkflow"],
+  ["studio-components", "studioComponents"],
+  ["studio-checklist", "studioChecklist"],
+] as const;
+const command = `pnpm new:article --slug cache-budget --title "KV cache budget" --category "LLM Systems" --tags Inference`;
+const frontmatter = `---
+title: "KV cache budget"
+description: "Estimate memory for one sequence at a fixed precision."
+publishedAt: "${new Date().toISOString().slice(0, 10)}"
+category: "LLM Systems"
+tags: ["Inference"]
+draft: true
+---`;
+const examples = {
+  Callout: `<Callout type="tip" title="Scope">
+  State the sequence length and batch size alongside KV cache memory estimates.
+</Callout>`,
+  ConceptCard: `<ConceptCard
+  term="KV cache"
+  intuition="Reuse keys and values from earlier tokens."
+  takeaway="Cache memory grows linearly with sequence length."
+>
+  Each token contributes one key and one value vector per layer.
+</ConceptCard>`,
+  ComparisonTable: `<ComparisonTable
+  caption="Decoding at fixed model weights"
+  headers={["Strategy", "Selection rule", "Behavior"]}
+  rows={[
+    ["Greedy", "Argmax over logits", "Deterministic"],
+    ["Sampling", "Sample from softmax", "Variable"],
+  ]}
+/>`,
+  ArchitectureDiagram: `<ArchitectureDiagram
+  modules={["Prompt", "Prefill", "KV cache", "Decode"]}
+  caption="Decode reuses the cache populated during prefill."
+/>`,
+  MermaidDiagram: `<MermaidDiagram
+  client:visible
+  responsive={true}
+  source={"flowchart TD\\n A[Gradient] --> B[Update]\\n B --> A"}
+  caption="Each update changes the point where the next gradient is computed."
+/>`,
+  Chart: `<Chart
+  client:visible
+  labels={["1k", "2k", "4k"]}
+  values={[0.125, 0.25, 0.5]}
+  seriesName="KV cache size"
+  unit="GiB"
+  decimals={3}
+  caption="Illustrative cache size in GiB by context length at 128 KiB per token (1k = 1024 tokens)."
+/>`,
+  GradientDescentSimulator: `<GradientDescentSimulator client:visible />`,
+  KnowledgeCheck: `<KnowledgeCheck
+  id="cache-size-check"
+  question="What happens to dense cache memory when sequence length doubles?"
+  options={[{ text: "It doubles.", correct: true }, { text: "It quadruples." }]}
+  explanation="Each token adds a fixed number of key and value vectors."
+/>`,
+};
 
 const references = [
   {
@@ -33,126 +100,325 @@ const references = [
   resizable={false}
 >
   <div class="showcase prose" lang="en" data-pagefind-ignore>
-    <h1>Component showcase</h1>
-    <p>
-      Development-only reference for article figures, callouts and learning
-      checks. Authored content stays in English while interface labels follow
-      the journal language control.
-    </p>
+    <h1><Ui text="authoringStudio" /></h1>
+    <p>Preview local drafts and try article components. Keep the development server private.</p>
+    <nav class="studio-jump" {...aria("studioSections")}>
+      {sections.map(([id, key]) => <a href={`#${id}`}><Ui text={key} /></a>)}
+    </nav>
 
-    <section>
-      <h2>Callout variants</h2>
-      <Callout type="note" title="Note">
-        Attention layers store key and value vectors per token during decoding.
-      </Callout>
-      <Callout type="tip" title="Tip">
-        State the sequence length and batch size alongside KV cache memory estimates.
-      </Callout>
-      <Callout type="warning" title="Warning">
-        Doubling the learning rate beyond twice the inverse curvature diverges on a quadratic.
-      </Callout>
-      <Callout type="concept" title="Concept">
-        Momentum blends the current gradient with the previous update direction.
-      </Callout>
+    <section id="studio-drafts">
+      <h2><Ui text="studioDrafts" /></h2>
+      {drafts.length ? (
+        <ul class="studio-drafts">
+          {drafts.map((post) => (
+            <li>
+              <a href={url(post)} lang={post.data.lang}>{post.data.title}</a>
+              <span>
+                {[post.data.category, post.data.subcategory].filter(Boolean).join(" / ")}
+                {" · "}{post.data.lang} · <Ui text="reading" count={minutes(post)} />
+              </span>
+              <code>{post.filePath}</code>
+            </li>
+          ))}
+        </ul>
+      ) : <p>No local drafts.</p>}
     </section>
 
-    <section>
-      <h2>ConceptCard</h2>
-      <ConceptCard
-        term="KV cache"
-        intuition="Reuse keys and values computed for earlier tokens instead of recomputing them at every decoding step."
-        takeaway="Cache memory grows linearly with sequence length and layer count."
-      >
-        <p>
-          Each token contributes one key and one value vector per layer. With 32
-          layers, 8 KV heads and head dimension 128 at FP16, each token occupies
-          2 × 32 × 8 × 128 × 2 bytes = 128 KiB.
-        </p>
-      </ConceptCard>
+    <section id="studio-workflow">
+      <h2><Ui text="studioWorkflow" /></h2>
+      <ol>
+        <li>Check existing names and chapter numbers with <code>pnpm new:article --list-taxonomy</code>.</li>
+        <li>Run <code>pnpm new:article</code> for prompts or copy <code>docs/article-template.mdx</code>.</li>
+        <li>Open the draft above and consult <code>docs/components.md</code> for component options.</li>
+        <li>Run <code>pnpm verify:publish</code> and <code>pnpm test</code> before publishing.</li>
+      </ol>
+      <details class="studio-snippet">
+        <summary><Ui text="studioSnippet" /> · CLI / YAML</summary>
+        {[command, frontmatter].map((snippet) => (
+          <div>
+            <button type="button" class="studio-copy" data-copy-snippet hidden></button>
+            <pre class="studio-code" tabindex="0"><code>{snippet}</code></pre>
+          </div>
+        ))}
+      </details>
     </section>
 
-    <section>
-      <h2>ComparisonTable</h2>
-      <ComparisonTable
-        caption="Greedy and sampling decoding compared at fixed model weights"
-        headers={["Strategy", "Selection rule", "Behavior"]}
-        rows={[
-          ["Greedy", "Argmax over logits", "Deterministic; can loop"],
-          ["Temperature sampling", "Sample scaled softmax", "Controlled diversity"],
-        ]}
-      />
-    </section>
-
-    <section>
-      <h2>ArchitectureDiagram</h2>
-      <ArchitectureDiagram
-        modules={["Prompt", "Prefill", "KV cache", "Decode"]}
-        caption="Prefill processes the prompt in parallel and populates the KV cache reused by autoregressive decode."
-      />
-    </section>
-
-    <section>
-      <h2>MermaidDiagram</h2>
-      <MermaidDiagram
-        client:visible
-        responsive={true}
-        source={"flowchart TD\n P[Compute gradient] --> U[Update weights]\n U --> S[Read schedule]\n S --> C{Budget left?}\n C -->|Yes| P\n C -->|No| E[Evaluate]"}
-        caption="An optimizer loop reads the scheduled learning rate at each step and stops when the compute budget ends."
-      />
-    </section>
-
-    <section>
-      <h2>Chart</h2>
-      <Chart
-        client:visible
-        labels={["1k", "2k", "4k", "8k", "16k", "32k"]}
-        values={[0.125, 0.25, 0.5, 1, 2, 4]}
-        seriesName="KV cache size"
-        xPrefix="Context "
-        unit="GiB"
-        format="raw"
-        decimals={3}
-        caption="Illustrative FP16 KV cache size in GiB for one sequence across context lengths from 1k to 32k tokens at 128 KiB per token; excludes model weights."
-      />
-    </section>
-
-    <section>
-      <h2>GradientDescentSimulator</h2>
-      <p>
-        Starting from x₀ = 2 on the steep quadratic objective (f(x) = 2x²) with
-        momentum β = 0, compare η = 0.2 and η = 0.4 (both within the simulator's
-        0.01–1 range) to see smooth contraction versus oscillating convergence.
-      </p>
-      <GradientDescentSimulator client:visible />
-    </section>
-
-    <section>
-      <h2>KnowledgeCheck</h2>
-      <KnowledgeCheck
-        id="learning-rate-check"
-        question="On f(x) = x² / 2 with x₀ ≠ 0, which fixed learning rate makes plain gradient descent reach x = 0 in a single update?"
-        options={[
-          { text: "η = 0.4" },
-          { text: "η = 1.0", correct: true },
-          { text: "η = 2.5" },
-        ]}
-        hint="For f(x) = x² / 2 the update is xₜ₊₁ = (1 − η)xₜ. What value of η makes xₜ₊₁ = 0 in one step for every starting xₜ?"
-        explanation="The update is xₜ₊₁ = (1 − η)xₜ, which reaches x = 0 in one step only when 1 − η = 0, i.e. η = 1. Any other rate with 0 < η < 2 contracts the distance to zero gradually—η = 0.4 multiplies xₜ by 0.6 each update—without landing on zero immediately, whereas η = 2.5 amplifies the step and diverges."
-      />
-      <KnowledgeCheck
-        id="kv-cache-check"
-        question="What happens to KV cache memory when sequence length doubles, holding layers, KV heads and precision fixed?"
-        options={[
-          { text: "It stays constant because keys are overwritten." },
-          { text: "It doubles because each token adds one K/V pair per layer.", correct: true },
-          { text: "It quadruples because attention scores scale quadratically." },
-          { text: "It halves because decode batches share one cache slot." },
-        ]}
-        hint="Separate the memory stored per token from the compute cost of comparing tokens."
-        explanation="The cache stores one key and one value vector per token in each layer, so cached bytes grow linearly with sequence length. Quadratic growth applies to attention score matrices, not to the stored KV cache."
-      />
+    <section id="studio-components">
+      <h2><Ui text="studioComponents" /></h2>
+      <p>Use the matching import from the MDX starter. Keep each KnowledgeCheck ID unique.</p>
+      {Object.entries(examples).map(([name, snippet]) => (
+        <section>
+          <h3>{name === "Callout" ? "Callout variants" : name}</h3>
+          {name === "Callout" && (
+            <Fragment>
+              <Callout type="note" title="Note">
+                Attention layers store key and value vectors per token during decoding.
+              </Callout>
+              <Callout type="tip" title="Tip">
+                State the sequence length and batch size alongside KV cache memory estimates.
+              </Callout>
+              <Callout type="warning" title="Warning">
+                Doubling the learning rate beyond twice the inverse curvature diverges on a quadratic.
+              </Callout>
+              <Callout type="concept" title="Concept">
+                Momentum blends the current gradient with the previous update direction.
+              </Callout>
+            </Fragment>
+          )}
+          {name === "ConceptCard" && (
+            <ConceptCard
+              term="KV cache"
+              intuition="Reuse keys and values computed for earlier tokens instead of recomputing them at every decoding step."
+              takeaway="Cache memory grows linearly with sequence length and layer count."
+            >
+              <p>
+                Each token contributes one key and one value vector per layer. With 32
+                layers, 8 KV heads and head dimension 128 at FP16, each token occupies
+                2 × 32 × 8 × 128 × 2 bytes = 128 KiB.
+              </p>
+            </ConceptCard>
+          )}
+          {name === "ComparisonTable" && (
+            <ComparisonTable
+              caption="Greedy and sampling decoding compared at fixed model weights"
+              headers={["Strategy", "Selection rule", "Behavior"]}
+              rows={[
+                ["Greedy", "Argmax over logits", "Deterministic; can loop"],
+                ["Temperature sampling", "Sample scaled softmax", "Controlled diversity"],
+              ]}
+            />
+          )}
+          {name === "ArchitectureDiagram" && (
+            <ArchitectureDiagram
+              modules={["Prompt", "Prefill", "KV cache", "Decode"]}
+              caption="Prefill processes the prompt in parallel and populates the KV cache reused by autoregressive decode."
+            />
+          )}
+          {name === "MermaidDiagram" && (
+            <MermaidDiagram
+              client:visible
+              responsive={true}
+              source={"flowchart TD\n P[Compute gradient] --> U[Update weights]\n U --> S[Read schedule]\n S --> C{Budget left?}\n C -->|Yes| P\n C -->|No| E[Evaluate]"}
+              caption="An optimizer loop reads the scheduled learning rate at each step and stops when the compute budget ends."
+            />
+          )}
+          {name === "Chart" && (
+            <Chart
+              client:visible
+              labels={["1k", "2k", "4k", "8k", "16k", "32k"]}
+              values={[0.125, 0.25, 0.5, 1, 2, 4]}
+              seriesName="KV cache size"
+              xPrefix="Context "
+              unit="GiB"
+              format="raw"
+              decimals={3}
+              caption="Illustrative FP16 KV cache size in GiB for one sequence across context lengths from 1k to 32k tokens at 128 KiB per token; excludes model weights."
+            />
+          )}
+          {name === "GradientDescentSimulator" && (
+            <Fragment>
+              <p>
+                Starting from x₀ = 2 on the steep quadratic objective (f(x) = 2x²) with
+                momentum β = 0, compare η = 0.2 and η = 0.4 (both within the simulator's
+                0.01–1 range) to see smooth contraction versus oscillating convergence.
+              </p>
+              <GradientDescentSimulator client:visible />
+            </Fragment>
+          )}
+          {name === "KnowledgeCheck" && (
+            <Fragment>
+              <KnowledgeCheck
+                id="learning-rate-check"
+                question="On f(x) = x² / 2 with x₀ ≠ 0, which fixed learning rate makes plain gradient descent reach x = 0 in a single update?"
+                options={[
+                  { text: "η = 0.4" },
+                  { text: "η = 1.0", correct: true },
+                  { text: "η = 2.5" },
+                ]}
+                hint="For f(x) = x² / 2 the update is xₜ₊₁ = (1 − η)xₜ. What value of η makes xₜ₊₁ = 0 in one step for every starting xₜ?"
+                explanation="The update is xₜ₊₁ = (1 − η)xₜ, which reaches x = 0 in one step only when 1 − η = 0, i.e. η = 1. Any other rate with 0 < η < 2 contracts the distance to zero gradually—η = 0.4 multiplies xₜ by 0.6 each update—without landing on zero immediately, whereas η = 2.5 amplifies the step and diverges."
+              />
+              <KnowledgeCheck
+                id="kv-cache-check"
+                question="What happens to KV cache memory when sequence length doubles, holding layers, KV heads and precision fixed?"
+                options={[
+                  { text: "It stays constant because keys are overwritten." },
+                  { text: "It doubles because each token adds one K/V pair per layer.", correct: true },
+                  { text: "It quadruples because attention scores scale quadratically." },
+                  { text: "It halves because decode batches share one cache slot." },
+                ]}
+                hint="Separate the memory stored per token from the compute cost of comparing tokens."
+                explanation="The cache stores one key and one value vector per token in each layer, so cached bytes grow linearly with sequence length. Quadratic growth applies to attention score matrices, not to the stored KV cache."
+              />
+            </Fragment>
+          )}
+          <details class="studio-snippet">
+            <summary><Ui text="studioSnippet" /> · {name}</summary>
+            <button type="button" class="studio-copy" data-copy-snippet hidden></button>
+            <pre class="studio-code" tabindex="0"><code>{snippet}</code></pre>
+          </details>
+        </section>
+      ))}
     </section>
 
     <References references={references} />
+
+    <section id="studio-checklist">
+      <h2><Ui text="studioChecklist" /></h2>
+      <ul>
+        <li>Check the title, date, category, tags and any series order.</li>
+        <li>Verify claims, calculations, units, captions, alternative text and primary sources.</li>
+        <li>Review headings, links, figures and code on narrow and wide screens in both themes.</li>
+        <li>Keep private assets out of <code>public/</code>. Clear <code>draft: true</code> only with approval.</li>
+        <li>Check the production preview, search results and Markdown export before release.</li>
+      </ul>
+    </section>
   </div>
 </Layout>
+
+<script>
+  import { currentLocale, translate } from "../lib/i18n";
+
+  let controller: AbortController | undefined;
+  function bindSnippets() {
+    const studio = document.querySelector(".showcase");
+    if (!studio || controller) return;
+    controller = new AbortController();
+    const { signal } = controller;
+    for (const button of studio.querySelectorAll<HTMLButtonElement>("[data-copy-snippet]")) {
+      const code = button.nextElementSibling!.querySelector("code")!;
+      let state: "copy" | "copied" | "manual" = "copy";
+      let timer: number;
+      function label() {
+        button.lang = currentLocale();
+        button.textContent = translate(currentLocale(), state);
+      }
+      button.hidden = false;
+      label();
+      document.addEventListener("localechange", label, { signal });
+      signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+      button.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent!);
+          if (signal.aborted) return;
+          state = "copied";
+        } catch {
+          if (signal.aborted) return;
+          window.getSelection()?.selectAllChildren(code);
+          state = "manual";
+        }
+        label();
+        clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          state = "copy";
+          label();
+        }, 2000);
+      }, { signal });
+    }
+  }
+  bindSnippets();
+  document.addEventListener("astro:after-swap", bindSnippets);
+  document.addEventListener("astro:page-load", bindSnippets);
+  document.addEventListener("astro:before-swap", () => {
+    controller?.abort();
+    controller = undefined;
+  });
+</script>
+
+<style>
+  .showcase {
+    overflow-wrap: anywhere;
+  }
+  .showcase > section {
+    scroll-margin-top: calc(var(--mast-h) + 1.5rem);
+  }
+  .studio-jump {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .studio-jump a,
+  .studio-copy {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.45rem 0.9rem;
+    font: 550 0.9rem/1.45 var(--sans);
+    color: var(--ink);
+    background: var(--surface-subtle);
+    border: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+    text-decoration: none;
+  }
+  .studio-jump a {
+    border-radius: 999px;
+  }
+  .studio-jump a:hover,
+  .studio-copy:hover {
+    background: var(--surface-hover);
+  }
+  .showcase .studio-drafts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    gap: 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  .studio-drafts li {
+    display: grid;
+    justify-items: start;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.45rem;
+    padding: 1rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+    background: var(--surface-subtle);
+  }
+  .studio-drafts a {
+    font-weight: 600;
+  }
+  .studio-drafts span {
+    color: var(--muted);
+    font: 0.9rem/1.5 var(--sans);
+  }
+  .showcase .studio-drafts code {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .studio-snippet {
+    margin-block: 1rem;
+    border-block: 1px solid var(--line);
+  }
+  .studio-snippet summary {
+    cursor: pointer;
+    padding-block: 0.7rem;
+    font: 550 0.95rem/1.5 var(--sans);
+  }
+  .studio-copy[hidden] {
+    display: none;
+  }
+  .showcase .studio-code,
+  :global([data-theme="dark"]) .showcase .studio-code {
+    --cue-surface: var(--surface-subtle);
+    background-color: var(--surface-subtle) !important;
+    color: var(--ink);
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    border-radius: var(--radius-control);
+    margin-block: 0.5rem 1rem;
+  }
+  @media (max-width: 700px) {
+    .studio-jump a,
+    .studio-copy,
+    .studio-snippet summary {
+      min-height: 44px;
+    }
+  }
+  @media print {
+    .studio-jump,
+    .studio-copy {
+      display: none;
+    }
+  }
+</style>

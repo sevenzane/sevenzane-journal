@@ -4,12 +4,12 @@ Authoritative interfaces live in the components themselves (`src/components/cont
 
 A copy-ready, draft-first template is in [article-template.mdx](./article-template.mdx). Never add quiz or showcase demonstrations to existing published sample articles just to exercise a component; use the development showcase instead.
 
-## Live development showcase
+## Authoring Studio
 
-Run `pnpm dev` and open **`/dev/components/`** (for example, `http://localhost:4321/dev/components/`).
+Run `pnpm new:article` for an MDX starter with depth-aware imports. Start `pnpm dev` locally and follow **Authoring Studio** in the footer to **`/dev/components/`**. Open a draft by title or expand a component snippet. Activate the matching import in the starter before pasting the example. Code stays selectable without JavaScript.
 
 - `src/dev/ComponentShowcase.astro` lives outside `src/pages/`. An inline Astro integration in `astro.config.mjs` registers it through `injectRoute` **only when `command === "dev"`**.
-- Production builds never emit the route: `/dev/components` and `/dev/components/` return **404** on `pnpm preview`, and `pnpm check:content` asserts it is absent from `dist/`, sitemaps, RSS, catalogs and decompressed Pagefind fragments.
+- Production builds never emit the route: `/dev/components` and `/dev/components/` return **404** on `pnpm preview`, and `pnpm check:content` checks generated paths, raw HTML, sitemaps, RSS, catalogs and decompressed Pagefind fragments.
 - The page sets `noindex` on `Layout` (rendering `<meta name="robots" content="noindex, nofollow">`) and `data-pagefind-ignore` on its content root.
 - It renders Callout (all four types), ConceptCard, ComparisonTable, ArchitectureDiagram, MermaidDiagram, Chart, GradientDescentSimulator, two independent KnowledgeCheck instances and sample References.
 

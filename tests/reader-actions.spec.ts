@@ -39,6 +39,8 @@ async function seedPosition(page: Page, ratio = 0.47) {
 
 async function openFilters(page: Page) {
   const disclosure = page.locator(".facet-disclosure");
+  // ClientRouter inserts the closed disclosure before the explorer applies the viewport state.
+  await expect(disclosure).toBeVisible();
   if (!(await disclosure.evaluate((el: HTMLDetailsElement) => el.open)))
     await disclosure.locator("summary").click();
 }

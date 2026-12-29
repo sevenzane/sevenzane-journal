@@ -42,15 +42,16 @@ Astro generates static pages from one validated Markdown and MDX collection. The
 | `src/styles/` | Color and type tokens, Tailwind v4, layout and prose |
 | `src/components/Language.astro` | Current Language dropdown (`EN` / `中文` trigger) shared by the masthead and search dialog |
 | `src/components/ReadingSettings.astro` | Context-aware **Aa** panel: reader Reading settings vs section Display settings |
-| `src/components/ArticleExplorer.astro` | Filterable list shared by `/articles/` and category, subcategory and tag overviews |
-| `src/components/KnowledgeSidebar.astro` | Site-wide category and series tree, rich search, mobile drawer and shared catalog JSON |
+| `src/components/ArticleExplorer.astro`, `src/lib/explorer-controller.ts` | Filterable list shared by `/articles/` and category, subcategory and tag overviews |
+| `src/components/KnowledgeSidebar.astro`, `src/lib/tree-controller.ts` | Site-wide category and series tree, rich search, mobile drawer and shared catalog JSON |
 | `src/components/TreeBranch.astro` | Recursive category, subcategory and series branch with a split twisty and link |
 | `src/components/TopicIllustration.astro` | Featured illustration: authored cover first, otherwise a topic-matched wireframe |
 | `src/components/Surface.astro` | Signature 3D loss-surface mesh reused by the illustration system |
 | `src/components/SelectMenu.astro` | Accessible top-layer popover dropdown used by every selector |
 | `src/components/CatalogSort.astro` | Bilingual sort selector shared by both explorers |
 | `src/components/content/` | Reusable article visuals, KnowledgeCheck and React islands |
-| `src/dev/ComponentShowcase.astro` | Development-only `/dev/components/` component reference (never built) |
+| `src/dev/ComponentShowcase.astro` | Development-only Authoring Studio at `/dev/components/` |
+| `scripts/new-article.mjs` | Draft generator and live taxonomy lookup |
 | `scripts/validate-content.mjs` | Production content, publication parity, draft and search validator |
 | `docs/article-template.mdx` | Draft-first copy-ready article template (outside the collection) |
 | `docs/components.md` | Live component interfaces, references and showcase guide |
@@ -87,7 +88,16 @@ Add paired UI labels to `src/lib/i18n.ts` and bilingual journal copy to `src/con
 
 ## Write an article
 
-Add a kebab-case file under `src/content/articles/`. Choose Markdown for prose and MDX for embedded components. A file named `cache-locality.md` maps to `/articles/cache-locality/`.
+Run `pnpm new:article` in a terminal for prompts, or supply the slug, title and category directly. Preview the file with `--dry-run`, then omit that flag to create it.
+
+```sh
+pnpm new:article --list-taxonomy
+pnpm new:article --slug cache-locality --format md --title "Cache Locality in Matrix Traversal" --category "Computer Science" --subcategory Performance --tags Performance --dry-run
+```
+
+The generator creates a private draft under `src/content/articles/` and refuses to overwrite an existing article. It defaults to MDX, English and today's UTC date. Nested kebab-case paths adjust MDX imports automatically. The last segment cannot be `index`. Use `--list-taxonomy --json` for existing spellings and next chapter numbers, and `--help` for all flags.
+
+A file named `cache-locality.md` maps to `/articles/cache-locality/`. Its frontmatter might look like this.
 
 ```yaml
 ---
@@ -117,9 +127,9 @@ Use Callout, ConceptCard, ComparisonTable and ArchitectureDiagram for static exp
 
 **KnowledgeCheck** (`src/components/content/KnowledgeCheck.astro`) adds a self-check question without a React island. Props: `question`, `options` (`{ text: string; correct?: boolean }[]`, 2–6 entries with exactly one `correct: true`), `explanation`, and optional `id`, `hint` and `lang` (default `"en"`). Render-time validation throws on invalid option counts, missing or multiple correct answers, empty text or malformed `id`. It renders a native `<fieldset>`/`<legend>` radio group (`name="kc-" + id`), optional hint and explanation in native `<details>` disclosures (explanation readable with JavaScript disabled), a **Check answer** button and a localized `aria-live="polite"` status (`unanswered`, `incorrect`, `correct`). Interface labels switch with `pair(en, zh)` strings while authored content keeps its `lang` and selected radio across `localechange`. The root carries `data-pagefind-ignore`, and print shows question, options and explanation while hiding the submit button and feedback controls.
 
-Start new articles from [docs/article-template.mdx](docs/article-template.mdx) (outside `src/content/`, with `draft: true`, optional `references`, component imports and heading rules). See [docs/components.md](docs/components.md) for all eight content components plus `References`, citations, illustration contracts and prop tables, and [AGENTS.md](AGENTS.md) for editorial rules.
+For a manual start, copy [docs/article-template.mdx](docs/article-template.mdx) (outside `src/content/`, with `draft: true`, optional `references`, component imports and heading rules). See [docs/components.md](docs/components.md) for all eight content components plus `References`, citations, illustration contracts and prop tables, and [AGENTS.md](AGENTS.md) for editorial rules.
 
-Preview every component and variant — including two independent KnowledgeChecks and sample References — at **`/dev/components/`** on `pnpm dev`. The showcase (`src/dev/ComponentShowcase.astro`) lives outside `src/pages/` and is registered by `astro.config.mjs` only when `command === "dev"`. It renders `noindex` and `data-pagefind-ignore`, never receives a production route (`/dev/components` and `/dev/components/` return 404 on `pnpm preview`), and sample articles never get injected quiz examples.
+Run `pnpm dev` and open **Authoring Studio** in the footer at **`/dev/components/`** to preview local drafts, copy snippets and review the publishing checklist. The showcase (`src/dev/ComponentShowcase.astro`) lives outside `src/pages/` and is registered by `astro.config.mjs` only when `command === "dev"`. It renders `noindex` and `data-pagefind-ignore`, never receives a production route (`/dev/components` and `/dev/components/` return 404 on `pnpm preview`), and sample articles never get injected quiz examples.
 
 ### Content validation
 
@@ -129,13 +139,11 @@ Run `pnpm check:content` after `pnpm build`. `scripts/validate-content.mjs` chec
 
 ```sh
 pnpm exec playwright install chromium
-pnpm check
-pnpm build
-pnpm check:content
+pnpm verify:publish
 pnpm test
 ```
 
-The check runs Astro diagnostics and strict TypeScript. Content validation runs against the fresh production `dist/` build and fails with file-and-reason diagnostics on any error. Tests start their own development server at `127.0.0.1:4438` and production preview at `127.0.0.1:4437` and exercise desktop and mobile Chromium. `tests/authoring.spec.ts` covers `/dev/components/`, KnowledgeCheck interaction/localization/print/no-JS contracts and production showcase 404s; `tests/content-validation.spec.ts` checks the live build plus isolated negative fixtures in temporary directories; `tests/accessibility.spec.ts` runs strict WCAG A/AA axe scans across locales, themes, routes and interactive states (zero violations); `tests/production-smoke.spec.ts` verifies that production serves zero Dev Toolbar, 404s drafts and `/dev/components`, leaks no draft/showcase content, serves static assets and `.md` exports with HTTP 200, answers Pagefind body searches without draft terms, and still enables the Dev Toolbar on the dev server. The bundled samples supply the remaining interaction fixtures. Update the corresponding test selectors and About project links if retiring samples. GitHub Actions runs `pnpm check`, `pnpm build`, `pnpm check:content`, Playwright installation and `pnpm test` on pushes and pull requests.
+`pnpm verify:publish` runs `pnpm check` (Astro diagnostics and strict TypeScript), `pnpm build` and `pnpm check:content` in order. Builds refuse `NODE_ENV=development` to protect drafts. Content validation runs against the fresh production `dist/` build and fails with file-and-reason diagnostics on any error. Tests start their own development server at `127.0.0.1:4438` and production preview at `127.0.0.1:4437` and exercise desktop and mobile Chromium. `tests/authoring.spec.ts` covers `/dev/components/`, KnowledgeCheck interaction/localization/print/no-JS contracts and production showcase 404s; `tests/content-validation.spec.ts` checks the live build plus isolated negative fixtures in temporary directories; `tests/accessibility.spec.ts` runs strict WCAG A/AA axe scans across locales, themes, routes and interactive states (zero violations); `tests/production-smoke.spec.ts` verifies that production serves zero Dev Toolbar, 404s drafts and `/dev/components`, leaks no draft/showcase content, serves static assets and `.md` exports with HTTP 200, answers Pagefind body searches without draft terms, and still enables the Dev Toolbar on the dev server. The bundled samples supply the remaining interaction fixtures. Update the corresponding test selectors and About project links if retiring samples. GitHub Actions runs `pnpm check`, `pnpm build`, `pnpm check:content`, Playwright installation and `pnpm test` on pushes and pull requests.
 
 ## Static hosting
 

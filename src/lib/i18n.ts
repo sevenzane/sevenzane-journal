@@ -12,6 +12,13 @@ export const draftLabel = pair("Draft", "草稿");
 export const ui = {
   breadcrumb: pair("Breadcrumb", "面包屑导航"),
   footerNav: pair("Footer navigation", "页脚导航"),
+  authoringStudio: pair("Authoring Studio", "写作工作台"),
+  studioSections: pair("Authoring Studio sections", "写作工作台分区"),
+  studioDrafts: pair("Local Drafts", "本地草稿"),
+  studioWorkflow: pair("Workflow", "写作流程"),
+  studioComponents: pair("Components", "组件"),
+  studioChecklist: pair("Publishing checklist", "发布检查清单"),
+  studioSnippet: pair("Code snippet", "代码片段"),
   backToTop: pair("Back to top", "返回顶部"),
   readingProgress: pair("Reading progress", "阅读进度"),
   save: pair("Save", "收藏"),

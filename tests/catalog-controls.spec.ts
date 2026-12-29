@@ -639,3 +639,48 @@ test("mobile tree drawer keeps focus and 44px targets", async ({ page }) => {
   await expect(drawer).toBeHidden();
   await expect(page.locator("#sidebar-toggle")).toBeFocused();
 });
+
+test("ClientRouter Back and Forward retain unscoped filters across a category visit", async ({ page }) => {
+  const filtered = "/articles/?category=machine-learning&tags=optimization";
+  const topic = "/topics/categories/ai-agents/";
+  const scoped = page.locator('.article-explorer[data-locked-category="ai-agents"]');
+  const filters = page.locator(".article-explorer:not([data-locked-category]) .article-filters");
+  async function expectFilters() {
+    await expect(filters).toBeVisible();
+    await expect(filters.locator('[data-category="machine-learning"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(filters.locator('[data-tag="optimization"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(page).toHaveURL(filtered);
+    expect((await articleIds(page)).sort()).toEqual(["gradient-descent", "training-dynamics"]);
+  }
+
+  await page.goto(filtered);
+  await expectFilters();
+  const rail = await page.locator("#knowledge-sidebar").elementHandle();
+  await openTree(page);
+  await page.locator(`#knowledge-sidebar .branch-link[href="${topic}"]`).click();
+  await expect(scoped.locator(".article-filters")).toBeVisible();
+  await expect(page).toHaveURL(topic);
+  expect(await rail!.evaluate((el) => el === document.getElementById("knowledge-sidebar"))).toBe(true);
+  // Only the live workspace's grid transition should finish the persisted rail's motion.
+  expect(await page.evaluate(() => {
+    const root = document.documentElement;
+    const workspace = document.querySelector(".workspace")!;
+    root.dataset.sidebarAnimating = "";
+    function end(target: Element, propertyName: string) {
+      target.dispatchEvent(new TransitionEvent("transitionend", { bubbles: true, propertyName }));
+      return root.hasAttribute("data-sidebar-animating");
+    }
+    return [
+      end(workspace, "opacity"),
+      end(document.querySelector(".page-column")!, "grid-template-columns"),
+      end(workspace, "grid-template-columns"),
+    ];
+  })).toEqual([true, true, false]);
+
+  await page.goBack();
+  await expectFilters();
+  await page.goForward();
+  await expect(scoped.locator(".article-filters")).toBeVisible();
+  await expect(page).toHaveURL(topic);
+  expect(await articleIds(page)).toEqual(["reliable-agents"]);
+});

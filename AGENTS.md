@@ -4,9 +4,9 @@
 
 Read the article and related chapters before editing. Check Git status, preserve unrelated work and keep changes scoped to the request. Provide English and Simplified Chinese for navigation and interface copy. Preserve the intended article language. Avoid invented personal details, placeholder claims and editorial process notes in public pages.
 
-1. Create a stable kebab-case Markdown or MDX filename in `src/content/articles/`. Nested directories become part of the URL. Keep published paths stable.
+1. Check `pnpm new:article --list-taxonomy`, then use `pnpm new:article --slug <path> --title "<title>" --category "<label>"` for a draft in `src/content/articles/`. Use `--format md` for plain Markdown or `--dry-run` to preview. Nested paths become part of the URL. Avoid terminal `index` and keep published paths stable.
 2. Start with the frontmatter example in [README.md](README.md) and keep drafts private. Development serves drafts, so keep the development server local.
-3. Preview using `pnpm dev`. Check statements, examples, citations, figures and headings in reading order. Confirm permission to publish before clearing a draft flag.
+3. Preview local drafts and component snippets in **Authoring Studio** at `/dev/components/` using `pnpm dev`. Check statements, examples, citations, figures and headings in reading order. Confirm permission to publish before clearing a draft flag.
 4. Run the production checks below. Leave version control and deployment to the task's explicit authorization.
 
 ## Interface localization
@@ -33,6 +33,7 @@ All publication surfaces must use `journal()` from `src/lib/content.ts`. Derive 
 
 - Pass the posts returned by `journal()` to `catalogOf(posts)` in `src/lib/content.ts`. The explorers and command palette share the same `#articles-catalog` JSON. Keep the browser payload free of publication flags such as `draft`. Preserve the `sample` marker.
 - Keep `src/lib/catalog.ts` independent of Astro. Reuse its filtering, sorting and URL helpers and the shared `CatalogSort.astro` selector. Match all selected tags, keep tree filters independent of the directory URL and preserve series chapter order.
+- Keep the persisted rail in `src/lib/tree-controller.ts` and delegate workspace transitions to the document. In `src/lib/explorer-controller.ts`, release page listeners and animation frames before swaps and restore history only for the mounted pathname.
 - Reuse `ArticleExplorer.astro` for `/articles/` and for category, subcategory and tag overviews. Lock the route scope through its props and keep scoped fields out of the shared URL.
 - Keep the keyword search and sort visible at every width. Up to 700px the secondary facets collapse into `details.facet-disclosure`, which opens by itself while a facet is active and keeps removable chips beside it. Skip any category or subcategory facet whose single option already covers every scoped post, since the overview already links that destination.
 - Use `SelectMenu.astro` and `src/lib/dropdown.ts` for every selector instead of a native `<select>`. Keep the popover in the top layer, restore focus to the trigger on close, and let the module disable the control when the Popover API is missing.
@@ -117,7 +118,7 @@ Reuse these components whenever their data model fits. Add a component only for 
 
 ## Verification and extensions
 
-Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm check`, `pnpm build`, `pnpm check:content`, then `pnpm test`. CI runs `pnpm check:content` between `pnpm build` and Playwright browser installation. Check catalog search locally and verify the new title and a body phrase in the production preview. For drafts, verify absence from generated HTML, catalog JSON, discovery JSON, RSS, sitemaps, Markdown exports and search results.
+Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium` on a fresh checkout. Run `pnpm verify:publish` (check, build, content validation), then `pnpm test`. Builds fail closed with `NODE_ENV=development`. CI runs `pnpm check:content` between `pnpm build` and Playwright browser installation. Check catalog search locally and verify the new title and a body phrase in the production preview. For drafts, verify absence from generated HTML, catalog JSON, discovery JSON, RSS, sitemaps, Markdown exports and search results.
 
 ### Content validation (`pnpm check:content`)
 
@@ -130,7 +131,7 @@ Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium`
 5. Publication parity across `dist/articles/<id>/index.html`, `dist/articles/<id>.md` (starting with `# <title>` without frontmatter), `#articles-catalog`, `#discovery-catalog`, `rss.xml` and `sitemap-*.xml`.
 6. Draft isolation for draft IDs, titles, draft-only tags, draft-only subcategories and draft-only headings across HTML, catalogs, RSS, sitemaps, Markdown exports and gzip-decoded Pagefind fragments (`pagefind_dcd` + JSON in Pagefind 1.6.0). Undecodable fragment formats fail with a specific diagnostic.
 7. Search index: exactly one `en` language in `pagefind-entry.json`, `page_count` equal to published article count and fragment URLs matching published article URLs.
-8. Showcase isolation: `/dev/components` absent from `dist/`, sitemaps, RSS, catalogs and decompressed Pagefind fragments.
+8. Showcase isolation: `/dev/components` absent from generated paths, raw production HTML, sitemaps, RSS, catalogs and decompressed Pagefind fragments.
 
 Use `--content <dir> --dist <dir> --public <dir>` to run against isolated temporary fixture directories without touching the repository.
 

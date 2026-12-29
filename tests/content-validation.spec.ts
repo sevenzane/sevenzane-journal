@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { parseFrontmatter, unified } from "@astrojs/markdown-remark";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -411,6 +412,17 @@ test.describe("content validator", () => {
     });
   });
 
+  test("rejects a raw Studio path outside the catalogs in nested production HTML", () => {
+    withFixture((fixture) => {
+      const file = path.join(fixture.dist, "articles", "alpha", "index.html");
+      writeFile(file, fs.readFileSync(file, "utf8") + "<!-- /dev/components/ -->");
+      const result = runValidator(fixture.args);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain("Showcase isolation: /dev/components appears in generated production HTML");
+      expect(result.output).toContain("articles/alpha/index.html");
+    });
+  });
+
   test("rejects showcase leakage in sitemap XML and Pagefind fragments", () => {
     withFixture((fixture) => {
       const sitemapPath = path.join(fixture.dist, "sitemap-0.xml");
@@ -613,6 +625,176 @@ test.describe("content validator", () => {
       expect(result.status).not.toBe(0);
       expect(result.output).toMatch(/Links: invalid percent-encoding in fragment.*#bad%/);
       expect(result.output).not.toMatch(/URIError:|\n\s+at\s+/);
+    });
+  });
+});
+
+function newArticle(fixture: FixturePaths, ...args: string[]) {
+  const result = spawnSync(process.execPath, [
+    path.join(repoRoot, "scripts/new-article.mjs"), "--dir", fixture.content, ...args,
+  ], { cwd: repoRoot, encoding: "utf8", timeout: 5000 });
+  return { status: result.status, stdout: result.stdout, output: result.stdout + result.stderr };
+}
+
+const required = ["--slug", "notes/example", "--title", "Working example", "--category", "Machine Learning"];
+
+test.describe("new:article", () => {
+  test("creates nested, quoted MDX that Astro parses and compiles as a draft", async () => {
+    const { source, file } = withFixture((fixture) => {
+      const result = newArticle(fixture, "--", "--slug=notes/cache/size", "--title", "  2026-01-03  ",
+        "--description=Memory: A = B # example", "--category", "Machine Learning",
+        "--subcategory", "2026-01-04", "--tags=Optimization, CJK", "--tags", "2026-01-05",
+        "--series", "alpha-series", "--series-order=2", "--lang", "zh-CN",
+        "--published-at", "2024-02-29");
+      expect(result.status, result.output).toBe(0);
+      expect(result.output).toContain("Next steps");
+      expect(result.output).toContain("/articles/notes/cache/size/");
+      const file = path.join(fixture.content, "notes/cache/size.mdx");
+      const source = fs.readFileSync(file, "utf8");
+      const validation = runValidator(fixture.args);
+      expect(validation.status, validation.output).toBe(0);
+      return { source, file };
+    });
+
+    const { frontmatter, content } = parseFrontmatter(source);
+    expect(frontmatter).toEqual({
+      title: "2026-01-03", description: "Memory: A = B # example", category: "Machine Learning",
+      subcategory: "2026-01-04", tags: ["Optimization", "CJK", "2026-01-05"],
+      series: "alpha-series", seriesOrder: 2, lang: "zh-CN", publishedAt: "2024-02-29", draft: true,
+    });
+    expect(content).not.toMatch(/^# /m);
+    expect(content.match(/^##?#? .+$/gm)).toEqual([
+      "## Working draft overview", "### Implementation notes", "## Draft verification checklist",
+    ]);
+    expect(content).toContain("import Callout from '../../../../components/content/Callout.astro'");
+    expect(content.match(/\.\.\/\.\.\/\.\.\/\.\.\/components\/content\//g)).toHaveLength(8);
+    const renderer = await unified().createMdxRenderer!({}, { optimize: false });
+    const { code } = await renderer.process(content, file, frontmatter);
+    // The compiler preserves MDX block comments in the emitted JavaScript.
+    const active = code.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(active).toContain("Callout.astro");
+    expect(active).not.toContain("KnowledgeCheck.astro");
+  });
+
+  test("creates plain Markdown with UTC defaults and no MDX syntax", () => {
+    withFixture((fixture) => {
+      const before = new Date().toISOString().slice(0, 10);
+      const result = newArticle(fixture, ...required, "--format=md", "--lang=en");
+      expect(result.status, result.output).toBe(0);
+      const { content, frontmatter } = parseFrontmatter(
+        fs.readFileSync(path.join(fixture.content, "notes/example.md"), "utf8"),
+      );
+      expect(frontmatter.draft).toBe(true);
+      expect(frontmatter.description).toBeTruthy();
+      expect(frontmatter.tags).toEqual([]);
+      expect(frontmatter).not.toHaveProperty("lang");
+      expect(frontmatter).not.toHaveProperty("slug");
+      expect([before, new Date().toISOString().slice(0, 10)]).toContain(frontmatter.publishedAt);
+      expect(content).not.toMatch(/^import |<Callout|^# /m);
+      const validation = runValidator(fixture.args);
+      expect(validation.status, validation.output).toBe(0);
+    });
+  });
+
+  test("lists live taxonomy including drafts and next orders, with subcategories scoped by parent", () => {
+    withFixture((fixture) => {
+      const create = newArticle(fixture, ...required, "--subcategory=Deep Learning",
+        "--series=alpha-series", "--series-order=2");
+      expect(create.status, create.output).toBe(0);
+      const list = newArticle(fixture, "--list-taxonomy", "--json");
+      expect(list.status, list.output).toBe(0);
+      expect(JSON.parse(list.stdout)).toMatchObject({
+        categories: ["Machine Learning", "Secret Experiments"],
+        subcategories: { "Machine Learning": ["Deep Learning"] },
+        tags: ["Optimization", DRAFT_TAG],
+        series: [{ id: "alpha-series", orders: [1, 2], nextOrder: 3 }],
+      });
+      const human = newArticle(fixture, "--list-taxonomy");
+      expect(human.output).toContain("Deep Learning");
+      expect(human.output).toContain("alpha-series");
+      const next = ["--slug=second", "--title=Second", "--subcategory=deep-learning"];
+      expect(newArticle(fixture, ...next, "--category=Machine Learning").output).toMatch(/collision/);
+      const other = newArticle(fixture, ...next, "--category=Physics");
+      expect(other.status, other.output).toBe(0);
+      expect(runValidator(fixture.args).status).toBe(0);
+    });
+  });
+
+  test("supports help and dry-run without writing files or making directories", () => {
+    withFixture((fixture) => {
+      for (const flag of ["-h", "--help"]) {
+        const help = newArticle(fixture, flag);
+        expect(help.status).toBe(0);
+        expect(help.output).toContain("--list-taxonomy");
+      }
+      const preview = newArticle(fixture, ...required, "--dry-run");
+      expect(preview.status, preview.output).toBe(0);
+      expect(preview.output).toContain("draft: true");
+      expect(preview.output).toContain("../../../components/content/Callout.astro");
+      expect(fs.existsSync(path.join(fixture.content, "notes"))).toBe(false);
+      const root = newArticle(fixture, "--slug=sample", "--title=Sample", "--category=测试", "--dry-run");
+      expect(root.status, root.output).toBe(0);
+      expect(root.output).toContain("from '../../components/content/Callout.astro'");
+      expect(fs.readdirSync(fixture.content).sort()).toEqual(["alpha.md", "secret-notes.md"]);
+    });
+  });
+
+  test("refuses existing IDs across case, extension and index collapse and preserves originals", () => {
+    withFixture((fixture) => {
+      const original = fs.readFileSync(path.join(fixture.content, "alpha.md"), "utf8");
+      writeFile(path.join(fixture.content, "MixedCase.mdx"), original);
+      writeFile(path.join(fixture.content, "folder/Index.md"), original);
+      for (const id of ["alpha", "mixedcase", "folder"]) {
+        for (const format of ["md", "mdx"]) {
+          const result = newArticle(fixture, "--slug", id, "--title", "Example", "--category=Tests", "--format", format);
+          expect(result.status, result.output).toBe(1);
+          expect(result.output).toContain("already exists");
+        }
+      }
+      expect(fs.readFileSync(path.join(fixture.content, "alpha.md"), "utf8")).toBe(original);
+      expect(fs.existsSync(path.join(fixture.content, "alpha.mdx"))).toBe(false);
+    });
+  });
+
+  test("fails without prompts on incomplete, unknown and malformed flags", () => {
+    withFixture((fixture) => {
+      for (const input of [[], ["--slug=example"], ["--json"], ["--unknown"], ["--title"],
+        ["--title= ", "--slug=x", "--category=Tests"], ["--slug=x", "--title=X"],
+        ["--slug=x", "--title=X", "--category= "], ["--slug=x", "--title=X", "--category=!!!"],
+        ["--slug=x", "--title=X", "--category=machine-learning"]]) {
+        const result = newArticle(fixture, ...input);
+        expect(result.status, input.join(" ")).toBe(1);
+        expect(result.output).toMatch(/new:article:/);
+      }
+      for (const id of ["", "/absolute", "../escape", "a/../b", "a//b", "Bad", "a_b", "a--b",
+        "a.md", "a.mdx", "index", "notes/index", "x".repeat(161)]) {
+        const result = newArticle(fixture, "--slug=" + id, "--category=Tests", "--title=X");
+        expect(result.status, id).toBe(1);
+        expect(result.output).toContain("--slug");
+      }
+      expect(fs.readdirSync(fixture.content).sort()).toEqual(["alpha.md", "secret-notes.md"]);
+    });
+  });
+
+  test("rejects invalid metadata and collisions before creating nested directories", () => {
+    withFixture((fixture) => {
+      for (const extra of [
+        ["--description= "], ["--subcategory="], ["--subcategory=!!!"], ["--tags="],
+        ["--tags=A,,B"], ["--tags=!!!"], ["--tags=A,A"], ["--tags=A", "--tags=a"],
+        ["--tags=optimization"], ["--tags=secretdraftonlytag"], ["--lang=en_US"],
+        ["--published-at=2026-02-29"], ["--published-at=2026-13-01"], ["--published-at=2026-1-1"],
+        ["--format=txt"], ["--series=notes"], ["--series-order=1"],
+        ["--series=Not-Kebab", "--series-order=1"], ["--series=" + "a".repeat(161), "--series-order=1"],
+        ...["0", "-1", "1.2", "1e2", "9007199254740992"].map((n) => ["--series=notes", "--series-order=" + n]),
+      ]) {
+        const result = newArticle(fixture, ...required, ...extra);
+        expect(result.status, extra.join(" ")).toBe(1);
+        expect(result.output).toMatch(/new:article:/);
+      }
+      const duplicate = newArticle(fixture, ...required, "--series=alpha-series", "--series-order=1");
+      expect(duplicate.status).toBe(1);
+      expect(duplicate.output).toMatch(/Duplicate seriesOrder.*Next order: 2/);
+      expect(fs.existsSync(path.join(fixture.content, "notes"))).toBe(false);
     });
   });
 });
