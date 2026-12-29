@@ -106,21 +106,44 @@ const tokens = [91, 167, 243, 319, 395].map((x, index) => ({
         </pattern>
       </defs>
       <rect
+        class="wire-grid"
         width="486"
         height="250"
         fill={`url(#${dots})`}
         stroke="none"
         opacity=".28"
       />
-      <g stroke-width=".9" stroke-dasharray="4 4" opacity=".7">
+      <g class="wire-edges" stroke-width=".9" stroke-dasharray="4 4" opacity=".7">
         {agentEdges.map((d) => <path d={d} />)}
+      </g>
+      <g class="wire-signals" stroke-width="1.45" stroke-linecap="round">
+        {agentEdges.map((d, index) => (
+          <path
+            class="wire-signal"
+            d={d}
+            pathLength="100"
+            style={`--i: ${index}`}
+          />
+        ))}
       </g>
       <g stroke-width="1">
         <rect x="197" y="99" width="92" height="52" rx="12" />
-        <circle cx="243" cy="125" r="12" stroke-opacity=".5" />
-        <circle cx="243" cy="125" r="4.5" fill="currentColor" />
-        {agentTools.map(({ x, y }) => (
-          <g>
+        <circle
+          class="wire-hub-ring"
+          cx="243"
+          cy="125"
+          r="12"
+          stroke-opacity=".5"
+        />
+        <circle
+          class="wire-hub-core"
+          cx="243"
+          cy="125"
+          r="4.5"
+          fill="currentColor"
+        />
+        {agentTools.map(({ x, y }, index) => (
+          <g class="wire-tool" style={`--i: ${index}`}>
             <rect x={x} y={y} width="62" height="34" rx="8" />
             <path
               d={`M${x + 12} ${y + 13}h38M${x + 12} ${y + 21}h24`}
@@ -130,7 +153,7 @@ const tokens = [91, 167, 243, 319, 395].map((x, index) => ({
           </g>
         ))}
       </g>
-      <g fill="currentColor" stroke="none">
+      <g class="wire-ports" fill="currentColor" stroke="none">
         {agentPorts.map(([x, y]) => <circle cx={x} cy={y} r="2.6" />)}
       </g>
     </svg>
@@ -153,33 +176,62 @@ const tokens = [91, 167, 243, 319, 395].map((x, index) => ({
         </pattern>
       </defs>
       <rect
+        class="wire-grid"
         width="486"
         height="250"
         fill={`url(#${dots})`}
         stroke="none"
         opacity=".28"
       />
-      <g stroke-width=".9" opacity=".75">
-        {tokens.map(({ x, verified }) => (
+      <g class="wire-pipes" stroke-width=".9" opacity=".75">
+        {tokens.map(({ x, verified }, index) => (
           <path
+            class="wire-pipe"
             d={`M${x} 74V132`}
             stroke-dasharray={verified ? undefined : "4 4"}
+            style={`--i: ${index}`}
           />
         ))}
       </g>
       <g stroke-width="1">
-        {tokens.map(({ x, label }) => (
-          <g>
+        {tokens.map(({ x, label }, index) => (
+          <g class="wire-token" style={`--i: ${index}`}>
             <rect x={x - 28} y="48" width="56" height="26" rx="7" />
             <text x={x} y="65" text-anchor="middle">{label}</text>
           </g>
         ))}
-        <rect x="63" y="132" width="208" height="44" rx="9" stroke-dasharray="5 4" />
-        <rect x="291" y="132" width="132" height="44" rx="9" />
-        {tokens.map(({ x, verified }) => (
-          <g>
+        <rect
+          class="wire-kv-cached"
+          x="63"
+          y="132"
+          width="208"
+          height="44"
+          rx="9"
+          stroke-dasharray="5 4"
+        />
+        <rect
+          class="wire-kv-verified"
+          x="291"
+          y="132"
+          width="132"
+          height="44"
+          rx="9"
+          stroke-width="1.35"
+        />
+        {tokens.map(({ x, verified }, index) => (
+          <g
+            class="wire-kv-cell"
+            data-verified={verified ? "true" : "false"}
+            style={`--i: ${index}`}
+          >
             <rect x={x - 22} y="144" width="44" height="20" rx="5" stroke-width=".9" />
-            {verified && <path d={`M${x - 6} 154l4 4 8-8`} stroke-width="1.2" />}
+            {verified && (
+              <path
+                class="wire-check"
+                d={`M${x - 6} 154l4 4 8-8`}
+                stroke-width="1.2"
+              />
+            )}
           </g>
         ))}
       </g>
@@ -196,8 +248,211 @@ const tokens = [91, 167, 243, 319, 395].map((x, index) => ({
     height: 100%;
   }
   text {
-    font: 500 11px var(--sans);
+    font: 500 11px var(--mono);
     fill: currentColor;
     stroke: none;
+  }
+
+  /* Local, one-shot SVG choreography only: outer .illustration framing stays
+     completely untouched so card geometry never shifts. */
+  .wire-grid,
+  .wire-edges,
+  .wire-signal,
+  .wire-hub-ring,
+  .wire-hub-core,
+  .wire-tool,
+  .wire-ports,
+  .wire-pipes,
+  .wire-pipe,
+  .wire-token,
+  .wire-kv-cached,
+  .wire-kv-verified,
+  .wire-kv-cell {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .wire-grid {
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .wire-edges {
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .wire-signal {
+    stroke-dasharray: 100;
+    stroke-dashoffset: 100;
+    opacity: 0;
+    transition:
+      stroke-dashoffset var(--dur-slow) var(--ease-out),
+      opacity var(--dur-fast) var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 30ms);
+  }
+  .wire-hub-ring {
+    transform: scale(1);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      stroke-opacity var(--dur-base) var(--ease-out);
+  }
+  .wire-hub-core {
+    transform: scale(1);
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  .wire-tool {
+    opacity: 0.88;
+    transform: translateY(0);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      opacity var(--dur-base) var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 25ms);
+  }
+  .wire-ports {
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+
+  .wire-pipes {
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .wire-token {
+    opacity: 0.88;
+    transform: translateY(0);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      opacity var(--dur-base) var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 25ms);
+  }
+  .wire-kv-cached {
+    opacity: 0.8;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .wire-kv-verified {
+    stroke-width: 1.35;
+  }
+  .wire-kv-cell {
+    opacity: 0.88;
+    transform: scale(1);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      opacity var(--dur-base) var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 25ms);
+  }
+  .wire-check {
+    opacity: 1;
+  }
+
+  /* Keyboard and touch focus parity: never gated behind hover capability. */
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-grid {
+    opacity: 0.4;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-edges,
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-ports,
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-pipes {
+    opacity: 1;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-signal {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-hub-ring {
+    transform: scale(1.16);
+    stroke-opacity: 0.9;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-hub-core {
+    transform: scale(1.2);
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-tool {
+    transform: translateY(-1.5px);
+    opacity: 1;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-token {
+    transform: translateY(2px);
+    opacity: 1;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-kv-cached {
+    opacity: 1;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .wire-kv-cell[data-verified="true"] {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-grid {
+      opacity: 0.4;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-edges,
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-ports,
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-pipes {
+      opacity: 1;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-signal {
+      stroke-dashoffset: 0;
+      opacity: 1;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-hub-ring {
+      transform: scale(1.16);
+      stroke-opacity: 0.9;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-hub-core {
+      transform: scale(1.2);
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-tool {
+      transform: translateY(-1.5px);
+      opacity: 1;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-token {
+      transform: translateY(2px);
+      opacity: 1;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-kv-cached {
+      opacity: 1;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .wire-kv-cell[data-verified="true"] {
+      transform: scale(1.04);
+      opacity: 1;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wire-grid,
+    .wire-edges,
+    .wire-signal,
+    .wire-hub-ring,
+    .wire-hub-core,
+    .wire-tool,
+    .wire-ports,
+    .wire-pipes,
+    .wire-pipe,
+    .wire-token,
+    .wire-kv-cached,
+    .wire-kv-verified,
+    .wire-kv-cell {
+      transform: none !important;
+      transition-duration: 0ms !important;
+      transition-delay: 0ms !important;
+    }
+    .wire-signal {
+      stroke-dashoffset: 100 !important;
+      opacity: 0 !important;
+    }
+    .wire-check {
+      opacity: 1 !important;
+    }
+  }
+
+  @media print {
+    .wire-hub-ring,
+    .wire-hub-core,
+    .wire-tool,
+    .wire-token,
+    .wire-kv-cell {
+      transform: none !important;
+    }
+    .wire-signal {
+      stroke-dashoffset: 100 !important;
+      opacity: 0 !important;
+    }
+    .wire-check {
+      opacity: 1 !important;
+    }
   }
 </style>

@@ -8,21 +8,57 @@ import SeriesList from "../components/SeriesList.astro";
 import TopicIllustration from "../components/TopicIllustration.astro";
 import { site } from "../config/site";
 import { categoryMeta, journal, url } from "../lib/content";
+import { dateCopy } from "../lib/i18n";
 const { posts, series, categories } = await journal();
 const [primary, ...secondary] = posts.filter((p) => p.data.featured);
 const latest = posts.filter((p) => !p.data.featured);
+// The masthead colophon reports real publication facts only: the newest
+// revision across the published journal, never an invented date.
+const latestDate = new Date(
+  posts.reduce(
+    (max, post) =>
+      Math.max(max, +(post.data.updatedAt ?? post.data.publishedAt)),
+    0,
+  ),
+);
 ---
 
 <Layout layout="home" scope="home">
-  <div class="intro">
-    <h1 lang="en">
-      {site.name}
-      <span>.</span>
-    </h1>
-    <p>
-      <Ui text={site.description} />
-    </p>
-  </div>
+  <header class="intro">
+    <div class="intro-head">
+      <h1 lang="en">{site.name}<span>.</span></h1>
+      <p>
+        <Ui text={site.description} />
+      </p>
+    </div>
+    <div class="intro-colophon" data-pagefind-ignore>
+      <span class="colophon-item">
+        <Ui
+          text={posts.length === 1 ? "articleCount" : "articlesCount"}
+          count={posts.length}
+        />
+      </span>
+      {categories.length > 0 && (
+        <span class="colophon-item">
+          <Ui
+            text={categories.length === 1 ? "topicCount" : "topicsCount"}
+            count={categories.length}
+          />
+        </span>
+      )}
+      {series.length > 0 && (
+        <span class="colophon-item">
+          <Ui text="seriesCount" count={series.length} />
+        </span>
+      )}
+      <time
+        class="colophon-item colophon-updated"
+        datetime={latestDate.toISOString()}
+      >
+        <Ui text={dateCopy(latestDate, true)} />
+      </time>
+    </div>
+  </header>
   {primary && (
     <section class="feature">
       <div class="feature-text">
@@ -34,7 +70,13 @@ const latest = posts.filter((p) => !p.data.featured);
           <a href={url(primary)}>{primary.data.title}</a>
         </h2>
         <p lang={primary.data.lang}>{primary.data.description}</p>
-        <Meta post={primary} />
+        <div class="feature-footer">
+          <Meta post={primary} />
+          <span class="feature-cta" aria-hidden="true" data-pagefind-ignore>
+            <Ui text="readArticle" />
+            <Icon name="arrow" />
+          </span>
+        </div>
       </div>
       <TopicIllustration post={primary} />
     </section>
@@ -47,6 +89,9 @@ const latest = posts.filter((p) => !p.data.featured);
             <Icon name="star" />
             <a href={url(post)}>{post.data.title}</a>
           </h2>
+          <p class="feature-secondary-desc" lang={post.data.lang}>
+            {post.data.description}
+          </p>
           <Meta post={post} />
         </article>
       ))}

@@ -1,73 +1,93 @@
-.intro p {
-  font-size: 1.1em;
-  margin-top: 0.55rem;
+/* Home editorial masthead, plate layout and surface tiers.
+   Shared primitives (.meta, small, .row, .sectionHead) keep their global
+   rules for every other route; the F10 upgrades below are home-scoped. */
+
+/* ── Masthead ─────────────────────────────────────────────────────────── */
+.intro {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--border-subtle);
 }
+.intro h1 {
+  font-size: clamp(2.4rem, 5.2vw, 3.85rem);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+.intro p {
+  max-width: 58ch;
+  margin-top: 0.7rem;
+  font-size: clamp(1.02rem, 1.4vw, 1.16rem);
+  line-height: 1.6;
+}
+/* Colophon: real publication facts in one mono line. Separators live in the
+   gap so a wrapped row still starts flush with the column. */
+.intro-colophon {
+  --separator-gap: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: var(--separator-gap);
+  row-gap: 0.35rem;
+  margin-top: 1.15rem;
+  font: 450 0.8rem/1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  overflow: clip;
+  overflow-clip-margin: 6px;
+}
+.intro-colophon > :is(time, span) {
+  position: relative;
+  white-space: nowrap;
+}
+.intro-colophon > :is(time, span)::before {
+  content: "·";
+  position: absolute;
+  right: 100%;
+  width: var(--separator-gap);
+  text-align: center;
+}
+
+/* ── Primary plate ────────────────────────────────────────────────────── */
+/* In-flow two-column grid: the illustration owns its own frame and can never
+   overlap the copy, at any width or font scale. */
 .feature {
+  display: grid;
+  grid-template-columns: minmax(0, 1.22fr) minmax(0, 0.98fr);
+  align-items: center;
+  gap: clamp(1.5rem, 3.2vw, 2.75rem);
+  margin: 2rem 0 2.75rem;
+  padding: clamp(1.75rem, 3.2vw, 2.6rem);
   position: relative;
   isolation: isolate;
-  margin: 2.45rem 0 3rem;
-  background: var(--soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 19%, transparent);
-  border-radius: var(--radius-card);
-  padding: 2.1rem 3.5%;
   overflow: hidden;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+  background: linear-gradient(
+    135deg,
+    var(--surface-elevated) 0%,
+    color-mix(in srgb, var(--soft) 68%, var(--paper)) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-subtle));
   transition:
+    transform var(--dur-base) var(--ease-out),
     border-color var(--dur-base) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out);
 }
-.feature:has(+ .feature-secondary) {
-  margin-bottom: 1rem;
+.feature-text {
+  min-width: 0;
 }
-.feature-secondary {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: 1rem;
-  margin-bottom: clamp(2rem, 4vw, 3rem);
-}
-.feature-secondary article {
-  padding: 1rem 1.25rem;
-  background: var(--surface-subtle);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-card);
-  transition:
-    background-color var(--dur-base) var(--ease-out),
-    border-color var(--dur-base) var(--ease-out);
-}
-.feature-secondary article:hover {
-  background: var(--surface-hover);
-  border-color: color-mix(in srgb, var(--accent) 32%, transparent);
-}
-.feature-secondary h2 {
-  display: flex;
-  align-items: baseline;
-  gap: 0.6rem;
-  margin-bottom: 0.6rem;
-  font-size: 1.35rem;
-}
-.feature-secondary svg {
-  flex: none;
-  width: 1rem;
-  height: 1rem;
-  color: var(--accent);
-}
-.feature:hover {
-  border-color: color-mix(in srgb, var(--accent) 38%, transparent);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 8%, transparent);
-}
-.feature > .feature-text {
-  width: 56%;
+.feature > .illustration {
+  position: relative;
+  width: 100%;
+  border-radius: calc(var(--radius-card) - 4px);
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, var(--border-subtle));
+  overflow: hidden;
 }
 /* One framing rule for the authored cover and every semantic wireframe, so
    the illustration never shifts the card it belongs to. */
 .illustration {
-  position: absolute;
-  width: 44%;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
   aspect-ratio: 486 / 250;
   color: var(--accent);
-  z-index: -1;
 }
 .illustration > :is(svg, img) {
   display: block;
@@ -86,15 +106,6 @@
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
 }
-.surface {
-  position: absolute;
-  width: 44%;
-  top: 50%;
-  right: 0;
-  transform: translateY(-50%);
-  color: var(--accent);
-  z-index: -1;
-}
 .eyebrow {
   text-transform: uppercase;
   font-size: 0.75rem;
@@ -105,22 +116,118 @@
   font-size: clamp(2rem, 3vw, 2.45rem);
   margin: 1rem 0 0.7rem;
 }
-.feature h2 a:after {
+/* The headline link stretches over the whole plate; taxonomy links inside the
+   meta row stay above it so they keep their own destination. */
+.feature h2 a::after {
   content: "";
   position: absolute;
   inset: 0;
-}
-.feature .meta {
-  margin-top: 1.4rem;
+  z-index: 1;
 }
 .meta a {
   position: relative;
+  z-index: 2;
   font-weight: 590;
 }
+.feature-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  margin-top: 1.5rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid
+    color-mix(in srgb, var(--accent) 14%, var(--border-subtle));
+}
+.feature .meta {
+  margin-top: 0;
+}
+.feature-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.feature-cta svg {
+  width: 16px;
+  height: 16px;
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+.feature:has(h2 a:focus-visible) {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-card-hover);
+}
+.feature:active {
+  transform: translateY(0) scale(0.996);
+  transition-duration: var(--dur-press);
+}
+
+/* ── Secondary featured cards ─────────────────────────────────────────── */
+.feature-secondary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  margin-bottom: clamp(2rem, 4vw, 3rem);
+}
+/* One uniform hairline on every side: no side stripe. */
+.feature-secondary article {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.35rem 1.5rem;
+  background: color-mix(in srgb, var(--soft) 36%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border-subtle));
+  border-radius: var(--radius-card);
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out),
+    border-color var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+}
+.feature-secondary h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0;
+  font-size: 1.35rem;
+}
+.feature-secondary svg {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  color: var(--accent);
+}
+.feature-secondary h2 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.feature-secondary-desc {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+.feature-secondary article:active {
+  transform: translateY(0) scale(0.996);
+  transition-duration: var(--dur-press);
+}
+
+/* ── Columns, rows and topics ─────────────────────────────────────────── */
 .columns {
   display: grid;
-  grid-template-columns: 2.15fr 1fr;
-  gap: 7%;
+  grid-template-columns: minmax(0, 2.05fr) minmax(0, 1fr);
+  gap: clamp(2rem, 4.5vw, 3.75rem);
 }
 .sectionHead {
   justify-content: space-between;
@@ -172,9 +279,6 @@ small {
 .meta small {
   margin-left: 0;
 }
-.feature small {
-  border-color: color-mix(in srgb, var(--muted) 33%, transparent);
-}
 .row {
   padding: 1.55rem 0;
   border-bottom: 1px solid var(--line);
@@ -188,18 +292,65 @@ small {
 .row .links {
   margin-top: 0.75rem;
 }
+
+main[data-layout="home"] .sectionHead {
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+main[data-layout="home"] .sectionHead h2 {
+  font-size: 1.45rem;
+}
+main[data-layout="home"] .sectionHead a svg {
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+main[data-layout="home"] .row {
+  position: relative;
+  isolation: isolate;
+  padding: 1.4rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+main[data-layout="home"] .row h3 a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+main[data-layout="home"] .row:last-child {
+  border-bottom-color: transparent;
+}
+main[data-layout="home"] .meta small {
+  font-family: var(--mono);
+  padding: 0.2rem 0.52rem;
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  border-radius: 6px;
+}
+main[data-layout="home"] .feature small {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 22%, var(--border-subtle));
+}
+
 .topic {
+  position: relative;
+  isolation: isolate;
   align-items: flex-start;
   gap: 0.85rem;
-  padding: 0.95rem 0;
-  border-bottom: 1px solid var(--line);
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border-subtle);
   font-size: 0.95rem;
   font-weight: 500;
 }
-.topic svg {
+/* Icon chip: a 34px tile that keeps the authored 20px glyph inside it. */
+.topic > svg {
   flex: none;
-  margin-top: 0.14rem;
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: var(--radius-control);
+  background: var(--accent-wash);
   color: var(--accent);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 .topic-body {
   display: flex;
@@ -216,11 +367,15 @@ small {
 .topic-head strong {
   font-weight: 600;
 }
+/* Counts stay plain metadata: never a chip, never a control. */
 .topic-count {
   margin-left: auto;
-  font: 12px var(--sans);
+  font: 500 0.78rem/1.4 var(--mono);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+  background: transparent;
+  border: 0;
+  padding: 0;
 }
 .topic-note {
   color: var(--muted);
@@ -229,42 +384,99 @@ small {
   line-height: 1.5;
 }
 
+/* ── Pointer-gated affordances ────────────────────────────────────────── */
+@media (hover: hover) and (pointer: fine) {
+  .feature:hover {
+    transform: translateY(-2px);
+    border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
+    box-shadow: var(--shadow-card-hover);
+  }
+  .feature:hover h2 a {
+    color: var(--accent);
+  }
+  .feature:hover .feature-cta svg {
+    transform: translateX(4px);
+  }
+  .feature-secondary article:hover {
+    transform: translateY(-2px);
+    background: var(--surface-elevated);
+    border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
+    box-shadow: var(--shadow-card-hover);
+  }
+  .feature-secondary article:hover h2 a {
+    color: var(--accent);
+  }
+  main[data-layout="home"] .sectionHead a:hover svg {
+    transform: translateX(3px);
+  }
+  .topic:hover > svg {
+    background: var(--surface-selected);
+  }
+}
+
+/* Row wash. The right-hand column keeps right: 0 so the wash never enters the
+   8px gutter reserved for the floating back-to-top control. */
+@media (min-width: 701px) and (hover: hover) and (pointer: fine) {
+  main[data-layout="home"] section .row::before,
+  main[data-layout="home"] aside .row::before,
+  main[data-layout="home"] .topic::before {
+    content: "";
+    position: absolute;
+    background: var(--surface-subtle);
+    border-radius: var(--radius-control);
+    opacity: 0;
+    pointer-events: none;
+    z-index: -1;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  main[data-layout="home"] section .row::before {
+    inset: 0.2rem -0.4rem;
+  }
+  main[data-layout="home"] aside .row::before,
+  main[data-layout="home"] .topic::before {
+    inset: 0.2rem 0 0.2rem -0.4rem;
+  }
+  main[data-layout="home"] section .row:hover::before,
+  main[data-layout="home"] section .row:focus-within::before,
+  main[data-layout="home"] aside .row:hover::before,
+  main[data-layout="home"] aside .row:focus-within::before,
+  main[data-layout="home"] .topic:hover::before,
+  main[data-layout="home"] .topic:focus-within::before {
+    opacity: 1;
+  }
+}
+
 @media (max-width: 930px) {
   .columns {
     grid-template-columns: 1fr;
-    gap: 2rem;
   }
 }
 
 @media (max-width: 700px) {
-  .intro p {
-    font-size: 1em;
-  }
   .feature {
-    margin: 1.6rem 0 2rem;
-    padding: 1.25rem;
-  }
-  .feature > .feature-text {
-    width: 100%;
+    grid-template-columns: 1fr;
+    gap: 1.25rem;
+    margin: 1.5rem 0 2rem;
+    padding: 1.35rem;
   }
   .feature h2 {
-    font-size: 1.8rem;
+    font-size: 1.75rem;
   }
-  .illustration {
-    position: static;
-    transform: none;
-    width: 100%;
-    margin-top: 1.25rem;
-  }
-  .surface {
-    position: static;
-    transform: none;
-    width: 100%;
-    height: 145px;
-    margin-top: 1rem;
+  .intro-colophon {
+    --separator-gap: 0.9rem;
+    font-size: 0.76rem;
   }
   .meta {
     font-size: 0.75rem;
     --separator-gap: 0.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feature,
+  .feature-secondary article,
+  .feature-cta svg,
+  .sectionHead a svg {
+    transform: none !important;
   }
 }

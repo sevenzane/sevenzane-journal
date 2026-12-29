@@ -101,6 +101,15 @@
   table {
     break-inside: avoid;
   }
+  .feature,
+  .feature-secondary article,
+  .topic {
+    break-inside: avoid;
+  }
+  /* The plate call to action is a screen affordance only. */
+  .feature-cta {
+    display: none !important;
+  }
   .archive-year > summary,
   .archive-row {
     break-inside: avoid;

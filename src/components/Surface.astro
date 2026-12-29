@@ -43,13 +43,14 @@ const lines = range(32).flatMap((t) =>
     </pattern>
   </defs>
   <rect
+    class="surface-grid"
     width="486"
     height="250"
     fill={`url(#${patternId})`}
     stroke="none"
     opacity=".28"
   />
-  <g stroke-width=".75" opacity=".75">
+  <g class="surface-mesh" stroke-width=".75" opacity=".68">
     {lines.map((points) => (
       <polyline points={points} />
     ))}
@@ -58,14 +59,123 @@ const lines = range(32).flatMap((t) =>
     [0.57, 0.43],
     [0.18, 0.7],
     [0.88, 0.21],
-  ].map(([u, v]) => {
+  ].map(([u, v], index) => {
     const [x, y] = point(u, v);
     return (
-      <g>
-        <path d={`M${x} ${y}v115`} stroke-dasharray="3 4" />
-        <circle cx={x} cy={y} r="9" stroke-opacity=".5" />
-        <circle cx={x} cy={y} r="4" fill="currentColor" />
+      <g class="surface-peak" style={`--i: ${index}`}>
+        <path
+          class="surface-drop"
+          d={`M${x} ${y}v115`}
+          stroke-dasharray="3 4"
+        />
+        <circle
+          class="surface-ring"
+          cx={x}
+          cy={y}
+          r="9"
+          stroke-opacity=".5"
+        />
+        <circle
+          class="surface-dot"
+          cx={x}
+          cy={y}
+          r="4"
+          fill="currentColor"
+        />
       </g>
     );
   })}
 </svg>
+
+<style>
+  .surface-grid,
+  .surface-mesh,
+  .surface-drop,
+  .surface-ring,
+  .surface-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+  .surface-grid {
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  /* Animate the 66-polyline mesh as one group, never per polyline. */
+  .surface-mesh {
+    stroke-width: 0.75;
+    opacity: 0.68;
+    transition: opacity var(--dur-base) var(--ease-out);
+  }
+  .surface-drop {
+    opacity: 0.62;
+    transition: opacity var(--dur-base) var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 35ms);
+  }
+  .surface-ring {
+    transform: scale(1);
+    stroke-opacity: 0.5;
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      stroke-opacity var(--dur-base) var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 35ms);
+  }
+  .surface-dot {
+    transform: scale(1);
+    transition: transform var(--dur-base) var(--ease-out);
+    transition-delay: calc(var(--i, 0) * 35ms);
+  }
+
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .surface-grid {
+    opacity: 0.4;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .surface-mesh {
+    opacity: 0.88;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .surface-drop {
+    opacity: 1;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .surface-ring {
+    transform: scale(1.32);
+    stroke-opacity: 0.92;
+  }
+  :global(:is(.feature:focus-within, .series-path-card:focus-within)) .surface-dot {
+    transform: scale(1.12);
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .surface-grid {
+      opacity: 0.4;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .surface-mesh {
+      opacity: 0.88;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .surface-drop {
+      opacity: 1;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .surface-ring {
+      transform: scale(1.32);
+      stroke-opacity: 0.92;
+    }
+    :global(:is(.feature:hover, .series-path-card:hover, .illustration:hover)) .surface-dot {
+      transform: scale(1.12);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .surface-grid,
+    .surface-mesh,
+    .surface-drop,
+    .surface-ring,
+    .surface-dot {
+      transform: none !important;
+      transition-duration: 0ms !important;
+      transition-delay: 0ms !important;
+    }
+  }
+
+  @media print {
+    .surface-ring,
+    .surface-dot {
+      transform: none !important;
+    }
+  }
+</style>
