@@ -91,8 +91,10 @@ function bindToolbar(toolbar: HTMLElement, id: string, signal: AbortSignal) {
     const markdown = format === "markdown";
     let timer = 0;
     const label = () => {
-      button.querySelector("span")!.textContent = translate(
-        currentLocale(), timer ? "copied" : markdown ? "copyMarkdown" : "copy",
+      button.dataset.state = timer ? "copied" : "idle";
+      button.querySelector("[aria-live]")!.textContent = translate(
+        currentLocale(),
+        timer ? "copied" : markdown ? "copyMarkdown" : "copy",
       );
     };
     label();

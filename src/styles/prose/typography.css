@@ -9,6 +9,13 @@
   color: inherit;
   margin: 1em 0;
 }
+/* Screen only: `pretty` re-flows the last lines and would eat the print
+   budget, so prose/print.css resets it to `wrap`. */
+@media screen {
+  .prose p {
+    text-wrap: pretty;
+  }
+}
 .prose h2,
 .references h2 {
   font-size: calc(1.8rem * var(--font-scale));
@@ -33,24 +40,46 @@
 .prose a,
 .references a {
   text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.16em;
+  text-decoration-color: color-mix(in srgb, var(--accent) 48%, transparent);
   color: var(--accent);
 }
+.prose a:hover,
+.references a:hover {
+  color: var(--accent-hover);
+  text-decoration-color: var(--accent);
+}
 .prose ul,
-.prose ol,
-.references ol {
+.prose ol {
   padding-left: 1.35em;
   list-style: revert;
 }
 .prose blockquote {
-  padding-left: 1.25em;
+  margin: 1.5em 0;
+  padding: 0.95rem 1.25rem;
   border-left: 3px solid var(--accent);
+  /* Square corners keep the pull-quote an editorial rule, not a card. */
+  border-radius: 0;
+  background: color-mix(in srgb, var(--accent-wash) 65%, var(--surface-subtle));
+  color: var(--ink);
   font-style: italic;
 }
+.prose blockquote > :first-child {
+  margin-top: 0;
+}
+.prose blockquote > :last-child {
+  margin-bottom: 0;
+}
 .prose :not(pre) > code {
-  background: var(--soft);
-  padding: 0.1em 0.3em;
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  padding: 0.08em 0.36em;
   font-size: 0.84em;
   font-family: var(--mono);
+  vertical-align: 0.02em;
+  overflow-wrap: break-word;
 }
 
 @media (max-width: 620px) {

@@ -226,6 +226,8 @@ export const ui = {
   chapterNav: pair("Chapters", "章节导航"),
   previous: pair("← Previous", "← 上一章"),
   next: pair("Next →", "下一章 →"),
+  previousLabel: pair("Previous", "上一章"),
+  nextLabel: pair("Next", "下一章"),
   code: pair("Code", "代码"),
   copy: pair("Copy", "复制"),
   copied: pair("Copied", "已复制"),

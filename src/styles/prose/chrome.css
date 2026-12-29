@@ -24,10 +24,6 @@
   color: var(--muted);
   margin-bottom: 1rem;
 }
-.article-toolbar {
-  border-bottom: 1px solid var(--border-subtle);
-  padding-bottom: 0.25rem;
-}
 .reader-buttons,
 .resume-banner:not([hidden]),
 .citation-label {
@@ -51,14 +47,45 @@
   height: 1rem;
   flex: none;
 }
-.article-toolbar button:hover,
-.resume-banner button:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
+/* Both glyphs share one cell, so flipping the state swaps the affordance
+   without ever changing the reserved width of the control. */
+.copy-icons {
+  display: inline-grid;
+  grid-template-areas: "icon";
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  flex: none;
 }
-.article-toolbar :is([aria-pressed="true"], [aria-expanded="true"]) {
+.copy-icons svg {
+  grid-area: icon;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.copy-icons svg:last-child {
+  opacity: 0;
+}
+[data-copy][data-state="copied"] .copy-icons svg:first-child {
+  opacity: 0;
+}
+[data-copy][data-state="copied"] .copy-icons svg:last-child {
+  opacity: 1;
+}
+@media (hover: hover) {
+  .article-toolbar button:hover,
+  .resume-banner button:hover {
+    background: var(--surface-hover);
+    border-color: var(--border-control);
+    color: var(--ink);
+  }
+}
+.article-toolbar button:is([aria-pressed="true"], [aria-expanded="true"]) {
   background: var(--surface-selected);
   color: var(--accent);
+}
+.article-toolbar [data-copy][data-state="copied"] {
+  background: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
 }
 .article-toolbar [aria-pressed="true"] svg {
   fill: currentColor;
@@ -66,6 +93,7 @@
 .resume-banner:not([hidden]) {
   flex-wrap: wrap;
   padding-inline: 0.65rem;
+  font-variant-numeric: tabular-nums;
 }
 .resume-banner > span,
 .citation-label strong {
@@ -76,12 +104,16 @@
 .manual-copy a {
   color: var(--accent);
 }
+.resume-banner [data-resume] {
+  background: var(--accent-wash);
+}
 .citation-panel,
 .manual-copy,
 .resume-banner {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
   background: var(--surface-subtle);
+  box-shadow: var(--shadow-card);
 }
 .citation-panel,
 .manual-copy {
@@ -91,10 +123,19 @@
 .citation-panel {
   margin: 0.3rem 0 0.6rem;
 }
+.citation-panel [role="group"] + [role="group"] {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-hairline);
+}
 .citation-panel pre {
   font: 400 0.83rem/1.6 var(--mono);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-elevated);
 }
 .citation-panel [data-citation="plainText"] {
   font-family: var(--sans);
@@ -118,6 +159,41 @@
   min-height: 44px;
   text-decoration: underline;
 }
+/* Resting controls, reserved widths and the toolbar rule only exist once the
+   reading column is wide enough to hold four labelled buttons. */
+@container article (min-width: 451px) {
+  .article-toolbar {
+    padding: 0.35rem 0 0.7rem;
+    border-bottom: 1px solid var(--border-subtle);
+    margin-bottom: 1.15rem;
+  }
+  .reader-buttons {
+    gap: 0.45rem;
+  }
+  .article-toolbar button {
+    padding-inline: 0.75rem;
+    min-height: 44px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--surface-subtle);
+    color: var(--ink);
+  }
+  .article-toolbar [data-bookmark] {
+    /* Wide enough for the longest label in both locales (Saved / 已收藏) so
+       toggling the bookmark never moves a sibling control. */
+    min-width: 5.8rem;
+  }
+  .article-toolbar [data-copy="markdown"] {
+    min-width: 9.6rem;
+  }
+  .citation-label [data-copy] {
+    min-width: 5.4rem;
+    min-height: 36px;
+    padding-inline: 0.65rem;
+    background: var(--surface-elevated);
+  }
+}
+/* Compact column: labels only, fixed minimums, one row and zero jitter. */
 @container article (max-width: 450px) {
   .reader-buttons {
     justify-content: space-between;
@@ -126,7 +202,20 @@
   }
   .reader-buttons button {
     padding-inline: 0.25rem;
+    background: transparent;
+    border-color: transparent;
   }
+  .article-toolbar [data-bookmark] {
+    min-width: 56px;
+  }
+  .article-toolbar [data-copy="markdown"] {
+    min-width: 112px;
+  }
+  .article-toolbar [data-cite],
+  .article-toolbar [data-print] {
+    min-width: 44px;
+  }
+  .reader-buttons .copy-icons,
   .reader-buttons svg {
     display: none;
   }
@@ -146,17 +235,49 @@ aside.toc {
   align-self: start;
   max-height: calc(100dvh - var(--mast-h) - 2.5rem);
   overflow: auto;
+  overscroll-behavior: contain;
+  /* A thin themed gutter only. Inline-end padding here widens the rail's
+     layout work during the Focus Mode collapse and destabilises the wide
+     tier's container-length bleed, so the scrollbar keeps its own gutter. */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
+}
+aside.toc strong {
+  display: block;
+  margin-bottom: 0.8rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+aside.toc strong:lang(zh) {
+  text-transform: none;
+  font-size: 0.76rem;
+  letter-spacing: 0.05em;
 }
 .toc a {
   display: block;
-  padding: 0.42rem 0 0.42rem 0.9rem;
+  padding: 0.38rem 0 0.38rem 0.9rem;
   border-left: 2px solid var(--line);
   color: var(--muted);
+  font-size: 0.84rem;
+  line-height: 1.48;
+  text-wrap: pretty;
+  background-color: transparent;
 }
-.toc a:hover {
-  /* Neutral hover: readable ink and a control-grade edge, never an accent wash. */
-  color: var(--ink);
-  border-left-color: var(--border-control);
+.toc .sub {
+  padding-left: 1.65rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+@media (hover: hover) {
+  .toc a:hover {
+    /* Neutral hover: readable ink and a control-grade edge, never an accent wash. */
+    color: var(--ink);
+    border-left-color: var(--border-control);
+    background-color: transparent;
+  }
 }
 .toc a.active,
 .toc a[aria-current="location"] {
@@ -166,13 +287,7 @@ aside.toc {
   font-weight: 600;
   border-left-color: transparent;
   box-shadow: inset 2px 0 0 var(--accent);
-}
-.toc strong {
-  display: block;
-  margin-bottom: 0.8rem;
-}
-.toc .sub {
-  padding-left: 1.75rem;
+  background-color: transparent;
 }
 details.toc {
   display: none;
@@ -181,8 +296,25 @@ details.toc {
   z-index: 1;
 }
 details.toc summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
   min-height: 44px;
   padding-block: 0.55rem;
+  /* Stay rectangular: the four corners of the strip must hit the summary. */
+  border-radius: 0;
+}
+details.toc .toc-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transform: rotate(90deg);
+  transition: transform var(--dur-fast) var(--ease-out);
+}
+details.toc[open] .toc-chevron {
+  transform: rotate(270deg);
 }
 details.toc a {
   display: flex;
@@ -191,18 +323,9 @@ details.toc a {
 }
 
 .chapters {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  flex-wrap: wrap;
-}
-
-.chapters [rel="next"] {
-  margin-left: auto;
-  text-align: right;
-}
-
-.chapters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
   border-top: 1px solid var(--line);
   margin-top: 2rem;
   padding: 1.5rem 0;
@@ -210,7 +333,125 @@ details.toc a {
   color: var(--accent);
 }
 .chapters a {
-  max-width: 47%;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+.chapters [rel="prev"] {
+  grid-column: 1;
+  text-align: start;
+}
+.chapters [rel="next"] {
+  grid-column: 2;
+  text-align: end;
+}
+.chapters a:only-child {
+  grid-column: 1 / -1;
+}
+.chapters .chapter-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font: 600 0.78rem/1.3 var(--sans);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.chapters [rel="prev"] .chapter-kicker {
+  justify-self: start;
+}
+.chapters [rel="next"] .chapter-kicker {
+  justify-self: end;
+}
+.chapters .chapter-kicker svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+/* The previous arrow always points back; the flip stays outside every
+   reduced-motion gate so the direction survives a calm reading mode. */
+.chapters [rel="prev"] .chapter-kicker svg {
+  transform: scaleX(-1);
+}
+.chapters .chapter-title {
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.related {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  margin-top: 2rem;
+}
+.related .sectionHead {
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.related h2 {
+  font-size: 1.25em;
+}
+.related > a {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.9rem 1rem;
+  line-height: 1.4;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-card);
+  background: var(--surface-subtle);
+}
+.related > a > strong {
+  font-weight: 600;
+  text-wrap: pretty;
+}
+.related .related-meta,
+.related .sectionHead a {
+  font: 500 0.87rem/1.5 var(--sans);
+}
+.related .related-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  color: var(--muted);
+}
+.related .related-meta svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.references {
+  margin-top: 1.2rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--line);
+}
+section.references ol {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: reference;
+}
+section.references li {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr);
+  align-items: baseline;
+  counter-increment: reference;
+}
+section.references li::before {
+  content: "[" counter(reference) "]";
+  font-family: var(--mono);
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 
 @container page (max-width: 930px) {
@@ -219,8 +460,15 @@ details.toc a {
   }
   details.toc {
     display: block;
-    border-bottom: 1px solid var(--line);
-    padding-bottom: 1rem;
+    /* A rectangular hairline strip: no radius and no clipping, so the four
+       corners of the summary stay the summary's own hit target. */
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+    border-radius: 0;
+    margin-block: 0.5rem 1rem;
+    padding: 0;
+    position: relative;
+    z-index: 1;
   }
 }
 
@@ -242,17 +490,27 @@ details.toc a {
   }
   .article-toolbar {
     margin-bottom: 0;
-    padding-bottom: 0;
+    padding-block: 0;
   }
   details.toc {
+    margin-block: 0 0.35rem;
     padding-bottom: 0;
   }
 }
 
 @media (max-width: 560px) {
-  .chapters a {
-    width: 100%;
-    max-width: none;
+  .chapters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chapters [rel="next"] {
+    grid-column: 1;
+    text-align: start;
+  }
+  .chapters [rel="next"] .chapter-kicker {
+    justify-self: start;
+  }
+  .related {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -262,9 +520,14 @@ details.toc a {
   right: 0;
   top: var(--mast-h);
   z-index: 21;
-  height: 2px;
+  height: 2.5px;
   pointer-events: none;
-  background: var(--accent);
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 72%, var(--paper)),
+    var(--accent)
+  );
+  box-shadow: 0 1px 6px color-mix(in srgb, var(--accent) 24%, transparent);
   transform-origin: left;
   transform: scaleX(0);
 }
@@ -281,7 +544,10 @@ details.toc a {
   font: 500 1.1rem/1 var(--sans);
   color: var(--muted);
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--ease-out);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
 }
 /* Extend the touch target to 44px without enlarging the visible glyph. */
 .heading-anchor::before {
@@ -294,33 +560,76 @@ details.toc a {
     opacity: 0.8;
   }
 }
+@media (hover: hover) {
+  .heading-anchor:hover {
+    background: var(--surface-subtle);
+  }
+}
 .prose :is(h2, h3):hover .heading-anchor,
 .heading-anchor:focus-visible,
 .heading-anchor:not([data-state="idle"]) {
   opacity: 1;
   color: var(--accent);
 }
-.related {
-  margin-top: 2rem;
+/* Outrank `.prose :is(h2, h3):hover .heading-anchor` so the semantic state
+   colours survive a hovered heading. */
+.prose :is(h2, h3) .heading-anchor[data-state="copied"],
+.prose :is(h2, h3):hover .heading-anchor[data-state="copied"] {
+  color: var(--status-success);
+  background: var(--status-success-bg);
 }
-.related .sectionHead {
-  flex-wrap: wrap;
-  gap: 0.5rem;
+.prose :is(h2, h3) .heading-anchor[data-state="manual"],
+.prose :is(h2, h3):hover .heading-anchor[data-state="manual"] {
+  color: var(--status-warning);
+  background: var(--status-warning-bg);
 }
-.related h2 {
-  font-size: 1.25em;
+
+/* Decorative and spatial motion only: a calm reading mode keeps every state
+   change but never moves or scales a control. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .chapters a:hover,
+  .related > a:hover {
+    transform: translateY(-2px);
+  }
+  .chapters [rel="prev"]:hover .chapter-kicker svg {
+    transform: scaleX(-1) translateX(3px);
+  }
+  .chapters [rel="next"]:hover .chapter-kicker svg,
+  .related > a:hover > .related-meta svg {
+    transform: translateX(3px);
+  }
 }
-.related > a {
-  display: grid;
-  gap: 0.25rem;
-  padding: 1rem 0;
-  line-height: 1.4;
-  border-bottom: 1px solid var(--line);
-}
-.related > a > span,
-.related .sectionHead a {
-  font: 500 0.87rem/1.5 var(--sans);
-}
-.related > a > span {
-  color: var(--muted);
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes reader-panel-in {
+    from {
+      opacity: 0;
+      translate: 0 var(--panel-rise, -4px);
+    }
+  }
+  .citation-panel:not([hidden]),
+  .resume-banner:not([hidden]) {
+    animation: reader-panel-in var(--dur-base) var(--ease-out);
+  }
+  .resume-banner {
+    --panel-rise: 0px;
+  }
+  .article-toolbar button,
+  .resume-banner button,
+  .chapters a,
+  .related > a {
+    transition-property: color, background-color, border-color, box-shadow,
+      transform;
+  }
+  .chapters .chapter-kicker svg,
+  .related .related-meta svg {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .article-toolbar button:active,
+  .resume-banner button:active {
+    transform: scale(0.975);
+  }
+  .chapters a:active,
+  .related > a:active {
+    transform: scale(0.99);
+  }
 }

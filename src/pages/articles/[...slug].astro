@@ -8,6 +8,7 @@ import References from "../../components/References.astro";
 import Contents from "../../components/Contents.astro";
 import Breadcrumb from "../../components/Breadcrumb.astro";
 import Meta from "../../components/Meta.astro";
+import Icon from "../../components/Icon.astro";
 import {
   journal,
   url,
@@ -125,9 +126,7 @@ const previous = group?.chapters[i - 1],
       <ArticleToolbar post={post} />
       {toc.length > 0 && (
         <details class="toc" data-pagefind-ignore>
-          <summary>
-            <Ui text="toc" />
-          </summary>
+          <summary><span><Ui text="toc" /></span><span class="toc-chevron" aria-hidden="true"><Icon name="chevron" /></span></summary>
           <Contents toc={toc} />
         </details>
       )}
@@ -145,16 +144,12 @@ const previous = group?.chapters[i - 1],
         <nav {...aria("chapterNav")} class="chapters" data-pagefind-ignore>
           {previous && (
             <a rel="prev" href={url(previous)}>
-              <Ui text="previous" />
-              <br />
-              <span lang={previous.data.lang}>{previous.data.title}</span>
+              <span class="chapter-kicker"><Icon name="arrow" /><Ui text="previousLabel" /></span><strong class="chapter-title" lang={previous.data.lang}><span lang={previous.data.lang}>{previous.data.title}</span></strong>
             </a>
           )}
           {next && (
             <a rel="next" href={url(next)}>
-              <Ui text="next" />
-              <br />
-              <span lang={next.data.lang}>{next.data.title}</span>
+              <span class="chapter-kicker"><Ui text="nextLabel" /><Icon name="arrow" /></span><strong class="chapter-title" lang={next.data.lang}><span lang={next.data.lang}>{next.data.title}</span></strong>
             </a>
           )}
         </nav>
@@ -172,10 +167,7 @@ const previous = group?.chapters[i - 1],
           {related.map((other) => (
             <a href={url(other)}>
               <strong lang={other.data.lang}>{other.data.title}</strong>
-              <span>
-                <span lang="en">{other.data.category}</span> ·{" "}
-                <Ui text="reading" count={minutes(other)} />
-              </span>
+              <span class="related-meta"><span><span lang="en">{other.data.category}</span> · <Ui text="reading" count={minutes(other)} /></span><Icon name="arrow" /></span>
             </a>
           ))}
         </section>
@@ -194,6 +186,8 @@ const previous = group?.chapters[i - 1],
     import { currentLocale, translate } from "../../lib/i18n";
     import { initReaderActions, readingGeometry } from "../../lib/reader-actions";
     import { initReaderResize } from "../../lib/reader-resize";
+
+    const SVG_NS = "http://www.w3.org/2000/svg";
 
     let cleanup: (() => void) | undefined;
 
@@ -344,7 +338,29 @@ const previous = group?.chapters[i - 1],
           button = document.createElement("button");
         bar.className = "codebar";
         bar.dataset.pagefindIgnore = "";
+        button.type = "button";
         const language = document.createElement("span");
+        language.className = "code-lang";
+        // The outer button stays strictly rectangular so every corner
+        // hit-tests the control; the pill inside carries the rounded surface.
+        const pill = document.createElement("span");
+        pill.className = "code-copy-pill";
+        const icon = document.createElementNS(SVG_NS, "svg");
+        icon.setAttribute("aria-hidden", "true");
+        icon.setAttribute("width", "14");
+        icon.setAttribute("height", "14");
+        icon.setAttribute("viewBox", "0 0 24 24");
+        icon.setAttribute("fill", "none");
+        icon.setAttribute("stroke", "currentColor");
+        icon.setAttribute("stroke-width", "1.8");
+        icon.setAttribute("stroke-linecap", "round");
+        icon.setAttribute("stroke-linejoin", "round");
+        const glyph = document.createElementNS(SVG_NS, "path");
+        icon.append(glyph);
+        const label = document.createElement("span");
+        label.className = "code-copy-label";
+        pill.append(icon, label);
+        button.append(pill);
         bindCopy(
           button,
           () => pre.innerText,
@@ -353,7 +369,14 @@ const previous = group?.chapters[i - 1],
             bar.lang = locale;
             language.textContent =
               pre.dataset.language || translate(locale, "code");
-            button.textContent = translate(
+            glyph.setAttribute(
+              "d",
+              state === "copied"
+                ? "m5 12 4 4L19 6"
+                : "M9 9h11v12H9zM15 6V3H4v12h2",
+            );
+            button.dataset.state = state;
+            label.textContent = translate(
               locale,
               state === "idle" ? "copy" : state,
             );

@@ -22,7 +22,7 @@ const { post } = Astro.props;
       data-zh-title={ui.sourceFormat.zh}
       aria-describedby="source-format"
     >
-      <Icon name="copy" /><span aria-live="polite"></span>
+      <span class="copy-icons" aria-hidden="true"><Icon name="copy" /><Icon name="check" /></span><span aria-live="polite"></span>
     </button>
     <button type="button" data-cite aria-controls="citation-panel" aria-expanded="false">
       <Icon name="cite" /><Ui text="cite" />
@@ -45,7 +45,7 @@ const { post } = Astro.props;
         <div class="citation-label">
           <strong id={format}><Ui text={format} /></strong>
           <button type="button" data-copy={format}>
-            <span aria-live="polite"></span>
+            <span class="copy-icons" aria-hidden="true"><Icon name="copy" /><Icon name="check" /></span><span aria-live="polite"></span>
           </button>
         </div>
         <pre lang="en" data-citation={format}></pre>

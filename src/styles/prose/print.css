@@ -29,6 +29,9 @@
   }
   .prose p {
     margin-block: 0.65em;
+    /* Screen-only `pretty` never reaches paper; keep the ordinary wrap so the
+       two-page budget of a long article survives. */
+    text-wrap: wrap;
   }
   .prose :is(h2, h3) {
     margin-block: 1.1em 0.5em;
@@ -63,7 +66,23 @@
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     font-size: 9pt;
-    border-radius: var(--small);
+    border-top: 1px solid var(--border-control);
+    border-radius: var(--radius-control);
+  }
+  .prose blockquote {
+    margin: 0.75em 0;
+    padding: 0.5rem 0.9rem;
+    background: var(--soft);
+    border-radius: 0;
+  }
+  .prose :not(pre) > code {
+    background: var(--soft);
+    border-color: var(--line);
+  }
+  .references {
+    margin-top: 1.2rem;
+    padding-top: 0.8rem;
+    border-top-color: var(--line);
   }
   .reader .prose .astro-code,
   .reader .prose .astro-code span {

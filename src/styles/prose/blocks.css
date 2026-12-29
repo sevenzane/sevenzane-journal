@@ -9,17 +9,29 @@
 .codebar {
   padding: 1rem;
   line-height: 1.65;
-  border: 1px solid var(--border-control);
-  border-radius: 0 0 var(--small) var(--small);
+  border: 1px solid var(--border-subtle);
+}
+.prose pre {
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 .codebar {
   font: 0.85rem var(--sans);
   display: flex;
   justify-content: space-between;
   padding: 0.65rem 1rem;
-  border-bottom: 1px solid var(--line);
-  background: var(--soft);
-  border-radius: var(--small) var(--small) 0 0;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--surface-subtle);
+  border-radius: var(--radius-card) var(--radius-card) 0 0;
+}
+.codebar .code-lang {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: 5px;
+  background: var(--surface-elevated);
+  color: var(--muted);
 }
 /* The bar and the block below it share one frame. */
 .codebar + pre {
@@ -107,8 +119,12 @@
 .prose th {
   padding: 0.65rem 0.8rem;
   text-align: left;
-  border: 1px solid var(--border-control);
+  border: 1px solid var(--border-subtle);
   min-width: 8rem;
+}
+.prose thead th {
+  border-bottom-color: var(--border-control);
+  font-weight: 600;
 }
 @media (max-width: 700px) {
   .prose td,
@@ -306,7 +322,58 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
   flex-wrap: wrap;
 }
 .codebar button {
+  /* A strictly rectangular hit box: every corner of the control hit-tests the
+     button itself, while the rounded pill inside carries the surface. */
+  border-radius: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  outline: none;
   white-space: nowrap;
+}
+.codebar .code-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-width: 5.5rem;
+  min-height: 30px;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface-elevated);
+  color: var(--ink);
+}
+.codebar .code-copy-pill svg {
+  flex: none;
+}
+.codebar button:focus-visible .code-copy-pill {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .codebar button:hover .code-copy-pill {
+    background: var(--surface-hover);
+    border-color: var(--border-control);
+  }
+}
+.codebar button[data-state="copied"] .code-copy-pill {
+  background: var(--status-success-bg);
+  border-color: var(--status-success-border);
+  color: var(--status-success);
+}
+.codebar button[data-state="manual"] .code-copy-pill {
+  background: var(--status-warning-bg);
+  border-color: var(--status-warning-border);
+  color: var(--status-warning);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .codebar .code-copy-pill {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
+  .codebar button:active .code-copy-pill {
+    transform: scale(0.97);
+  }
 }
 .simulator button {
   font-family: inherit;
