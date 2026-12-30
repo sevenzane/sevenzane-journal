@@ -223,26 +223,24 @@ const ancestor =
     color: var(--ink);
   }
   /* One continuous surface per branch row; links and twisties never double-tint. */
-  .branch-row:has(> .branch-link:hover),
-  .branch-row:has(> .twisty:hover) {
+  .branch-row:hover {
     background: var(--nav-hover);
   }
-  .branch-row:has(> .branch-link:hover) .branch-link,
-  .branch-row:has(> .twisty:hover) .branch-link,
-  .branch-row:has(> .branch-link:hover) .twisty,
-  .branch-row:has(> .twisty:hover) .twisty {
+  .branch-row:hover .branch-link,
+  .branch-row:hover .twisty {
     background: transparent;
     color: var(--ink);
   }
-  .branch-row:has(> .branch-link:hover) .branch-link > :global(svg),
-  .branch-row:has(> .twisty:hover) .branch-link > :global(svg),
-  .branch-row:has(> .branch-link:hover) .twisty > :global(svg),
-  .branch-row:has(> .twisty:hover) .twisty > :global(svg) {
+  .branch-row:hover .branch-link > :global(svg),
+  .branch-row:hover .twisty > :global(svg) {
     color: var(--ink);
   }
   /* Mark the path to the current page with an accented guide line. */
   .branch-row[data-ancestor="true"] {
     background: transparent;
+  }
+  .branch-row[data-ancestor="true"]:hover {
+    background: var(--nav-hover);
   }
   .branch-row[data-ancestor="true"] .branch-link {
     color: var(--accent);
@@ -254,10 +252,8 @@ const ancestor =
   .branch-row[data-ancestor="true"] + .branches {
     border-inline-start-color: var(--nav-ancestor-guide);
   }
-  .branch-row[data-ancestor="true"]:has(> .branch-link:hover) .branch-link,
-  .branch-row[data-ancestor="true"]:has(> .twisty:hover) .branch-link,
-  .branch-row[data-ancestor="true"]:has(> .branch-link:hover) .branch-link > :global(svg),
-  .branch-row[data-ancestor="true"]:has(> .twisty:hover) .branch-link > :global(svg) {
+  .branch-row[data-ancestor="true"]:hover .branch-link,
+  .branch-row[data-ancestor="true"]:hover .branch-link > :global(svg) {
     color: var(--accent);
   }
   .branch-row:has(> .branch-link[aria-current="page"]) {
@@ -271,7 +267,7 @@ const ancestor =
     top: 5px;
     bottom: 5px;
     width: 2.5px;
-    border-radius: 999px;
+    border-radius: 0;
     background: var(--nav-selected-bar);
     pointer-events: none;
   }
@@ -297,7 +293,7 @@ const ancestor =
     top: 5px;
     bottom: 5px;
     width: 2.5px;
-    border-radius: 999px;
+    border-radius: 0;
     background: var(--nav-selected-bar);
     pointer-events: none;
   }

@@ -337,7 +337,7 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     expect(bar.top).toBe("5px");
     expect(bar.bottom).toBe("5px");
     expect(bar.background).toBe(barColor);
-    expect(parseFloat(bar.radius)).toBeGreaterThan(0);
+    expect(bar.radius).toBe("0px");
 
     const series = tree.locator(
       '[data-group="series"] a[data-post="gradient-descent"][aria-current="page"]',
@@ -388,6 +388,13 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     await expect(idleRow).toHaveCSS("background-color", hoverBg);
     await expect(idle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(idle).toHaveCSS("color", ink);
+    // Hovering over the non-interactive count keeps the whole-row tint unbroken.
+    const countBox = (await idleRow.locator(".number").boundingBox())!;
+    await page.mouse.move(
+      countBox.x + countBox.width / 2,
+      countBox.y + countBox.height / 2,
+    );
+    await expect(idleRow).toHaveCSS("background-color", hoverBg);
     await expect(idle.locator(":scope > svg")).toHaveCSS("color", ink);
     await expect(idle.locator(":scope > svg")).toHaveCSS("color", ink);
     await idleRow.locator(":scope > .twisty").hover();

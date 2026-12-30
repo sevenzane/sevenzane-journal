@@ -282,10 +282,15 @@ export function mountKnowledgeTree() {
       });
       hidden = tagPills.filter((pill) => pill.hidden).length;
       renderTagToggle(hidden);
-      // Keep the "+N more" toggle on row 1 instead of stranding it on row 2.
+      // Keep the "+N" toggle on row 1 instead of stranding it on row 2.
+      const toggleThreshold = () => {
+        const lead = tagPills.find((pill) => !pill.hidden);
+        if (!lead) return rowThreshold;
+        return lead.getBoundingClientRect().top + lead.offsetHeight / 2;
+      };
       while (
         !moreTags.hidden &&
-        moreTags.getBoundingClientRect().top > rowThreshold
+        moreTags.getBoundingClientRect().top > toggleThreshold()
       ) {
         const visible = tagPills.filter((pill) => !pill.hidden);
         const candidates = visible.filter(

@@ -755,14 +755,15 @@ for (const theme of ["light", "dark"]) {
         line,
       );
       const bar = await dialog.locator("#results a.active").evaluate((row) => {
-        const { position, width, top, bottom, backgroundColor } = getComputedStyle(row, "::before");
-        return { position, width, top, bottom, backgroundColor };
+        const { position, width, top, bottom, borderRadius, backgroundColor } = getComputedStyle(row, "::before");
+        return { position, width, top, bottom, borderRadius, backgroundColor };
       });
       expect(bar).toEqual({
         position: "absolute",
         width: "3px",
         top: "5px",
         bottom: "5px",
+        borderRadius: "0px",
         backgroundColor: accent,
       });
       for (const width of [320, 390, 1280, 1440]) {
