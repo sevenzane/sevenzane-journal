@@ -49,7 +49,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
     const clear =
       !splitter ||
       getComputedStyle(splitter).display === "none" ||
-      leftHandle.parentElement!.getBoundingClientRect().left - splitter.getBoundingClientRect().right >= 28;
+      leftHandle.parentElement!.getBoundingClientRect().left - splitter.getBoundingClientRect().right >= (isReader ? 28 : 32);
     leftHandle.hidden = !clear;
     leftHandle.tabIndex = clear ? 0 : -1;
   }
