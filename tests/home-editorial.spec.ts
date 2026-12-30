@@ -613,6 +613,183 @@ test("home scope honours the 720px custom floor and every preset", async ({
   }
 });
 
+test("home rows and topic rows use fading ::after dividers without framing washes", async ({
+  page,
+}) => {
+  const selectorRows = 'main[data-layout="home"] .row';
+  const selectorTopics = 'main[data-layout="home"] .topic';
+
+  for (const theme of ["light", "dark"] as const) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await prepare(page, { locale: "en", theme });
+    await page.goto("/");
+    await page.mouse.move(2, 2);
+    await settle(page);
+
+    const rows = page.locator(selectorRows);
+    const topics = page.locator(selectorTopics);
+    expect((await rows.count())).toBeGreaterThanOrEqual(2);
+    expect((await topics.count())).toBeGreaterThanOrEqual(2);
+    const latestRows = page.locator("main[data-layout='home'] .columns section .row");
+    expect(await latestRows.count()).toBeGreaterThanOrEqual(3);
+
+    const dividerState = async (locator: Locator) =>
+      locator.evaluate((element) => {
+        const after = getComputedStyle(element, "::after");
+        return {
+          borderBottom: getComputedStyle(element).borderBottomWidth,
+          position: getComputedStyle(element).position,
+          content: after.content,
+          height: after.height,
+          insetLeft: after.left,
+          insetRight: after.right,
+          pointerEvents: after.pointerEvents,
+          opacity: after.opacity,
+          bg: after.backgroundColor,
+        };
+      });
+
+    const subtle = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      probe.style.color = "var(--border-subtle)";
+      document.body.append(probe);
+      const value = getComputedStyle(probe).color;
+      probe.remove();
+      return value;
+    });
+
+    for (const [items, label] of [
+      [rows, "row"],
+      [topics, "topic"],
+    ] as const) {
+      const total = await items.count();
+      for (let i = 0; i < total; i++) {
+        const state = await dividerState(items.nth(i));
+        expect(state.borderBottom, `${label} ${i} static border`).toBe("0px");
+        expect(state.position).toBe("relative");
+        const isLastChild = await items
+          .nth(i)
+          .evaluate((el) => el.matches(":last-child"));
+        if (!isLastChild) {
+          expect(state.content, `${label} ${i} ::after`).not.toBe("none");
+          expect(state.height, `${label} ${i} divider height`).toBe("1px");
+          expect(state.insetLeft).toBe("0px");
+          expect(state.insetRight).toBe("0px");
+          expect(state.pointerEvents).toBe("none");
+          expect(state.opacity).toBe("1");
+          expect(state.bg).toBe(subtle);
+        } else {
+          expect(state.content, `${label} last-child has no divider`).toBe(
+            "none",
+          );
+        }
+      }
+    }
+
+    // Hovering a middle row hides its own divider and the preceding row's
+    // divider while keeping the wash active and neighbouring dividers intact.
+    const middleRow = latestRows.nth(1);
+    await middleRow.scrollIntoViewIfNeeded();
+    const rowTarget = middleRow.locator("p").first();
+    const targetBox = (await rowTarget.boundingBox())!;
+    await page.mouse.move(targetBox.x + 8, targetBox.y + 6);
+    await settle(page);
+    expect(await dividerState(latestRows.nth(1)).then((s) => s.opacity)).toBe("0");
+    expect(await dividerState(latestRows.nth(0)).then((s) => s.opacity)).toBe("0");
+    expect(await dividerState(latestRows.nth(2)).then((s) => s.opacity)).toBe("1");
+    expect(
+      await middleRow.evaluate(
+        (el) => getComputedStyle(el, "::before").opacity,
+      ),
+    ).toBe("1");
+
+    await page.mouse.move(2, 2);
+    await settle(page);
+    expect(await dividerState(latestRows.nth(1)).then((s) => s.opacity)).toBe("1");
+    expect(await dividerState(latestRows.nth(0)).then((s) => s.opacity)).toBe("1");
+
+    // Focus-within on a row hides both adjacent dividers.
+    await middleRow.locator("h3 a").focus();
+    await settle(page);
+    expect(await dividerState(latestRows.nth(1)).then((s) => s.opacity)).toBe("0");
+    expect(await dividerState(latestRows.nth(0)).then((s) => s.opacity)).toBe("0");
+
+    // Desktop press keeps single-wash contract and still hides both dividers.
+    await middleRow.scrollIntoViewIfNeeded();
+    const pressBox = (await rowTarget.boundingBox())!;
+    await page.mouse.move(pressBox.x + 8, pressBox.y + 6);
+    await page.mouse.down();
+    await expect(middleRow).toHaveAttribute("data-card-pressed", "true");
+    await expect
+      .poll(async () => ({
+        bg: await middleRow.evaluate((el) => getComputedStyle(el).backgroundColor),
+        beforeOpacity: await middleRow.evaluate(
+          (el) => getComputedStyle(el, "::before").opacity,
+        ),
+        ownDivider: await dividerState(latestRows.nth(1)).then((s) => s.opacity),
+        prevDivider: await dividerState(latestRows.nth(0)).then((s) => s.opacity),
+      }))
+      .toEqual({
+        bg: "rgba(0, 0, 0, 0)",
+        beforeOpacity: "1",
+        ownDivider: "0",
+        prevDivider: "0",
+      });
+    await page.mouse.move(2, 2);
+    await page.mouse.up();
+    await settle(page);
+
+    // Topic links hide their own and preceding dividers on hover and on
+    // keyboard :focus-visible.
+    await topics.nth(1).hover();
+    await settle(page);
+    expect(await dividerState(topics.nth(1)).then((s) => s.opacity)).toBe("0");
+    expect(await dividerState(topics.nth(0)).then((s) => s.opacity)).toBe("0");
+    await page.mouse.move(2, 2);
+    await settle(page);
+
+    await topics.nth(1).focus();
+    await page.keyboard.press("Tab");
+    await page.keyboard.press("Shift+Tab");
+    await expect(topics.nth(1)).toBeFocused();
+    expect(
+      await topics.nth(1).evaluate((el) => el.matches(":focus-visible")),
+    ).toBe(true);
+    await settle(page);
+    expect(await dividerState(topics.nth(1)).then((s) => s.opacity)).toBe("0");
+    expect(await dividerState(topics.nth(0)).then((s) => s.opacity)).toBe("0");
+    await fits(page);
+  }
+
+  // Strict zero horizontal overflow across every required width and theme.
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
+    for (const locale of ["en", "zh-CN"] as const) {
+      for (const theme of ["light", "dark"] as const) {
+        await prepare(page, { locale, theme });
+        await page.goto("/");
+        await fits(page);
+        const dividerExtents = await page.evaluate(() => {
+          const vw = document.documentElement.clientWidth;
+          const items = Array.from(
+            document.querySelectorAll<HTMLElement>(
+              'main[data-layout="home"] .row, main[data-layout="home"] .topic',
+            ),
+          );
+          return items.map((item) => {
+            const rect = item.getBoundingClientRect();
+            return { left: rect.left, right: rect.right, vw };
+          });
+        });
+        for (const box of dividerExtents) {
+          expect(box.left).toBeGreaterThanOrEqual(-0.5);
+          expect(box.right).toBeLessThanOrEqual(box.vw + 0.5);
+        }
+      }
+    }
+  }
+});
+
 for (const width of widths) {
   test(`home editorial holds at ${width}px in both locales and themes`, async ({
     page,

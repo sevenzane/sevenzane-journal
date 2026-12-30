@@ -303,11 +303,8 @@ main[data-layout="home"] .row {
   position: relative;
   isolation: isolate;
   padding: 1.4rem 0;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 0;
   transition: background-color var(--dur-fast) var(--ease-out);
-}
-main[data-layout="home"] .row:last-child {
-  border-bottom-color: transparent;
 }
 main[data-layout="home"] .meta small {
   font-family: var(--mono);
@@ -327,9 +324,28 @@ main[data-layout="home"] .feature small {
   align-items: flex-start;
   gap: 0.85rem;
   padding: 1rem 0;
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: 0;
   font-size: 0.95rem;
   font-weight: 500;
+}
+main[data-layout="home"] .row:not(:last-child)::after,
+main[data-layout="home"] .topic:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border-subtle);
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+main[data-layout="home"] .row[data-card-pressed="true"]::after,
+main[data-layout="home"] .row:has(+ .row[data-card-pressed="true"])::after,
+main[data-layout="home"] .row:focus-within::after,
+main[data-layout="home"] .row:has(+ .row:focus-within)::after,
+main[data-layout="home"] .topic:focus-visible::after,
+main[data-layout="home"] .topic:has(+ .topic:focus-visible)::after {
+  opacity: 0;
 }
 /* Icon chip: a 34px tile that keeps the authored 20px glyph inside it. */
 .topic > svg {
@@ -394,6 +410,12 @@ main[data-layout="home"] .feature small {
   }
   main[data-layout="home"] .row:hover:not(:has(.meta a:hover, .links a:hover)) h3 a {
     color: var(--accent);
+  }
+  main[data-layout="home"] .row:hover::after,
+  main[data-layout="home"] .row:has(+ .row:hover)::after,
+  main[data-layout="home"] .topic:hover::after,
+  main[data-layout="home"] .topic:has(+ .topic:hover)::after {
+    opacity: 0;
   }
   main[data-layout="home"] .sectionHead a:hover svg {
     transform: translateX(3px);

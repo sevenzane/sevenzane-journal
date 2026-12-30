@@ -697,7 +697,7 @@ test("topics cards stay equal at rest, allow text selection and keep subcategori
       const svg = await transformOf(arrowSvg);
       return Math.max(Math.abs(wrapper.e), Math.abs(svg.e));
     })
-    .toBeCloseTo(4, 1);
+    .toBeCloseTo(3, 1);
 
   await page.mouse.move(2, 2);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -710,6 +710,217 @@ test("topics cards stay equal at rest, allow text selection and keep subcategori
   await page.mouse.move(2, 2);
   await page.emulateMedia({ reducedMotion: null });
   await fits(page);
+});
+
+test("topics child hover and keyboard focus keep softened parent presence and pill cues", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await prepare(page, { locale: "en", theme: "light" });
+  await page.goto("/topics/");
+  await page.mouse.move(2, 2);
+  await settle(page);
+
+  const card = page.locator('.category-card[data-category="machine-learning"]');
+  const child = card.locator('.category-children a[href$="/optimization/"]');
+  const titleLink = card.locator("h3 a");
+  const count = child.locator(".category-child-count");
+  const arrow = card.locator(".category-arrow");
+  await expect(child).toHaveCount(1);
+
+  const restingBorder = await tokenBorderColor(page, "border-subtle");
+  const softenedBorder = await probeStyle(
+    page,
+    "color",
+    "color-mix(in srgb, var(--accent) 22%, var(--border-control))",
+  );
+  const pillBg = await probeStyle(
+    page,
+    "background-color",
+    "color-mix(in srgb, var(--accent) 8%, transparent)",
+  );
+  const accent = await tokenColor(page, "accent");
+  const ink = await tokenColor(page, "ink");
+  const restingShadow = await probeStyle(page, "box-shadow", "var(--shadow-card)");
+  const hoverShadow = await probeStyle(
+    page,
+    "box-shadow",
+    "var(--shadow-card-hover)",
+  );
+
+  const countBox = async () => {
+    const box = (await count.boundingBox())!;
+    return { x: box.x, width: box.width };
+  };
+  const restCount = await countBox();
+  expect(await card.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(
+    restingBorder,
+  );
+
+  // Tier 2: direct card hover keeps the stronger border/shadow, accent title
+  // and nudged arrow.
+  const descBox = (await card.locator(".category-description").boundingBox())!;
+  await page.mouse.move(descBox.x + 10, descBox.y + 10);
+  await settle(page);
+  expect(
+    await card.evaluate((el) => getComputedStyle(el).borderTopColor),
+  ).not.toBe(restingBorder);
+  expect(await card.evaluate((el) => getComputedStyle(el).boxShadow)).toBe(
+    hoverShadow,
+  );
+  expect(await titleLink.evaluate((el) => getComputedStyle(el).color)).toBe(
+    accent,
+  );
+
+  // Tier 3: moving directly onto a child link never drops the card back to
+  // its flat resting border while calming title, arrow and highlighting pill.
+  await child.hover();
+  await settle(page);
+  expect(await card.evaluate((el) => el.matches(":hover"))).toBe(true);
+  const childHoverCard = await card.evaluate((el) => ({
+    border: getComputedStyle(el).borderTopColor,
+    shadow: getComputedStyle(el).boxShadow,
+  }));
+  expect(childHoverCard.border).toBe(softenedBorder);
+  expect(childHoverCard.border).not.toBe(restingBorder);
+  expect(childHoverCard.shadow).toBe(restingShadow);
+  expect(childHoverCard.shadow).not.toBe("none");
+  expect(await titleLink.evaluate((el) => getComputedStyle(el).color)).toBe(ink);
+  expect(Math.abs((await transformOf(arrow)).e)).toBeLessThan(0.1);
+
+  const childHoverStyle = await child.evaluate((el) => {
+    const css = getComputedStyle(el);
+    return {
+      bg: css.backgroundColor,
+      color: css.color,
+      radius: parseFloat(css.borderTopLeftRadius),
+    };
+  });
+  expect(childHoverStyle.bg).toBe(pillBg);
+  expect(childHoverStyle.bg).not.toBe("rgba(0, 0, 0, 0)");
+  expect(childHoverStyle.color).toBe(accent);
+  expect(childHoverStyle.radius).toBeGreaterThan(0);
+
+  const hoverCount = await countBox();
+  expect(Math.abs(hoverCount.x - restCount.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(hoverCount.width - restCount.width)).toBeLessThanOrEqual(1);
+  await expect(count).toHaveCSS("font-variant-numeric", "tabular-nums");
+  await expect(count).toHaveCSS("font-weight", "400");
+
+  // Keyboard :focus-visible mirrors the child pill and softened parent cue.
+  await page.mouse.move(2, 2);
+  await settle(page);
+  await child.focus();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(child).toBeFocused();
+  expect(await child.evaluate((el) => el.matches(":focus-visible"))).toBe(true);
+  await settle(page);
+  const childFocusCard = await card.evaluate((el) => ({
+    border: getComputedStyle(el).borderTopColor,
+    shadow: getComputedStyle(el).boxShadow,
+  }));
+  expect(childFocusCard.border).toBe(softenedBorder);
+  expect(childFocusCard.border).not.toBe(restingBorder);
+  expect(childFocusCard.shadow).not.toBe("none");
+  expect(await titleLink.evaluate((el) => getComputedStyle(el).color)).toBe(ink);
+  await expect(child).toHaveCSS("background-color", pillBg);
+  await expect(child).toHaveCSS("color", accent);
+  const focusCount = await countBox();
+  expect(Math.abs(focusCount.x - restCount.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(focusCount.width - restCount.width)).toBeLessThanOrEqual(1);
+  await fits(page);
+});
+
+test("topics mobile 320 and 390px hold overflow and child focus under touch and fine pointers", async ({
+  page,
+  browser,
+}) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const theme of ["light", "dark"] as const) {
+      await prepare(page, { locale: "en", theme });
+      await page.goto("/topics/");
+      await fits(page);
+
+      const geometry = await page.evaluate(() => {
+        const viewportWidth = document.documentElement.clientWidth;
+        return Array.from(
+          document.querySelectorAll<HTMLElement>(".category-card"),
+        ).map((card) => {
+          const cardRect = card.getBoundingClientRect();
+          const childRights = Array.from(
+            card.querySelectorAll<HTMLElement>(".category-children a"),
+          ).map((link) => link.getBoundingClientRect().right);
+          return {
+            left: cardRect.left,
+            right: cardRect.right,
+            maxChildRight: Math.max(0, ...childRights),
+            viewportWidth,
+          };
+        });
+      });
+      for (const item of geometry) {
+        expect(item.left).toBeGreaterThanOrEqual(-0.5);
+        expect(item.right).toBeLessThanOrEqual(item.viewportWidth + 0.5);
+        expect(item.maxChildRight).toBeLessThanOrEqual(item.right + 0.5);
+      }
+
+      // Keyboard child focus keeps the softened card border and fits 320/390px.
+      const child = page
+        .locator('.category-card[data-category="machine-learning"] .category-children a')
+        .first();
+      await child.focus();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      await expect(child).toBeFocused();
+      expect(await child.evaluate((el) => el.matches(":focus-visible"))).toBe(
+        true,
+      );
+      await settle(page);
+      const focusCheck = await child.evaluate((link) => {
+        const card = link.closest<HTMLElement>(".category-card")!;
+        const probe = document.createElement("span");
+        probe.style.color =
+          "color-mix(in srgb, var(--accent) 22%, var(--border-control))";
+        document.body.append(probe);
+        const softened = getComputedStyle(probe).color;
+        probe.remove();
+        return {
+          border: getComputedStyle(card).borderTopColor,
+          softened,
+          pillBg: getComputedStyle(link).backgroundColor,
+        };
+      });
+      expect(focusCheck.border).toBe(focusCheck.softened);
+      expect(focusCheck.pillBg).not.toBe("rgba(0, 0, 0, 0)");
+      await fits(page);
+    }
+
+    // Coarse pointer / touch context: hover rules are inert and focus still
+    // paints the pill without hover stickiness.
+    const context = await browser.newContext({
+      viewport: { width, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      const touchPage = await context.newPage();
+      await touchPage.goto("/topics/");
+      const coarse = await touchPage.evaluate(() =>
+        matchMedia("(hover: none), (pointer: coarse)").matches,
+      );
+      expect(coarse).toBe(true);
+      const touchChild = touchPage
+        .locator(".category-children a")
+        .first();
+      await touchChild.evaluate((el) => el.focus());
+      await expect(touchChild).toHaveCSS("color", await tokenColor(touchPage, "accent"));
+      await fits(touchPage);
+    } finally {
+      await context.close();
+    }
+  }
 });
 
 test("archive timeline rail stays inside the viewport with 44px links at 320 and 390px", async ({
