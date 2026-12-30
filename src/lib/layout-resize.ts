@@ -31,7 +31,8 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
     // Non-reader main.wrap subtracts 2 * clamp(1.25rem, 3.5vw, 2.75rem).
     let reserve = Math.ceil(2 * Math.min(44, Math.max(20, window.innerWidth * 0.035)));
     if (isReader) {
-      reserve = 24;
+      // Match the Focus Mode grid's margin, handle and figure gap on each side.
+      reserve = root.dataset.focus === "true" && window.innerWidth > 1092 ? 80 : 24;
       const toc = aside();
       if (toc && getComputedStyle(toc).display !== "none") {
         reserve += Math.ceil(toc.getBoundingClientRect().width);
@@ -48,7 +49,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
     const clear =
       !splitter ||
       getComputedStyle(splitter).display === "none" ||
-      leftHandle.parentElement!.getBoundingClientRect().left - splitter.getBoundingClientRect().right >= 20;
+      leftHandle.parentElement!.getBoundingClientRect().left - splitter.getBoundingClientRect().right >= 28;
     leftHandle.hidden = !clear;
     leftHandle.tabIndex = clear ? 0 : -1;
   }
@@ -147,6 +148,7 @@ export function initLayoutResize(container: HTMLElement, signal: AbortSignal): v
 
   for (const handle of handles) {
     handle.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "touch") return;
       if (!event.isPrimary || event.button !== 0 || !canUseHandles()) return;
       cancelDrag(false);
       event.preventDefault();

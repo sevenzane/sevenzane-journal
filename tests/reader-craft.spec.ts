@@ -1387,7 +1387,9 @@ test("aside.toc overscroll, eyebrow and neutral hover/active locks hold in both 
       expect(metrics.activeWeight).toBe("600");
       expect(metrics.activeBorderLeft).toBe("rgba(0, 0, 0, 0)");
       expect(metrics.activeShadow).toBe(metrics.accentBar);
-      expect(metrics.activeBg).toBe("rgba(0, 0, 0, 0)");
+      const alpha = Number(metrics.activeBg.match(/[\d.]+/g)?.[3]);
+      expect(alpha, label).toBeGreaterThan(0);
+      expect(alpha, label).toBeLessThanOrEqual(0.12);
       expect(metrics.restColor).toBe(metrics.muted);
       expect(metrics.restBorderLeft).toBe(metrics.line);
       expect(metrics.restBorderWidth).toBe("2px");
@@ -1438,6 +1440,35 @@ test("aside.toc overscroll, eyebrow and neutral hover/active locks hold in both 
       await page.mouse.move(2, 2);
     }
   }
+});
+
+test("sticky TOC follows headings locally and pauses after a wheel event", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(gradient);
+  await settle(page);
+  const toc = page.locator("aside.toc");
+  const active = toc.locator('a[aria-current="location"]');
+  await toc.evaluate((rail) => { rail.style.maxHeight = "84px"; });
+  const goToHeading = async (id: string) => {
+    const position = await page.locator(".prose #" + id).evaluate((heading) => {
+      window.scrollTo({ top: scrollY + heading.getBoundingClientRect().top - 96, behavior: "instant" });
+      return scrollY;
+    });
+    await expect(active).toHaveAttribute("href", "#" + id);
+    expect(await page.evaluate(() => scrollY)).toBe(position);
+  };
+  const railTop = () => toc.evaluate((rail) => rail.scrollTop);
+  expect(await railTop()).toBe(0);
+  await expect(toc.locator('a[href="#experiment"]')).not.toBeInViewport();
+  await goToHeading("experiment");
+  await expect(active).toBeInViewport({ ratio: 1 });
+  const scrolled = await railTop();
+  expect(scrolled).toBeGreaterThan(0);
+  await toc.dispatchEvent("wheel", { deltaY: 10 });
+  await goToHeading("the-update-rule");
+  expect(await railTop()).toBe(scrolled);
+  await expect(active).not.toBeInViewport();
 });
 
 test("details.toc chevron rotates 90 -> 270 degrees and stays instant under reduced motion", async ({

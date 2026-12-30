@@ -1,21 +1,71 @@
-.layout-edge {
+main.wrap[data-layout-scope] {
+  position: relative;
+}
+.layout-edge[data-layout-edge="left"] {
+  left: -24px;
+}
+.layout-edge[data-layout-edge="right"] {
+  right: -24px;
+}
+.layout-edge,
+.reader-edge {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 12px;
+  width: 24px;
   z-index: 3;
   cursor: col-resize;
   opacity: 0;
+  color: var(--border-subtle);
   touch-action: none;
   user-select: none;
-  transition: opacity var(--dur-fast) var(--ease-out);
+  transition:
+    opacity var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
 }
-main.wrap[data-layout-scope] { position: relative; }
-.layout-edge[data-layout-edge="left"] { left: -16px; }
-.layout-edge[data-layout-edge="right"] { right: -16px; }
-.layout-edge::before { content: ""; position: absolute; inset: 0 5px; background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 2px; }
-.layout-edge::after { content: ""; position: absolute; top: 50%; left: 50%; width: 8px; height: 52px; transform: translate(-50%, -50%); border-radius: 999px; background: var(--surface-elevated); border: 1.5px solid var(--accent); box-shadow: var(--shadow-popover); }
-.layout-edge:is(:hover, :focus-visible), .layout-edge[data-dragging], :root[data-resizing-layout] .layout-edge { opacity: 1; }
-.layout-edge:focus-visible { outline: none; }
-@media (max-width: 930px) { .layout-edge { display: none; } }
-:root[data-resizing-layout], :root[data-resizing-layout] * { cursor: col-resize !important; user-select: none; }
+:is(.layout-edge, .reader-edge)[hidden] {
+  display: none !important;
+}
+:is(.layout-edge, .reader-edge)::before {
+  content: "";
+  position: absolute;
+  inset: 0 11px;
+  background: currentColor;
+  border-radius: 2px;
+}
+:is(.layout-edge, .reader-edge)::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 36px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: var(--surface-elevated);
+  border: 1.5px solid currentColor;
+}
+:root[data-resizing-layout] :is(.layout-edge, .reader-edge) {
+  opacity: 1;
+}
+:is(.layout-edge, .reader-edge):is(:hover, :focus-visible, [data-dragging]) {
+  opacity: 1;
+  color: var(--accent);
+  outline: none;
+}
+:root:is([data-resizing-layout], [data-resizing-reader]),
+:root:is([data-resizing-layout], [data-resizing-reader]) * {
+  cursor: col-resize !important;
+  user-select: none;
+}
+@media (pointer: coarse), (hover: none) {
+  .layout-edge {
+    touch-action: auto;
+    pointer-events: none;
+  }
+}
+@media (max-width: 930px) {
+  .layout-edge {
+    display: none;
+  }
+}

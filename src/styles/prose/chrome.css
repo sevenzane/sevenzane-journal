@@ -265,6 +265,13 @@ aside.toc strong:lang(zh) {
   line-height: 1.48;
   text-wrap: pretty;
   background-color: transparent;
+  transition:
+    color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+.toc a:focus-visible {
+  /* Keep the focus ring inside the scrolling rail. */
+  outline-offset: -2px;
 }
 .toc .sub {
   padding-left: 1.65rem;
@@ -281,13 +288,12 @@ aside.toc strong:lang(zh) {
 }
 .toc a.active,
 .toc a[aria-current="location"] {
-  /* Parity with the left tree's current row: accent text, an inset accent
-     bar and weight, on the same quiet surface — no heavy background. */
   color: var(--accent);
   font-weight: 600;
   border-left-color: transparent;
   box-shadow: inset 2px 0 0 var(--accent);
-  background-color: transparent;
+  background-color: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 details.toc {
   display: none;
@@ -311,7 +317,11 @@ details.toc .toc-chevron {
   justify-content: center;
   flex: none;
   transform: rotate(90deg);
-  transition: transform var(--dur-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  details.toc .toc-chevron {
+    transition: transform var(--dur-fast) var(--ease-out);
+  }
 }
 details.toc[open] .toc-chevron {
   transform: rotate(270deg);
@@ -554,6 +564,17 @@ section.references li::before {
   content: "";
   position: absolute;
   inset: -0.55rem;
+}
+/* Keep the expanded copy target inside the article beside the resize strip. */
+@media (min-width: 1093px) {
+  @container page (width > 960px) {
+    .prose :is(h2, h3):has(.heading-anchor) {
+      padding-inline-end: 2.55rem;
+    }
+    .heading-anchor {
+      inset-inline-end: 0.55rem;
+    }
+  }
 }
 @media (hover: none) {
   .heading-anchor {

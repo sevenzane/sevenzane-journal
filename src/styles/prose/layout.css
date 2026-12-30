@@ -21,14 +21,14 @@
 :root[data-focus="true"] .reader article {
   --focus-wide-bleed: clamp(
     0px,
-    calc((100cqi - var(--reader-measure)) / 2 - 28px),
+    calc((100cqi - var(--reader-measure)) / 2 - 40px),
     clamp(1.5rem, var(--reader-measure) * 0.03, 3.5rem)
   );
 }
 @media (min-width: 1093px) {
   :root[data-focus="true"] .reader {
-    /* Each side needs 12px of margin, a 12px handle and a 4px gap. */
-    grid-template-columns: minmax(0, min(var(--reader-measure), 100cqi - 56px));
+    /* Each side needs 12px of margin, a 24px handle and a 4px gap. */
+    grid-template-columns: minmax(0, min(var(--reader-measure), 100cqi - 80px));
   }
 }
 :root[data-focus="true"] .reader > aside.toc {
@@ -41,74 +41,24 @@
      so the edge handles keep painting and hit-testing outside the article. */
   container: article / inline-size;
 }
-/* Symmetric reading-column edge handles: invisible until the boundary is near. */
-.reader-edge {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 12px;
-  z-index: 3;
-  cursor: col-resize;
-  opacity: 0;
-  touch-action: none;
-  user-select: none;
-  transition: opacity var(--dur-fast) var(--ease-out);
-}
-.reader-edge[hidden] {
-  display: none !important;
-}
+/* Keep the entire strip outside the widest content, including Focus Mode figures. */
 .reader-edge[data-reader-edge="left"] {
-  left: -16px;
+  left: -24px;
 }
 .reader-edge[data-reader-edge="right"] {
-  right: -22px;
+  right: -24px;
 }
 :root[data-focus="true"] .reader-edge[data-reader-edge="left"] {
-  left: calc(-16px - var(--focus-wide-bleed));
+  left: calc(-28px - var(--focus-wide-bleed));
 }
 :root[data-focus="true"] .reader-edge[data-reader-edge="right"] {
-  right: calc(-16px - var(--focus-wide-bleed));
+  right: calc(-28px - var(--focus-wide-bleed));
 }
-.reader-edge::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 50%;
-  width: 2px;
-  transform: translateX(-50%);
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
-  border-radius: 2px;
-}
-.reader-edge::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 8px;
-  height: 52px;
-  transform: translate(-50%, -50%);
-  border-radius: 999px;
-  background: var(--surface-elevated);
-  border: 1.5px solid var(--accent);
-  box-shadow: var(--shadow-popover);
-}
-.reader-edge:is(:hover, :focus-visible),
-.reader-edge[data-dragging],
-:root[data-resizing-reader] .reader-edge {
-  opacity: 1;
-}
-.reader-edge:focus-visible {
-  outline: none;
-}
-.reader-edge:focus-visible::before {
-  width: 3px;
-  background: var(--accent);
-}
-:root[data-resizing-reader],
-:root[data-resizing-reader] * {
-  cursor: col-resize !important;
-  user-select: none;
+@media (pointer: coarse), (hover: none) {
+  .reader-edge {
+    touch-action: auto;
+    pointer-events: none;
+  }
 }
 @media (max-width: 1092px) {
   .reader-edge {
@@ -131,7 +81,7 @@
 @container page (930px < width <= 1092px) {
   .reader {
     grid-template-columns: minmax(0, var(--reader-measure)) 180px;
-    /* The compact TOC track leaves less room, so tighten the gutter. */
-    --gutter-reader: 1.25rem;
+    /* Leave 4px between the outward resize strip and the compact TOC. */
+    --gutter-reader: 1.75rem;
   }
 }

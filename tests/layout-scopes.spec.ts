@@ -26,6 +26,52 @@ async function chooseWidth(page: Page, width: string) {
 }
 
 test.describe("scoped layout preferences", () => {
+  test("24px edge strips stay outside the column and ignore touch pointerdown", async ({ page }) => {
+    await page.setViewportSize({ width: 1728, height: 900 });
+    for (const route of [routes.home, routes.reader]) {
+      await page.goto(route);
+      const edges = page.locator("[data-layout-edge]:visible");
+      await expect(edges).toHaveCount(2);
+      for (const edge of await edges.all()) {
+        await expect(edge).toHaveCSS("cursor", "col-resize");
+        const geometry = await edge.evaluate((handle) => {
+          const box = handle.getBoundingClientRect();
+          const column = handle.parentElement!.getBoundingClientRect();
+          const splitter = document.getElementById("sidebar-resize")!.getBoundingClientRect();
+          const event = new PointerEvent("pointerdown", {
+            cancelable: true, bubbles: true, pointerType: "touch", isPrimary: true, button: 0,
+          });
+          handle.dispatchEvent(event);
+          return {
+            width: box.width,
+            coversProse: box.left < column.right && box.right > column.left,
+            overlapsSplitter: box.left < splitter.right && box.right > splitter.left,
+            hit: document.elementFromPoint(box.left + box.width / 2, box.top + 200) === handle,
+            prevented: event.defaultPrevented,
+            dragging: !!document.querySelector("[data-dragging], [data-resizing-reader], [data-resizing-layout]"),
+          };
+        });
+        expect(geometry, route).toEqual({
+          width: 24, coversProse: false, overlapsSplitter: false, hit: true, prevented: false, dragging: false,
+        });
+      }
+    }
+  });
+
+  test.describe("touch screens", () => {
+    test.use({ hasTouch: true });
+    test("edge strips leave native scrolling available", async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      for (const route of [routes.home, routes.reader]) {
+        await page.goto(route);
+        const edge = page.locator('[data-layout-edge="right"]');
+        await expect(edge).toBeVisible();
+        await expect(edge).toHaveCSS("touch-action", "auto");
+        await expect(edge).toHaveCSS("pointer-events", "none");
+      }
+    });
+  });
+
   test("all seven scopes persist independently and reader is shared by articles", async ({ page }) => {
     await clearPrefs(page);
     await page.goto(routes.home);

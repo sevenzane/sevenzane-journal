@@ -207,10 +207,10 @@ test("reader gutter adapts to the page container", async ({ page }) => {
     });
 
   // The gutter tracks the page container: the compact band (930 < column
-  // <= 1092) tightens to 1.25rem, everything wider follows the 3% tier.
+  // <= 1092) reserves 1.75rem, everything wider follows the 3% tier.
   const expectedGap = (column: number) =>
     column > 930 && column <= 1092
-      ? 20
+      ? 28
       : Math.max(24, Math.min(56, column * 0.03));
   for (const [width, expected] of [
     [1280, 1012],
@@ -225,19 +225,49 @@ test("reader gutter adapts to the page container", async ({ page }) => {
     expect(g.tocOffset).toBeCloseTo(g.gap, 1);
   }
 
-  // The compact band (930 < page column <= 1092) tightens to 1.25rem, and
-  // the boundary itself flips at 1092/1093.
+  // The compact band ends at the 1092/1093 boundary.
   await page.setViewportSize({ width: 931, height: 900 });
   await page.waitForTimeout(150);
-  expect(await gutter()).toMatchObject({ gap: 20, tocOffset: 20 });
+  expect(await gutter()).toMatchObject({ gap: 28, tocOffset: 28 });
   await page.setViewportSize({ width: 1092, height: 900 });
   await page.waitForTimeout(150);
-  expect((await gutter()).gap).toBe(20);
+  expect((await gutter()).gap).toBe(28);
   await page.setViewportSize({ width: 1093, height: 900 });
   await page.waitForTimeout(150);
   const wide = await gutter();
   expect(wide.gap).toBeCloseTo(Math.max(24, Math.min(56, wide.column * 0.03)), 1);
   await fits(page);
+});
+
+test("compact reader leaves clearance for the right handle and guards the splitter", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(gradient);
+  const left = page.locator('[data-reader-edge="left"]');
+  const right = page.locator('[data-reader-edge="right"]');
+  // At a 1012px column the article starts exactly 28px beyond the splitter.
+  for (const width of [960, 961, 1011, 1012, 1092]) {
+    // Keep the dock visible even at the lower end of the container range.
+    const viewport = Math.max(1280, width + 268);
+    await page.setViewportSize({ width: viewport, height: 900 });
+    await page.evaluate((dock) => {
+      document.documentElement.style.setProperty("--sidebar-width", dock + "px");
+    }, viewport - width);
+    await expect(page.locator(".page-column")).toHaveCSS("width", width + "px");
+    if (width >= 1012) await expect(left).toBeVisible();
+    else await expect(left).toBeHidden();
+    if (width === 960) {
+      await expect(right).toBeHidden();
+      continue;
+    }
+    await expect(right).toBeVisible();
+    const g = await layout(page);
+    expect(g.toc!.left - g.handles.at(-1)!.right).toBe(4);
+    for (const handle of g.handles) {
+      expect(handle.width).toBe(24);
+      expect(overlaps(handle, g.article, 0)).toBe(false);
+      expect(handle.left - g.splitter!.right).toBeGreaterThanOrEqual(4);
+    }
+  }
 });
 
 test("ordinary tables fill the column and wide blocks stay contained", async ({
@@ -431,9 +461,9 @@ test("toc rows carry the active marker and a neutral hover in both themes", asyn
     );
     expect(active.weight, `${theme}: active row is emphasized`).toBe("600");
     expect(active.shadow, `${theme}: inset accent marker`).toBe(active.accentBar);
-    expect(active.bg, `${theme}: no heavy background`).toBe(
-      "rgba(0, 0, 0, 0)",
-    );
+    const alpha = Number(active.bg.match(/[\d.]+/g)?.[3]);
+    expect(alpha, `${theme}: active tint`).toBeGreaterThan(0);
+    expect(alpha, `${theme}: no heavy background`).toBeLessThanOrEqual(0.12);
 
     // Hovering an inactive row stays neutral: ink text, control-grade edge.
     const link = page.locator("aside.toc a:not(.active)").first();

@@ -214,6 +214,42 @@ const previous = group?.chapters[i - 1],
           ]),
         ),
       ];
+      const toc = document.querySelector<HTMLElement>("aside.toc");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+      let pauseUntil = 0;
+      const pauseTracking = () => {
+        pauseUntil = performance.now() + 1500;
+      };
+      for (const type of ["wheel", "touchstart", "keydown"]) {
+        toc?.addEventListener(type, pauseTracking, { passive: true, signal });
+      }
+
+      let activeHash: string | undefined;
+      function setActive(current: string) {
+        if (current === activeHash) return;
+        activeHash = current;
+        for (const { link, hash } of anchors) {
+          const active = hash === current;
+          link.classList.toggle("active", active);
+          if (active) link.setAttribute("aria-current", "location");
+          else link.removeAttribute("aria-current");
+        }
+
+        if (!toc || performance.now() < pauseUntil || toc.scrollHeight <= toc.clientHeight) return;
+        const link = toc.querySelector("a.active");
+        if (!link) return;
+        const rail = toc.getBoundingClientRect();
+        const row = link.getBoundingClientRect();
+        const margin = Math.min(24, Math.max(0, (toc.clientHeight - row.height) / 2));
+        const above = row.top - rail.top - margin;
+        const below = row.bottom - rail.bottom + margin;
+        if (above >= 0 && below <= 0) return;
+        toc.scrollTo({
+          top: toc.scrollTop + (above < 0 ? above : below),
+          behavior: reducedMotion.matches ? "auto" : "smooth",
+        });
+      }
+
       const track = initReaderActions(article, signal);
       let frame = 0;
       const update = () => {
@@ -231,12 +267,7 @@ const previous = group?.chapters[i - 1],
         for (const [hash, heading] of headings)
           if (heading && heading.getBoundingClientRect().top <= offset)
             current = hash;
-        for (const { link, hash } of anchors) {
-          const active = hash === current;
-          link.classList.toggle("active", active);
-          if (active) link.setAttribute("aria-current", "location");
-          else link.removeAttribute("aria-current");
-        }
+        if (current) setActive(current);
       };
       // Coalesce scroll, resize and layout notifications into one frame.
       const schedule = () => {
