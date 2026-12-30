@@ -71,6 +71,7 @@
   --surface-subtle: #f1eee8;
   --surface-hover: #e9e5dc;
   --surface-selected: #ebe6f5;
+  --card-hover: rgb(36 35 48 / 0.035);
   /* Navigation state tokens: a neutral hover whisper that stays distinct from
      the violet selected fill, plus hierarchy cues for the tree rail. */
   --nav-hover: rgb(36 35 48 / 0.055);
@@ -130,6 +131,7 @@
   --surface-subtle: #23222e;
   --surface-hover: #2c2b38;
   --surface-selected: #2e2a40;
+  --card-hover: rgb(243 240 235 / 0.045);
   --nav-hover: rgb(243 240 235 / 0.07);
   --border-subtle: #35333f;
   --status-success: #8abfab;

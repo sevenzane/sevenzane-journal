@@ -932,7 +932,7 @@ test("locale changes chrome in place and persists across routes", async ({
   for (const [path, en, zh, detail] of [
     ["/articles/", "Articles", "文章", "分钟阅读"],
     ["/topics/", "Topics", "主题", "分类"],
-    ["/series/", "Series", "系列", "共 2 章"],
+    ["/series/", "Series", "系列", "2 章"],
     ["/archive/", "Archive", "归档", "12月"],
     ["/about/", "About", "关于", "我写作，是为了理解 AI 系统如何运作"],
     ["/missing-page/", "Page not found", "页面未找到", "浏览文章 →"],
@@ -4467,7 +4467,7 @@ test.describe("Wave 3 command palette, soft filters and reading width", () => {
     const tagPill = bar.locator("[data-tag]").first();
     await tagPill.click();
     await expect(tagPill).toHaveAttribute("aria-pressed", "true");
-    await expect(tagPill).toHaveCSS("font-weight", "600");
+    await expect(tagPill).toHaveCSS("font-weight", "550");
     const selectedBg = await page.evaluate(() => {
       const probe = document.createElement("span");
       probe.style.background = "var(--surface-selected)";

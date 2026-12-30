@@ -259,7 +259,7 @@ test("series list renders learning paths with unique pattern IDs, totals and no 
   expect(new Set(patternIds).size).toBe(patternIds.length);
 
   await switchLanguage(page);
-  await expect(card.locator(".series-path-meta")).toContainText("共 2 章");
+  await expect(card.locator(".series-path-meta")).toContainText("2 章");
   await expect(card.locator("[data-series-cta]")).toHaveText(/开始阅读/);
 });
 
@@ -303,7 +303,7 @@ test("chapter checkboxes drive Start, Continue and Review across pages, reload a
     page.locator('[data-series-progressbar]').first(),
   ).toHaveAttribute("aria-valuenow", "50");
   await expect(page.locator("[data-series-progress-label]").first()).toHaveText(
-    "1 of 2 chapters completed",
+    "1 / 2 completed",
   );
   await expect(boxes.nth(1)).not.toBeChecked();
   expect(
@@ -348,7 +348,7 @@ test("chapter checkboxes drive Start, Continue and Review across pages, reload a
   await switchLanguage(page);
   await expect(cta.locator("[data-series-cta-label]")).toHaveText("继续阅读");
   await expect(page.locator("[data-series-progress-label]").first()).toHaveText(
-    "共 2 章，已完成 1 章",
+    "已完成 1 / 2 章",
   );
   await expect(boxes.nth(0)).toHaveAccessibleName(/本章已完成/);
   await switchLanguage(page);

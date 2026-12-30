@@ -44,69 +44,73 @@ const { series, variant = "compact" } = Astro.props;
           data-series-path={s.path}
           data-chapters={JSON.stringify(chapterLinks)}
         >
-          {s.chapters[0] && (
-            <div class="series-path-art" aria-hidden="true">
-              <TopicIllustration
-                post={s.chapters[0]}
-                patternId={"series-" + s.id + "-dots"}
-              />
-            </div>
-          )}
-          <div class="series-path-body">
-            <h2 lang="en">
-              <a data-card-primary draggable="false" href={s.path}>{s.title}</a>
-            </h2>
-            {s.description && <p lang="en">{s.description}</p>}
-            {s.status && <p class="series-status">{s.status}</p>}
-            {s.prerequisites && s.prerequisites.length > 0 && (
-              <p class="series-prerequisites">
-                <Ui text="prerequisites" />: {s.prerequisites.join(", ")}
-              </p>
-            )}
-            <div class="series-path-meta muted">
-              <Ui
-                text={s.chapters.length === 1 ? "chapter" : "chapters"}
-                count={s.chapters.length}
-              />
-              <span aria-hidden="true">·</span>
-              <Ui text="reading" count={s.totalMinutes} />
-            </div>
-          </div>
-          <div class="series-progress" data-pagefind-ignore>
-            <div
-              class="series-progressbar"
-              role="progressbar"
-              aria-label={ui.seriesProgress.en}
-              data-zh-aria={ui.seriesProgress.zh}
-              aria-valuemin="0"
-              aria-valuemax="100"
-              aria-valuenow={initial.percent}
-              data-series-progressbar
-            >
-              <span data-series-progress-fill></span>
-            </div>
-            <span class="series-progress-label" data-series-progress-label>
-              {translate("en", "seriesProgressOf", 0).replace(
-                "{total}",
-                String(s.chapters.length),
-              )}
-            </span>
-          </div>
-          <div class="series-path-footer" data-pagefind-ignore>
+          <div class="series-path-layout">
             {s.chapters[0] && (
-              <a
-                class="series-cta"
-                data-series-cta
-                data-mode="start"
-                data-pagefind-ignore
-                href={url(s.chapters[0])}
-              >
-                <span data-series-cta-label data-zh={ui.startSeries.zh}>
-                  {ui.startSeries.en}
-                </span>
-                <Icon name="arrow" />
-              </a>
+              <div class="series-path-art" aria-hidden="true">
+                <TopicIllustration
+                  post={s.chapters[0]}
+                  patternId={"series-" + s.id + "-dots"}
+                />
+              </div>
             )}
+            <div class="series-path-content">
+              <div class="series-path-body">
+                <h2 lang="en">
+                  <a data-card-primary draggable="false" href={s.path}>{s.title}</a>
+                </h2>
+                {s.description && <p lang="en">{s.description}</p>}
+                {s.status && <p class="series-status">{s.status}</p>}
+                {s.prerequisites && s.prerequisites.length > 0 && (
+                  <p class="series-prerequisites">
+                    <Ui text="prerequisites" />: {s.prerequisites.join(", ")}
+                  </p>
+                )}
+                <div class="series-path-meta muted">
+                  <Ui
+                    text={s.chapters.length === 1 ? "chapter" : "chapters"}
+                    count={s.chapters.length}
+                  />
+                  <span aria-hidden="true">·</span>
+                  <Ui text="reading" count={s.totalMinutes} />
+                </div>
+              </div>
+              <div class="series-progress" data-pagefind-ignore>
+                <div
+                  class="series-progressbar"
+                  role="progressbar"
+                  aria-label={ui.seriesProgress.en}
+                  data-zh-aria={ui.seriesProgress.zh}
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow={initial.percent}
+                  data-series-progressbar
+                >
+                  <span data-series-progress-fill></span>
+                </div>
+                <span class="series-progress-label" data-series-progress-label>
+                  {translate("en", "seriesProgressOf", 0).replace(
+                    "{total}",
+                    String(s.chapters.length),
+                  )}
+                </span>
+              </div>
+              <div class="series-path-footer" data-pagefind-ignore>
+                {s.chapters[0] && (
+                  <a
+                    class="series-cta"
+                    data-series-cta
+                    data-mode="start"
+                    data-pagefind-ignore
+                    href={url(s.chapters[0])}
+                  >
+                    <span data-series-cta-label data-zh={ui.startSeries.zh}>
+                      {ui.startSeries.en}
+                    </span>
+                    <Icon name="arrow" />
+                  </a>
+                )}
+              </div>
+            </div>
           </div>
         </article>
       );

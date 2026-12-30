@@ -60,6 +60,7 @@ function initExplorers() {
     const subcategories = buttons("subcategory");
     const tags = buttons("tag");
     const tagsMore = filters.querySelector<HTMLButtonElement>(".tags-more");
+    const hint = explorer.querySelector<HTMLElement>(".facet-hint");
     const list = explorer.querySelector<HTMLElement>(".article-list")!;
     const disclosure =
       filters.querySelector<HTMLDetailsElement>(".facet-disclosure");
@@ -219,6 +220,10 @@ function initExplorers() {
       }
       suggested.hidden = !suggested.childElementCount;
       if (input.value !== state.query) input.value = state.query;
+      if (hint) {
+        if (state.tags.length > 0) delete hint.dataset.visual;
+        else hint.dataset.visual = "hidden";
+      }
       setSelection(sort, state.sort);
       categories.forEach((button) =>
         button.setAttribute(

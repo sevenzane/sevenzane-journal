@@ -64,11 +64,12 @@
   background: linear-gradient(
     135deg,
     var(--surface-elevated) 0%,
-    color-mix(in srgb, var(--soft) 68%, var(--paper)) 100%
+    color-mix(in srgb, var(--soft) 40%, var(--surface-elevated)) 100%
   );
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border-subtle));
   transition:
     transform var(--dur-base) var(--ease-out),
+    background-color var(--dur-base) var(--ease-out),
     border-color var(--dur-base) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out);
 }
@@ -153,8 +154,10 @@
   border-color: var(--accent);
   box-shadow: var(--shadow-card-hover);
 }
-.feature:active {
-  transform: translateY(0) scale(0.996);
+.feature[data-card-pressed="true"] {
+  background: var(--surface-elevated);
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--border-subtle));
+  box-shadow: var(--shadow-card);
   transition-duration: var(--dur-press);
 }
 
@@ -204,8 +207,13 @@
   font-size: 0.92rem;
   line-height: 1.55;
 }
-.feature-secondary article:active {
-  transform: translateY(0) scale(0.996);
+.feature-secondary article[data-card-pressed="true"] {
+  background: var(--surface-subtle);
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
+  transition-duration: var(--dur-press);
+}
+main[data-layout="home"] .row[data-card-pressed="true"] {
+  background-color: var(--card-hover);
   transition-duration: var(--dur-press);
 }
 
@@ -294,6 +302,7 @@ main[data-layout="home"] .row {
   isolation: isolate;
   padding: 1.4rem 0;
   border-bottom: 1px solid var(--border-subtle);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
 main[data-layout="home"] .row:last-child {
   border-bottom-color: transparent;
@@ -367,23 +376,21 @@ main[data-layout="home"] .feature small {
 /* ── Pointer-gated affordances ────────────────────────────────────────── */
 @media (hover: hover) and (pointer: fine) {
   .feature:hover {
-    transform: translateY(-2px);
     border-color: color-mix(in srgb, var(--accent) 42%, var(--border-subtle));
     box-shadow: var(--shadow-card-hover);
+    background: var(--surface-elevated);
   }
-  .feature:hover h2 a {
+  .feature:hover:not(:has(.meta a:hover)) h2 a {
     color: var(--accent);
   }
-  .feature:hover .feature-cta svg {
-    transform: translateX(4px);
-  }
   .feature-secondary article:hover {
-    transform: translateY(-2px);
     background: var(--surface-elevated);
     border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
-    box-shadow: var(--shadow-card-hover);
   }
-  .feature-secondary article:hover h2 a {
+  .feature-secondary article:hover:not(:has(.meta a:hover)) h2 a {
+    color: var(--accent);
+  }
+  main[data-layout="home"] .row:hover:not(:has(.meta a:hover, .links a:hover)) h3 a {
     color: var(--accent);
   }
   main[data-layout="home"] .sectionHead a:hover svg {
@@ -394,32 +401,31 @@ main[data-layout="home"] .feature small {
   }
 }
 
-/* Row wash. The right-hand column keeps right: 0 so the wash never enters the
-   8px gutter reserved for the floating back-to-top control. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .feature:hover {
+    transform: translateY(-2px);
+  }
+  .feature:hover:not(:has(.meta a:hover)) .feature-cta svg {
+    transform: translateX(3px);
+  }
+}
+
+/* Symmetric row wash kept strictly inside container bounds. */
 @media (min-width: 701px) and (hover: hover) and (pointer: fine) {
-  main[data-layout="home"] section .row::before,
-  main[data-layout="home"] aside .row::before,
+  main[data-layout="home"] .row::before,
   main[data-layout="home"] .topic::before {
     content: "";
     position: absolute;
-    background: var(--surface-subtle);
+    inset: 0.2rem 0;
+    background: var(--card-hover);
     border-radius: var(--radius-control);
     opacity: 0;
     pointer-events: none;
     z-index: -1;
     transition: opacity var(--dur-fast) var(--ease-out);
   }
-  main[data-layout="home"] section .row::before {
-    inset: 0.2rem -0.4rem;
-  }
-  main[data-layout="home"] aside .row::before,
-  main[data-layout="home"] .topic::before {
-    inset: 0.2rem 0 0.2rem -0.4rem;
-  }
-  main[data-layout="home"] section .row:hover::before,
-  main[data-layout="home"] section .row:focus-within::before,
-  main[data-layout="home"] aside .row:hover::before,
-  main[data-layout="home"] aside .row:focus-within::before,
+  main[data-layout="home"] .row:hover::before,
+  main[data-layout="home"] .row:focus-within::before,
   main[data-layout="home"] .topic:hover::before,
   main[data-layout="home"] .topic:focus-within::before {
     opacity: 1;

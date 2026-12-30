@@ -105,8 +105,15 @@ const { categories, tags } = await journal();
       box-shadow var(--dur-base) var(--ease-out),
       transform var(--dur-base) var(--ease-out);
   }
-  .category-card:hover {
+  .category-card:focus-within {
+    border-color: color-mix(in srgb, var(--accent) 40%, var(--border-control));
+  }
+  .category-card:has(h3 a:focus-visible) {
+    border-color: var(--accent);
+  }
+  .category-card[data-card-pressed="true"] {
     border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+    transition-duration: var(--dur-press);
   }
   .category-card-head {
     display: flex;
@@ -144,9 +151,6 @@ const { categories, tags } = await journal();
     display: inline-flex;
     align-items: center;
     min-height: 44px;
-  }
-  .category-card h3 a:hover {
-    color: var(--accent);
   }
   .category-description {
     margin: 0.35rem 0 0.75rem;
@@ -214,15 +218,23 @@ const { categories, tags } = await journal();
     color: var(--muted);
     transition: color var(--dur-fast) var(--ease-out);
   }
-  .category-card:hover .category-arrow :global(svg) {
-    color: var(--accent);
-  }
-  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-    .category-card:hover {
-      transform: translateY(-2px);
+  @media (hover: hover) and (pointer: fine) {
+    .category-card:hover:not(:has(.category-children a:hover)) {
+      border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
       box-shadow: var(--shadow-card-hover);
     }
-    .category-card:hover .category-arrow {
+    .category-card:hover:not(:has(.category-children a:hover)) h3 a {
+      color: var(--accent);
+    }
+    .category-card:hover:not(:has(.category-children a:hover)) .category-arrow :global(svg) {
+      color: var(--accent);
+    }
+  }
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .category-card:hover:not(:has(.category-children a:hover)) {
+      transform: translateY(-2px);
+    }
+    .category-card:hover:not(:has(.category-children a:hover)) .category-arrow {
       transform: translateX(4px);
     }
   }

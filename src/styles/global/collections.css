@@ -47,15 +47,38 @@
 .narrow .article-list .row {
   position: relative;
   isolation: isolate;
+  padding: 1.35rem 0;
+  border-bottom: 0;
+  border-radius: var(--radius-control);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
-/* Right edge stays at 0 to protect the #back-to-top gutter. */
+.narrow .article-list .row:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 1px;
+  background: var(--border-subtle);
+  border-radius: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.narrow .article-list .row[data-card-pressed="true"] {
+  background-color: var(--card-hover);
+  transition-duration: var(--dur-press);
+}
+.narrow .article-list .row[data-card-pressed="true"]::after,
+.narrow .article-list .row:has(+ .row[data-card-pressed="true"])::after {
+  opacity: 0;
+}
+/* Symmetric wash; right extent stays clear of the #back-to-top gutter. */
 @media (min-width: 701px) and (hover: hover) and (pointer: fine) {
   .narrow .article-list .row::before {
     content: "";
     position: absolute;
-    inset: 0.2rem 0 0.2rem -0.4rem;
+    inset: 0.15rem -0.5rem;
     border-radius: var(--radius-control);
-    background: var(--surface-subtle);
+    background: var(--card-hover);
     opacity: 0;
     pointer-events: none;
     z-index: -1;
@@ -65,6 +88,15 @@
   .narrow .article-list .row:focus-within::before {
     opacity: 1;
   }
+  .narrow .article-list .row:hover::after,
+  .narrow .article-list .row:has(+ .row:hover)::after,
+  .narrow .article-list .row:focus-within::after,
+  .narrow .article-list .row:has(+ .row:focus-within)::after {
+    opacity: 0;
+  }
+  .narrow .article-list .row:hover:not(:has(.meta a:hover, .links a:hover)) :is(h2, h3) a {
+    color: var(--accent);
+  }
 }
 .series-path-grid {
   display: grid;
@@ -73,15 +105,15 @@
   align-items: stretch;
 }
 .series-path-card {
+  container-type: inline-size;
+  container-name: series-card;
   position: relative;
   isolation: isolate;
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   padding: 1.2rem 1.25rem;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
-  background: var(--surface-subtle);
+  background: var(--surface-elevated);
   box-shadow: var(--shadow-card);
   transition:
     transform var(--dur-base) var(--ease-out),
@@ -89,8 +121,18 @@
     border-color var(--dur-base) var(--ease-out),
     box-shadow var(--dur-base) var(--ease-out);
 }
-.series-path-card:hover {
+.series-path-layout {
+  display: block;
+}
+.series-path-content {
+  min-width: 0;
+}
+.series-path-card:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border-control));
+}
+.series-path-card[data-card-pressed="true"] {
   border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+  transition-duration: var(--dur-press);
 }
 /* Concentric framing: 14px card radius -> 10px art mat -> 6px inner plate. */
 .series-path-art {
@@ -112,13 +154,11 @@
   border-radius: 6px;
   transform: none;
   aspect-ratio: 486 / 250;
+  max-height: 220px;
 }
 .narrow .series-path-card h2 {
   margin: 0 0 0.5rem;
   font-size: 1.45rem;
-}
-.series-path-card h2 a:hover {
-  color: var(--accent);
 }
 .series-path-card p {
   margin: 0 0 0.65rem;
@@ -140,8 +180,8 @@
   font-size: 0.88rem;
 }
 .series-progress {
-  margin-top: auto;
-  padding-top: 1rem;
+  margin-top: 0.25rem;
+  padding-top: 0.65rem;
 }
 .series-progressbar {
   height: 6px;
@@ -166,6 +206,21 @@
 }
 .series-path-footer {
   padding-top: 0.45rem;
+}
+
+@container series-card (min-width: 36rem) {
+  .series-path-layout {
+    display: grid;
+    grid-template-columns: minmax(14rem, 21rem) minmax(0, 1fr);
+    gap: 1.35rem;
+    align-items: center;
+  }
+  .series-path-art {
+    margin-bottom: 0;
+  }
+  .series-path-card .series-path-art .illustration {
+    max-height: none;
+  }
 }
 .series-cta {
   display: inline-flex;
@@ -271,9 +326,12 @@
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
 }
-.chapter-card:hover,
 .chapter-card:focus-within {
   border-color: var(--border-control);
+}
+.chapter-card[data-card-pressed="true"] {
+  border-color: var(--border-control);
+  transition-duration: var(--dur-press);
 }
 .chapter-row-main {
   flex: 1 1 auto;
@@ -413,10 +471,10 @@
   align-items: center;
   gap: 0.3rem;
   margin-left: auto;
-  padding: 0.2rem 0.6rem;
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--radius-control);
-  background: var(--surface-subtle);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: var(--muted);
   font: 500 0.8rem/1.4 var(--mono);
   font-variant-numeric: tabular-nums;
@@ -434,37 +492,58 @@
   list-style: none;
 }
 .archive-row {
+  --archive-line: 1.5rem;
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-columns: 4.6rem minmax(0, 1fr) auto;
-  align-items: center;
+  align-items: start;
   gap: 0.35rem 1rem;
   margin: 0;
   padding: 0.5rem 0.6rem;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 0;
   border-radius: var(--radius-control);
   transition: background-color var(--dur-fast) var(--ease-out);
+}
+.archive-row + .archive-row::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: 1px;
+  background: var(--border-subtle);
+  border-radius: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out);
 }
 /* Dot center lands on the 1px rail center: rowBox.left + (-rail-pad - 0.5px) + translateX(-50%). */
 .archive-row::before {
   content: "";
   position: absolute;
   inset-inline-start: calc(var(--rail-pad) * -1 - 0.5px);
-  top: 1.6rem;
+  top: calc(0.5rem + 0.625rem + (var(--archive-line) - 8px) / 2);
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--border-control);
   transform: translateX(-50%);
+  transition: background-color var(--dur-fast) var(--ease-out);
 }
-.archive-row:hover,
 .archive-row:focus-within {
-  background-color: color-mix(in srgb, var(--accent) 7%, transparent);
+  background-color: var(--card-hover);
+}
+.archive-row:focus-within::before {
+  background: var(--accent);
+}
+.archive-row:focus-within::after,
+.archive-row:focus-within + .archive-row::after {
+  opacity: 0;
 }
 .archive-row time {
   color: var(--muted);
   font: 550 0.78rem/1.5 var(--sans);
+  line-height: var(--archive-line);
+  padding-top: 0.625rem;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.04em;
   white-space: nowrap;
@@ -485,6 +564,8 @@ body:lang(zh) .archive-row time {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  padding-block: 0.625rem;
+  line-height: var(--archive-line);
 }
 .archive-row-title a:hover {
   color: var(--accent);
@@ -495,6 +576,8 @@ body:lang(zh) .archive-row time {
   align-items: center;
   gap: 0.3rem;
   font: 400 0.8rem/1.5 var(--sans);
+  line-height: var(--archive-line);
+  padding-top: 0.625rem;
 }
 .archive-row-meta small {
   margin-left: 0.2rem;
@@ -527,6 +610,7 @@ body:lang(zh) .archive-row time {
   }
   .archive-row-meta {
     grid-column: 2;
+    padding-top: 0;
   }
 }
 
@@ -864,6 +948,34 @@ body:lang(zh) .archive-row time {
   }
 }
 @media (hover: hover) and (pointer: fine) {
+  .series-path-card:hover {
+    border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+  }
+  .series-path-card:hover:not(:has(.series-cta:hover)) h2 a {
+    color: var(--accent);
+  }
+  .chapter-card:hover {
+    border-color: var(--border-control);
+  }
+  .chapter-card:hover:not(:has(.chapter-complete:hover)) h3 a {
+    color: var(--accent);
+  }
+  [data-chapter-row][data-completed="true"] .chapter-card:hover h3 a {
+    color: var(--muted);
+  }
+  .archive-row:hover {
+    background-color: var(--card-hover);
+  }
+  .archive-row:hover::before {
+    background: var(--accent);
+  }
+  .archive-row:hover .archive-row-title a {
+    color: var(--accent);
+  }
+  .archive-row:hover::after,
+  .archive-row:hover + .archive-row::after {
+    opacity: 0;
+  }
   .missing-btn.primary:hover {
     background: var(--accent-hover);
     border-color: var(--accent-hover);

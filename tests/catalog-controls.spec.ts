@@ -1541,7 +1541,7 @@ test("facets use tab-like categories, light tag chips, counts and AND hint", asy
   await expect(category).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await expect(category).toHaveCSS("border-bottom-color", accent);
   await expect(category).toHaveCSS("color", accent);
-  await expect(category).toHaveCSS("font-weight", "600");
+  await expect(category).toHaveCSS("font-weight", "550");
 
   const optimization = bar.locator('[data-tag="optimization"]');
   await expect(optimization.locator(".total")).toHaveText("2");
