@@ -34,6 +34,7 @@ const ancestor =
   class:list={["tree-branch", { nested }]}
   data-folder-path={folder.path}
   data-open="true"
+  data-series={series ? "true" : undefined}
 >
   <div class="branch-row" data-ancestor={ancestor}>
     <button
@@ -47,7 +48,7 @@ const ancestor =
       <Icon name="chevron" />
     </button>
     <a class="branch-link" lang="en" href={folder.path} aria-current={current(folder.path)}>
-      <Icon name="folder-open" />
+      <Icon name={series ? "book-open" : "folder-open"} />
       <span>{folder.name}</span>
     </a>
     <span class="number">{folder.posts.length}</span>
@@ -78,31 +79,35 @@ const ancestor =
 <style>
   .tree-branch {
     --tree-indent: 0.85rem;
+    --tree-line: 1.25rem;
   }
   .branch-row {
+    position: relative;
     display: grid;
     grid-template-columns: 1.35rem minmax(0, 1fr) auto;
     align-items: start;
     gap: 0.15rem;
+    min-height: 32px;
+    border-radius: var(--radius-control);
+    transition: background-color var(--dur-fast) var(--ease-out);
   }
   .twisty,
   .branch-link,
   [data-post]:not([hidden]) {
     display: flex;
     align-items: flex-start;
-    min-height: 36px;
+    min-height: 32px;
     border-radius: var(--radius-control);
     background: transparent;
     color: var(--ink);
   }
   .twisty {
     justify-content: center;
-    padding: 0.35rem 0;
+    padding: 0.24rem 0;
     color: var(--muted);
     -webkit-tap-highlight-color: transparent;
     transition:
       color var(--dur-fast) var(--ease-out),
-      background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out);
   }
@@ -117,7 +122,7 @@ const ancestor =
   .twisty :global(svg) {
     width: 14px;
     height: 14px;
-    margin-top: 0.17rem;
+    margin-top: calc((var(--tree-line) - 14px) / 2);
     transition: transform var(--dur-fast) var(--ease-out);
   }
   .twisty[aria-expanded="true"] :global(svg) {
@@ -126,19 +131,22 @@ const ancestor =
   .branch-link {
     gap: 0.35rem;
     font-weight: 600;
-    padding: 0.35rem 0.4rem;
+    font-size: 0.82rem;
+    line-height: var(--tree-line);
+    padding: 0.24rem 0.35rem;
     min-width: 0;
   }
   .branch-link > span {
     min-width: 0;
+    line-height: var(--tree-line);
     overflow-wrap: break-word;
     overflow-wrap: anywhere;
   }
-  .branch-link :global(svg) {
+  .branch-link > :global(svg) {
     flex: none;
     width: 16px;
     height: 16px;
-    margin-top: 0.1rem;
+    margin-top: calc((var(--tree-line) - 16px) / 2);
     color: var(--muted);
     transition: color var(--dur-fast) var(--ease-out);
   }
@@ -146,17 +154,18 @@ const ancestor =
     font-weight: 550;
   }
   .number {
-    font: 500 0.75rem/1.6 var(--sans);
+    font: 500 0.75rem/var(--tree-line) var(--sans);
     font-variant-numeric: tabular-nums;
     color: var(--muted);
     min-width: 1.4rem;
     text-align: end;
-    padding: 0.35rem 0.25rem 0 0;
+    padding: 0.24rem 0.25rem 0 0;
+    pointer-events: none;
   }
   .branches {
     border-inline-start: 1px solid var(--line);
     margin-inline-start: var(--tree-indent);
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.2rem;
     transition:
       border-color var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
@@ -179,21 +188,26 @@ const ancestor =
   /* Article leaves sit beside the guide line as quiet pills, so a long title
      wraps inside the rail instead of pushing it sideways. */
   [data-post]:not([hidden]) {
+    position: relative;
     align-items: flex-start;
     gap: 0.4rem;
-    padding: 0.35rem 0.4rem;
+    padding: 0.24rem 0.35rem;
     margin-inline-start: 0.25rem;
+    font-weight: 500;
+    font-size: 0.82rem;
+    line-height: var(--tree-line);
   }
-  [data-post] :global(svg) {
+  [data-post] > :global(svg) {
     flex: none;
     width: 15px;
     height: 15px;
-    margin-top: 0.125rem;
+    margin-top: calc((var(--tree-line) - 15px) / 2);
     color: var(--muted);
     transition: color var(--dur-fast) var(--ease-out);
   }
   [data-post] > span {
     min-width: 0;
+    line-height: var(--tree-line);
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
@@ -201,43 +215,30 @@ const ancestor =
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  .twisty:hover,
-  .branch-link:hover,
   [data-post]:hover {
     background: var(--nav-hover);
     color: var(--ink);
   }
-  .twisty:hover :global(svg),
-  .branch-link:hover :global(svg),
   [data-post]:hover :global(svg) {
     color: var(--ink);
   }
-  .branch-link[aria-current="page"],
-  [data-post][aria-current="page"]:not([hidden]) {
-    background: var(--nav-selected);
-    color: var(--accent);
-    font-weight: 650;
-    box-shadow: inset 2px 0 0 var(--nav-selected-bar);
+  /* One continuous surface per branch row; links and twisties never double-tint. */
+  .branch-row:has(> .branch-link:hover),
+  .branch-row:has(> .twisty:hover) {
+    background: var(--nav-hover);
   }
-  .branch-link[aria-current="page"] :global(svg),
-  [data-post][aria-current="page"] :global(svg) {
-    color: var(--accent);
-  }
-  /* Series chapters stay quiet: a small dot marks the current chapter. */
-  .series-leaf[aria-current="page"]:not([hidden]) {
+  .branch-row:has(> .branch-link:hover) .branch-link,
+  .branch-row:has(> .twisty:hover) .branch-link,
+  .branch-row:has(> .branch-link:hover) .twisty,
+  .branch-row:has(> .twisty:hover) .twisty {
     background: transparent;
-    color: var(--accent);
-    font-weight: 600;
-    box-shadow: none;
+    color: var(--ink);
   }
-  .series-leaf[aria-current="page"]:not([hidden])::before {
-    content: "";
-    flex: none;
-    width: 6px;
-    height: 6px;
-    margin-top: 0.4rem;
-    border-radius: 50%;
-    background: var(--accent);
+  .branch-row:has(> .branch-link:hover) .branch-link > :global(svg),
+  .branch-row:has(> .twisty:hover) .branch-link > :global(svg),
+  .branch-row:has(> .branch-link:hover) .twisty > :global(svg),
+  .branch-row:has(> .twisty:hover) .twisty > :global(svg) {
+    color: var(--ink);
   }
   /* Mark the path to the current page with an accented guide line. */
   .branch-row[data-ancestor="true"] {
@@ -247,18 +248,75 @@ const ancestor =
     color: var(--accent);
     background: transparent;
   }
-  .branch-row[data-ancestor="true"] .branch-link :global(svg) {
+  .branch-row[data-ancestor="true"] .branch-link > :global(svg) {
     color: var(--accent);
   }
   .branch-row[data-ancestor="true"] + .branches {
     border-inline-start-color: var(--nav-ancestor-guide);
   }
-  .branch-row[data-ancestor="true"] .branch-link:hover {
-    background: var(--nav-hover);
+  .branch-row[data-ancestor="true"]:has(> .branch-link:hover) .branch-link,
+  .branch-row[data-ancestor="true"]:has(> .twisty:hover) .branch-link,
+  .branch-row[data-ancestor="true"]:has(> .branch-link:hover) .branch-link > :global(svg),
+  .branch-row[data-ancestor="true"]:has(> .twisty:hover) .branch-link > :global(svg) {
     color: var(--accent);
   }
-  .branch-row[data-ancestor="true"] .branch-link:hover :global(svg) {
+  .branch-row:has(> .branch-link[aria-current="page"]) {
+    background: var(--nav-selected);
+    box-shadow: none;
+  }
+  .branch-row:has(> .branch-link[aria-current="page"])::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 5px;
+    bottom: 5px;
+    width: 2.5px;
+    border-radius: 999px;
+    background: var(--nav-selected-bar);
+    pointer-events: none;
+  }
+  .branch-row:has(> .branch-link[aria-current="page"]) > .branch-link {
+    background: transparent;
     color: var(--accent);
+  }
+  .branch-row:has(> .branch-link[aria-current="page"]) > .branch-link > :global(svg) {
+    color: var(--accent);
+  }
+  [data-post][aria-current="page"]:not([hidden]) {
+    background: var(--nav-selected);
+    color: var(--accent);
+    box-shadow: none;
+  }
+  [data-post][aria-current="page"]:not([hidden]) > :global(svg) {
+    color: var(--accent);
+  }
+  [data-post][aria-current="page"]:not([hidden]):not(.series-leaf)::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: 0;
+    top: 5px;
+    bottom: 5px;
+    width: 2.5px;
+    border-radius: 999px;
+    background: var(--nav-selected-bar);
+    pointer-events: none;
+  }
+  /* Series chapters stay quiet: a small rail dot marks the current chapter. */
+  .series-leaf[aria-current="page"]:not([hidden]) {
+    background: transparent;
+    color: var(--accent);
+    box-shadow: none;
+  }
+  .series-leaf[aria-current="page"]:not([hidden])::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -0.25rem;
+    top: calc(0.24rem + (var(--tree-line) - 6px) / 2);
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    pointer-events: none;
   }
   @container tree (max-width: 259px) {
     .tree-branch {
@@ -284,7 +342,10 @@ const ancestor =
   }
   @media (width < 1280px) {
     .branch-row {
-      grid-template-columns: 44px minmax(0, 1fr) auto;
+      grid-template-columns: 32px minmax(0, 1fr) auto;
+    }
+    .twisty {
+      min-width: 32px;
     }
     .twisty,
     .branch-link,

@@ -267,13 +267,19 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     await expect(rows).toHaveCount(3);
     for (const row of await rows.all()) {
       await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      await expect(row).toHaveCSS("box-shadow", "none");
       await expect(row.locator(":scope > .branch-link")).toHaveCSS(
         "color",
         accent,
       );
       const ancestorLink = row.locator(":scope > .branch-link");
       await ancestorLink.hover();
-      await expect(ancestorLink).toHaveCSS("background-color", hoverBg);
+      // Hover paints the whole branch row, never a sub-pill on the link.
+      await expect(row).toHaveCSS("background-color", hoverBg);
+      await expect(ancestorLink).toHaveCSS(
+        "background-color",
+        "rgba(0, 0, 0, 0)",
+      );
       await expect(ancestorLink).toHaveCSS("color", accent);
       await expect(ancestorLink.locator(":scope > svg")).toHaveCSS(
         "color",
@@ -305,13 +311,33 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     await expect(current).toHaveCount(1);
     await expect(current).toHaveCSS("background-color", selectedBg);
     await expect(current).toHaveCSS("color", accent);
-    await expect(current).toHaveCSS("font-weight", "650");
-    const currentShadow = await current.evaluate(
-      (el) => getComputedStyle(el).boxShadow,
-    );
-    expect(currentShadow).toContain("inset");
-    expect(currentShadow).toContain("2px");
-    expect(currentShadow).toContain(accent);
+    const restingLeafWeight = await tree
+      .locator('[data-group="categories"] a[data-post]:not([aria-current])')
+      .first()
+      .evaluate((el) => getComputedStyle(el).fontWeight);
+    expect(restingLeafWeight).toBe("500");
+    await expect(current).toHaveCSS("font-weight", restingLeafWeight);
+    await expect(current).toHaveCSS("box-shadow", "none");
+    const barColor = await tokenColor(page, "nav-selected-bar");
+    const bar = await current.evaluate((el) => {
+      const css = getComputedStyle(el, "::before");
+      return {
+        content: css.content,
+        position: css.position,
+        width: css.width,
+        top: css.top,
+        bottom: css.bottom,
+        background: css.backgroundColor,
+        radius: css.borderRadius,
+      };
+    });
+    expect(bar.content).not.toBe("none");
+    expect(bar.position).toBe("absolute");
+    expect(bar.width).toBe("2.5px");
+    expect(bar.top).toBe("5px");
+    expect(bar.bottom).toBe("5px");
+    expect(bar.background).toBe(barColor);
+    expect(parseFloat(bar.radius)).toBeGreaterThan(0);
 
     const series = tree.locator(
       '[data-group="series"] a[data-post="gradient-descent"][aria-current="page"]',
@@ -320,12 +346,13 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     await expect(series).toHaveClass(/\bseries-leaf\b/);
     await expect(series).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(series).toHaveCSS("box-shadow", "none");
-    await expect(series).toHaveCSS("font-weight", "600");
+    await expect(series).toHaveCSS("font-weight", restingLeafWeight);
     await expect(series).toHaveCSS("color", accent);
     const dot = await series.evaluate((el) => {
       const css = getComputedStyle(el, "::before");
       return {
         content: css.content,
+        position: css.position,
         width: css.width,
         height: css.height,
         background: css.backgroundColor,
@@ -333,19 +360,42 @@ test("tree hierarchy separates ancestor, current and series states", async ({
       };
     });
     expect(dot.content).not.toBe("none");
+    expect(dot.position).toBe("absolute");
     expect(dot.width).toBe("6px");
     expect(dot.height).toBe("6px");
     expect(dot.background).toBe(accent);
     expect(parseFloat(dot.radius)).toBeGreaterThan(0);
 
+    // The absolute dot never shifts the active chapter's icon or title.
+    const seriesRow = series.locator("..");
+    const siblingSeries = seriesRow.locator(
+      'a.series-leaf:not([aria-current="page"])',
+    );
+    await expect(siblingSeries.first()).toBeVisible();
+    const activeIconLeft = (await series.locator(":scope > svg").boundingBox())!.x;
+    const siblingIconLeft = (await siblingSeries
+      .first()
+      .locator(":scope > svg")
+      .boundingBox())!.x;
+    expect(Math.abs(activeIconLeft - siblingIconLeft)).toBeLessThanOrEqual(0.5);
+
     const idle = tree.locator(
       '.branch-link[href="/topics/categories/ai-agents/"]',
     );
+    const idleRow = idle.locator("..");
     await expect(idle.locator(":scope > svg")).toHaveCSS("color", muted);
     await idle.hover();
-    await expect(idle).toHaveCSS("background-color", hoverBg);
+    await expect(idleRow).toHaveCSS("background-color", hoverBg);
+    await expect(idle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(idle).toHaveCSS("color", ink);
     await expect(idle.locator(":scope > svg")).toHaveCSS("color", ink);
+    await expect(idle.locator(":scope > svg")).toHaveCSS("color", ink);
+    await idleRow.locator(":scope > .twisty").hover();
+    await expect(idleRow).toHaveCSS("background-color", hoverBg);
+    await expect(idleRow.locator(":scope > .twisty")).toHaveCSS(
+      "background-color",
+      "rgba(0, 0, 0, 0)",
+    );
     const headButton = tree.locator("#tree-reveal");
     await headButton.hover();
     await expect(headButton).toHaveCSS("background-color", controlHoverBg);
@@ -479,12 +529,14 @@ test("folder icons toggle open and closed paths across tree controls", async ({
 }) => {
   const openD = iconPaths["folder-open"];
   const closedD = iconPaths.folder;
+  const bookD = iconPaths["book-open"];
   await page.goto(gradient);
   await openTree(page);
   const tree = page.locator("#knowledge-sidebar");
   const top = treeBranch(tree, machineLearning);
   const nested = treeBranch(tree, optimizationPath);
   const other = treeBranch(tree, "/topics/categories/ai-agents/");
+  const seriesBranch = treeBranch(tree, "/series/neural-optimization/");
   const iconD = (branch: Locator) =>
     branch
       .locator(":scope > .branch-row > .branch-link > svg > path")
@@ -508,19 +560,44 @@ test("folder icons toggle open and closed paths across tree controls", async ({
   await nested.locator(":scope > .branch-row > .twisty").click();
   await expectFolder(nested, true);
 
+  // Series branches render the book glyph and keep it across collapse/expand.
+  await expect(seriesBranch).toHaveAttribute("data-series", "true");
+  await expect(top).not.toHaveAttribute("data-series", "true");
+  expect(await iconD(seriesBranch)).toBe(bookD);
+  await seriesBranch.locator(":scope > .branch-row > .twisty").click();
+  await expect(seriesBranch).toHaveAttribute("data-open", "false");
+  await expect(
+    seriesBranch.locator(":scope > .branch-row > .branch-link > svg"),
+  ).toHaveCount(1);
+  expect(await iconD(seriesBranch)).toBe(bookD);
+  await seriesBranch.locator(":scope > .branch-row > .twisty").click();
+  await expect(seriesBranch).toHaveAttribute("data-open", "true");
+  expect(await iconD(seriesBranch)).toBe(bookD);
+
   await tree.locator("#tree-collapse-all").click();
   for (const branch of [top, nested, other]) await expectFolder(branch, false);
   expect(
-    await tree.locator(".branch-link > svg > path").evaluateAll(
-      (els, d) => els.every((el) => el.getAttribute("d") === d),
-      closedD,
-    ),
+    await tree
+      .locator('[data-group="categories"] .branch-link > svg > path')
+      .evaluateAll(
+        (els, d) => els.every((el) => el.getAttribute("d") === d),
+        closedD,
+      ),
+  ).toBe(true);
+  expect(
+    await tree
+      .locator('[data-group="series"] .branch-link > svg > path')
+      .evaluateAll(
+        (els, d) => els.every((el) => el.getAttribute("d") === d),
+        bookD,
+      ),
   ).toBe(true);
 
   await tree.locator("#tree-reveal").click();
   await expectFolder(top, true);
   await expectFolder(nested, true);
   await expectFolder(other, false);
+  expect(await iconD(seriesBranch)).toBe(bookD);
 
   // Filter auto-expansion also syncs icons without rewriting saved state.
   await tree.locator("#tree-collapse-all").click();
@@ -540,13 +617,179 @@ test("folder icons toggle open and closed paths across tree controls", async ({
   );
   await expect(currentBranch).toHaveCSS(
     "background-color",
+    "rgba(0, 0, 0, 0)",
+  );
+  const currentRow = treeBranch(tree, machineLearning).locator(
+    ":scope > .branch-row",
+  );
+  await expect(currentRow).toHaveCSS(
+    "background-color",
     await tokenColor(page, "nav-selected"),
   );
-  await expect(currentBranch).toHaveCSS("font-weight", "650");
+  await expect(currentRow).toHaveCSS("box-shadow", "none");
+  const rowBar = await currentRow.evaluate((el) => {
+    const css = getComputedStyle(el, "::before");
+    return {
+      content: css.content,
+      position: css.position,
+      width: css.width,
+      background: css.backgroundColor,
+    };
+  });
+  expect(rowBar.content).not.toBe("none");
+  expect(rowBar.position).toBe("absolute");
+  expect(rowBar.width).toBe("2.5px");
+  expect(rowBar.background).toBe(
+    await tokenColor(page, "nav-selected-bar"),
+  );
+  // Constant weight on current: matches resting links of the same level.
+  await expect(currentBranch).toHaveCSS("font-weight", "600");
+  await expect(
+    other.locator(":scope > .branch-row > .branch-link"),
+  ).toHaveCSS(
+    "font-weight",
+    await currentBranch.evaluate((el) => getComputedStyle(el).fontWeight),
+  );
   await expect(currentBranch.locator(":scope > svg")).toHaveCSS(
     "color",
     await tokenColor(page, "accent"),
   );
+
+  await page.goto(optimizationPath);
+  await openTree(page);
+  await expect(
+    treeBranch(tree, optimizationPath).locator(
+      ":scope > .branch-row > .branch-link",
+    ),
+  ).toHaveCSS("font-weight", "550");
+});
+
+test("reveal current after collapse all triggers branch-reveal motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  await tree.locator("#tree-collapse-all").click();
+  await expect(tree.locator('.twisty[aria-expanded="true"]')).toHaveCount(0);
+
+  // Inspect synchronously inside the click task before the 150ms motion settles.
+  const reveal = await tree.locator("#tree-reveal").evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    const current = document.querySelector<HTMLElement>(
+      '#knowledge-sidebar [data-group="categories"] a[data-post="gradient-descent"][aria-current="page"]',
+    )!;
+    const branch = current.closest<HTMLElement>(".branches")!;
+    const style = getComputedStyle(branch);
+    return {
+      revealCount: document.querySelectorAll(
+        "#knowledge-sidebar .branches.branch-reveal",
+      ).length,
+      currentBranchReveal: branch.classList.contains("branch-reveal"),
+      animation: style.animationName,
+      duration: style.animationDuration,
+      expanded: current
+        .closest(".tree-branch")!
+        .querySelector(":scope > .branch-row > .twisty")!
+        .getAttribute("aria-expanded"),
+    };
+  });
+  expect(reveal.revealCount).toBeGreaterThan(0);
+  expect(reveal.currentBranchReveal).toBe(true);
+  expect(reveal.animation).toBe("branch-reveal");
+  expect(reveal.duration).toBe("0.15s");
+  expect(reveal.expanded).toBe("true");
+  await expect(tree.locator(".branches.branch-reveal")).toHaveCount(0);
+  await expect(
+    tree.locator(
+      '[data-group="categories"] a[data-post="gradient-descent"][aria-current="page"]',
+    ),
+  ).toBeInViewport({ ratio: 1 });
+});
+
+test("tree rows use compact desktop density, first-line alignment and 44px mobile targets", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const agents = treeBranch(tree, "/topics/categories/ai-agents/");
+  const row = agents.locator(":scope > .branch-row");
+  const rowBox = (await row.boundingBox())!;
+  expect(rowBox.height).toBeGreaterThanOrEqual(31.5);
+  expect(rowBox.height).toBeLessThanOrEqual(36);
+  await expect(agents.locator(":scope > .branches")).toHaveCSS(
+    "margin-bottom",
+    "3.2px",
+  );
+
+  // Chevron, folder icon and doc icon all center on the first text line box.
+  const centers = await agents.evaluate((branch) => {
+    const relMid = (el: Element, container: Element) => {
+      const r = el.getBoundingClientRect();
+      return (
+        r.top +
+        r.height / 2 -
+        container.getBoundingClientRect().top
+      );
+    };
+    const rowEl = branch.querySelector<HTMLElement>(":scope > .branch-row")!;
+    const post = branch.querySelector<HTMLElement>(
+      ':scope > .branches > [data-post]:not([hidden])',
+    )!;
+    const link = rowEl.querySelector<HTMLElement>(":scope > .branch-link")!;
+    return {
+      twistyIcon: relMid(
+        rowEl.querySelector(":scope > .twisty svg")!,
+        rowEl,
+      ),
+      linkIcon: relMid(link.querySelector(":scope > svg")!, rowEl),
+      leafIcon: relMid(post.querySelector(":scope > svg")!, post),
+      textRelToLink: (() => {
+        const range = document.createRange();
+        range.selectNodeContents(link.querySelector(":scope > span")!);
+        const rect = range.getClientRects()[0];
+        return (
+          rect.top + rect.height / 2 - link.getBoundingClientRect().top
+        );
+      })(),
+    };
+  });
+  expect(Math.abs(centers.twistyIcon - centers.linkIcon)).toBeLessThanOrEqual(
+    0.5,
+  );
+  expect(Math.abs(centers.leafIcon - centers.linkIcon)).toBeLessThanOrEqual(0.5);
+  expect(
+    Math.abs(centers.textRelToLink - centers.linkIcon),
+  ).toBeLessThanOrEqual(2);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openTree(page);
+  const metrics = await agents.evaluate((branch) => {
+    const twisty = branch.querySelector<HTMLElement>(
+      ":scope > .branch-row > .twisty",
+    )!;
+    const link = branch.querySelector<HTMLElement>(
+      ":scope > .branch-row > .branch-link",
+    )!;
+    const leaf = branch.querySelector<HTMLElement>("[data-post]")!;
+    const twistySvg = twisty.querySelector("svg")!.getBoundingClientRect();
+    const linkSvg = link.querySelector("svg")!.getBoundingClientRect();
+    return {
+      twistyW: twisty.getBoundingClientRect().width,
+      twistyH: twisty.getBoundingClientRect().height,
+      linkH: link.getBoundingClientRect().height,
+      leafH: leaf.getBoundingClientRect().height,
+      chevronGap: linkSvg.left - twistySvg.right,
+    };
+  });
+  expect(metrics.twistyW).toBeGreaterThanOrEqual(24);
+  expect(metrics.twistyH).toBeGreaterThanOrEqual(44);
+  expect(metrics.linkH).toBeGreaterThanOrEqual(44);
+  expect(metrics.leafH).toBeGreaterThanOrEqual(44);
+  expect(metrics.chevronGap).toBeLessThan(20);
 });
 
 test("interactive branches collapse immediately and reveal once only with motion allowed", async ({
@@ -1062,13 +1305,16 @@ test("mobile tree drawer keeps focus and 44px targets", async ({ page }) => {
       .filter(visible)
       .map((el) => {
         const box = el.getBoundingClientRect();
+        // Twisties keep a compact 32px column (>= 24x24 WCAG 2.2 AA) and 44px height.
+        const minW = el.classList.contains("twisty") ? 23.5 : 43.5;
         return {
           label: el.id || el.className || el.tagName,
           width: box.width,
           height: box.height,
+          minW,
         };
       })
-      .filter(({ width, height }) => Math.min(width, height) < 43.5);
+      .filter(({ width, height, minW }) => width < minW || height < 43.5);
   });
   expect(small).toEqual([]);
   expect(await tree.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(

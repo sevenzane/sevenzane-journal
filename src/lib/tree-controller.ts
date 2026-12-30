@@ -339,6 +339,7 @@ export function mountKnowledgeTree() {
       ":scope > .branch-row > .branch-link > svg > path",
     )!;
     const number = folder.querySelector(".number")!;
+    const seriesBranch = folder.dataset.series === "true";
     // Parent totals include all descendants, even when a child is collapsed.
     const links = branches.querySelectorAll<HTMLAnchorElement>("[data-post]");
     let stopReveal: (() => void) | undefined;
@@ -348,7 +349,8 @@ export function mountKnowledgeTree() {
       stopReveal = undefined;
     }
     function expand(open: boolean, animate = false) {
-      removeReveal();
+      // An unrelated synchronous render() must not abort an in-flight reveal.
+      if (!(open && !branches.hidden && !animate)) removeReveal();
       if (open) {
         branches.hidden = false;
         if (animate && !reduced.matches) {
@@ -372,7 +374,9 @@ export function mountKnowledgeTree() {
       folder.dataset.open = String(open);
       folderPath.setAttribute(
         "d",
-        iconPaths[open ? "folder-open" : "folder"],
+        seriesBranch
+          ? iconPaths["book-open"]
+          : iconPaths[open ? "folder-open" : "folder"],
       );
     }
     return { folder, path, links, number, expand, twisty, branches };
@@ -422,6 +426,7 @@ export function mountKnowledgeTree() {
   };
   document.getElementById("tree-reveal")!.onclick = () => {
     const latest = readCollapsed();
+    const newlyOpened = new Set<(typeof folders)[number]>();
     let changed = false;
     for (const link of rail.querySelectorAll<HTMLAnchorElement>(
       'a[aria-current="page"]',
@@ -430,12 +435,16 @@ export function mountKnowledgeTree() {
       while (branch) {
         const path = branch.dataset.folderPath;
         if (path && latest.delete(path)) changed = true;
-        folders.find((entry) => entry.folder === branch)?.expand(true, true);
+        const entry = folders.find((item) => item.folder === branch);
+        if (entry && entry.branches.hidden) newlyOpened.add(entry);
         branch =
           branch.parentElement?.closest<HTMLElement>(".tree-branch") ?? null;
       }
     }
+    // Persist first: write() synchronously fires sz:store-change -> render(),
+    // which must finish before we start the reveal animation.
     if (changed) foldersStore.write([...latest].sort());
+    for (const entry of newlyOpened) entry.expand(true, true);
     revealCurrent();
   };
   function render() {

@@ -3964,7 +3964,9 @@ test.describe("sticky workspace shell and ClientRouter", () => {
     ).toBe("284px");
     const railScroll = await page.evaluate(() => {
       const rail = document.getElementById("knowledge-sidebar")!;
-      // Collapsing desktop tags to one row shortens the home rail's overflow.
+      // Compact rows fit the home viewport; bound the rail briefly to test
+      // that a nonzero internal scroll offset survives workspace swaps.
+      rail.style.maxHeight = "280px";
       rail.scrollTop = Math.min(140, rail.scrollHeight - rail.clientHeight);
       return rail.scrollTop;
     });
@@ -3980,6 +3982,9 @@ test.describe("sticky workspace shell and ClientRouter", () => {
         () => document.getElementById("knowledge-sidebar")!.scrollTop,
       ),
     ).toBe(railScroll);
+    await page.evaluate(() => {
+      document.getElementById("knowledge-sidebar")!.style.maxHeight = "";
+    });
     await expect(page.locator('#nav a[href="/articles/"]')).toHaveAttribute(
       "aria-current",
       "page",
