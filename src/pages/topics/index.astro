@@ -112,7 +112,7 @@ const { categories, tags } = await journal();
     border-color: var(--accent);
   }
   .category-card[data-card-pressed="true"] {
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+    border-color: var(--card-hover-border);
     transition-duration: var(--dur-press);
   }
   .category-card-head {
@@ -230,11 +230,11 @@ const { categories, tags } = await journal();
   }
   @media (hover: hover) and (pointer: fine) {
     .category-card:hover {
-      border-color: color-mix(in srgb, var(--accent) 22%, var(--border-control));
+      border-color: var(--card-hover-border-soft);
       box-shadow: var(--shadow-card);
     }
     .category-card:hover:not(:has(.category-children a:hover, .category-children a:focus-visible)) {
-      border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+      border-color: var(--card-hover-border);
       box-shadow: var(--shadow-card-hover);
     }
     .category-card:hover:not(:has(.category-children a:hover, .category-children a:focus-visible)) h3 a {
@@ -250,7 +250,7 @@ const { categories, tags } = await journal();
   }
   /* Softened parent presence while a child link owns keyboard focus. */
   .category-card:focus-within:has(.category-children a:focus-visible) {
-    border-color: color-mix(in srgb, var(--accent) 22%, var(--border-control));
+    border-color: var(--card-hover-border-soft);
     box-shadow: var(--shadow-card);
   }
   @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
@@ -258,7 +258,7 @@ const { categories, tags } = await journal();
       transform: translateY(-2px);
     }
     .category-card:hover:not(:has(.category-children a:hover, .category-children a:focus-visible)) .category-arrow {
-      transform: translateX(3px);
+      transform: translateX(var(--interactive-arrow-shift));
     }
   }
   #tags {

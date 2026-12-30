@@ -18,6 +18,11 @@
   --sidebar-max: 420px;
   --mast-h: 76px;
   --tree-indent: 1rem;
+  /* Icon size scale shared by Icon.astro, client helpers and components. */
+  --icon-xs: 0.875rem;
+  --icon-sm: 1rem;
+  --icon-md: 1.125rem;
+  --icon-lg: 1.25rem;
   --font-scale: 1;
   --reading-leading: 1.8;
   --reader-measure: 740px;
@@ -101,6 +106,13 @@
   /* Decorative soft halo ONLY — always pair with 2px solid var(--accent) outline;
      never use alone as a WCAG 2.4.7 focus-visible indicator. */
   --focus-ring: rgb(104 80 152 / 0.28);
+  /* Shared interactive affordances for cards, arrow nudges and keyboard
+     outlines. --interactive-focus-outline is the crisp solid indicator and
+     stays separate from the translucent --focus-ring halo above. */
+  --card-hover-border: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+  --card-hover-border-soft: color-mix(in srgb, var(--accent) 22%, var(--border-control));
+  --interactive-arrow-shift: 3px;
+  --interactive-focus-outline: 2px solid var(--accent);
   --shadow-card: 0 1px 2px rgb(24 20 40 / 0.05), 0 4px 12px rgb(24 20 40 / 0.04);
   --shadow-card-hover: 0 2px 6px rgb(24 20 40 / 0.07), 0 10px 26px rgb(24 20 40 / 0.08);
 }

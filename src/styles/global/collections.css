@@ -138,7 +138,7 @@
   border-color: color-mix(in srgb, var(--accent) 40%, var(--border-control));
 }
 .series-path-card[data-card-pressed="true"] {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+  border-color: var(--card-hover-border);
   transition-duration: var(--dur-press);
 }
 /* Concentric framing: 14px card radius -> 10px art mat -> 6px inner plate. */
@@ -942,11 +942,11 @@ body:lang(zh) .archive-row time {
     box-shadow: var(--shadow-card-hover);
   }
   .series-cta:hover svg {
-    transform: translateX(3px);
+    transform: translateX(var(--interactive-arrow-shift));
   }
   .about-project-card:hover {
     transform: translateY(-2px);
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+    border-color: var(--card-hover-border);
     box-shadow: var(--shadow-card-hover);
   }
   .about-project-card:hover .about-project-arrow,
@@ -956,7 +956,7 @@ body:lang(zh) .archive-row time {
 }
 @media (hover: hover) and (pointer: fine) {
   .series-path-card:hover {
-    border-color: color-mix(in srgb, var(--accent) 34%, var(--border-control));
+    border-color: var(--card-hover-border);
   }
   .series-path-card:hover:not(:has(.series-cta:hover)) h2 a {
     color: var(--accent);

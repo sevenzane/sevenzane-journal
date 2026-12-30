@@ -1,4 +1,5 @@
 import { translate, type Key } from "../../lib/i18n";
+import { iconPaths } from "../../lib/icons";
 import { useLocale } from "./useLocale";
 import { bindDropdown } from "../../lib/dropdown";
 import {
@@ -138,7 +139,7 @@ export default function GradientDescentSimulator() {
           </span>
           <span className="select-chevron">
             <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="m9 6 6 6-6 6" />
+              <path d={iconPaths.chevron} />
             </svg>
           </span>
         </button>
@@ -160,7 +161,7 @@ export default function GradientDescentSimulator() {
               <span><ObjectiveLabel label={tLabel(o.id)} /></span>
               <span className="select-check">
                 <svg aria-hidden="true" viewBox="0 0 24 24">
-                  <path d="m5 12 4 4L19 6" />
+                  <path d={iconPaths.check} />
                 </svg>
               </span>
             </div>

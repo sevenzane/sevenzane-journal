@@ -418,7 +418,7 @@ main[data-layout="home"] .topic:has(+ .topic:focus-visible)::after {
     opacity: 0;
   }
   main[data-layout="home"] .sectionHead a:hover svg {
-    transform: translateX(3px);
+    transform: translateX(var(--interactive-arrow-shift));
   }
   .topic:hover > svg {
     background: var(--surface-selected);
@@ -430,7 +430,7 @@ main[data-layout="home"] .topic:has(+ .topic:focus-visible)::after {
     transform: translateY(-2px);
   }
   .feature:hover:not(:has(.meta a:hover)) .feature-cta svg {
-    transform: translateX(3px);
+    transform: translateX(var(--interactive-arrow-shift));
   }
 }
 

@@ -184,6 +184,7 @@ const previous = group?.chapters[i - 1],
   </div>
   <script>
     import { currentLocale, translate } from "../../lib/i18n";
+    import { iconPaths } from "../../lib/icons";
     import { initReaderActions, readingGeometry } from "../../lib/reader-actions";
     import { initReaderResize } from "../../lib/reader-resize";
 
@@ -402,9 +403,7 @@ const previous = group?.chapters[i - 1],
               pre.dataset.language || translate(locale, "code");
             glyph.setAttribute(
               "d",
-              state === "copied"
-                ? "m5 12 4 4L19 6"
-                : "M9 9h11v12H9zM15 6V3H4v12h2",
+              state === "copied" ? iconPaths.check : iconPaths.copy,
             );
             button.dataset.state = state;
             label.textContent = translate(

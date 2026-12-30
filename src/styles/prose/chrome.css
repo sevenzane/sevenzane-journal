@@ -613,11 +613,11 @@ section.references li::before {
     transform: translateY(-2px);
   }
   .chapters [rel="prev"]:hover .chapter-kicker svg {
-    transform: scaleX(-1) translateX(3px);
+    transform: scaleX(-1) translateX(var(--interactive-arrow-shift));
   }
   .chapters [rel="next"]:hover .chapter-kicker svg,
   .related > a:hover > .related-meta svg {
-    transform: translateX(3px);
+    transform: translateX(var(--interactive-arrow-shift));
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
+import { iconPaths } from "../src/lib/icons";
 
 const gradient = "/articles/gradient-descent/";
 const mobile = (page: Page) => page.viewportSize()!.width < 930;
@@ -145,6 +146,85 @@ async function resolvedTokens(page: Page) {
       shadowCardHover: shadow("--shadow-card-hover"),
       shadowPopover: shadow("--shadow-popover"),
       shadowDialog: shadow("--shadow-dialog"),
+    };
+  });
+}
+
+async function iconAndInteractiveTokens(page: Page) {
+  return page.evaluate(() => {
+    const read = (setup: (el: HTMLElement) => void, property: string) => {
+      const el = document.createElement("span");
+      el.style.position = "absolute";
+      el.style.visibility = "hidden";
+      setup(el);
+      document.body.append(el);
+      const value = getComputedStyle(el).getPropertyValue(property).trim();
+      el.remove();
+      return value;
+    };
+    const length = (token: string) =>
+      read((el) => el.style.setProperty("width", `var(${token})`), "width");
+    const border = (value: string) =>
+      read(
+        (el) => el.style.setProperty("border", `1px solid ${value}`),
+        "border-top-color",
+      );
+    const raw = (token: string) =>
+      getComputedStyle(document.documentElement).getPropertyValue(token).trim();
+
+    const outlineProbe = document.createElement("span");
+    outlineProbe.style.position = "absolute";
+    outlineProbe.style.visibility = "hidden";
+    outlineProbe.style.setProperty(
+      "outline",
+      "var(--interactive-focus-outline)",
+    );
+    document.body.append(outlineProbe);
+    const outlineStyle = getComputedStyle(outlineProbe);
+    const focusOutline = {
+      width: outlineStyle.outlineWidth,
+      style: outlineStyle.outlineStyle,
+      color: outlineStyle.outlineColor,
+    };
+    outlineProbe.remove();
+
+    return {
+      iconsRaw: {
+        xs: raw("--icon-xs"),
+        sm: raw("--icon-sm"),
+        md: raw("--icon-md"),
+        lg: raw("--icon-lg"),
+      },
+      icons: {
+        xs: length("--icon-xs"),
+        sm: length("--icon-sm"),
+        md: length("--icon-md"),
+        lg: length("--icon-lg"),
+      },
+      hoverBorder: border("var(--card-hover-border)"),
+      hoverBorderSoft: border("var(--card-hover-border-soft)"),
+      expectedHoverBorder: border(
+        "color-mix(in srgb, var(--accent) 34%, var(--border-control))",
+      ),
+      expectedHoverBorderSoft: border(
+        "color-mix(in srgb, var(--accent) 22%, var(--border-control))",
+      ),
+      arrowShift: {
+        raw: raw("--interactive-arrow-shift"),
+        transform: read(
+          (el) =>
+            el.style.setProperty(
+              "transform",
+              "translateX(var(--interactive-arrow-shift))",
+            ),
+          "transform",
+        ),
+      },
+      focusOutline,
+      accent: read(
+        (el) => el.style.setProperty("color", "var(--accent)"),
+        "color",
+      ),
     };
   });
 }
@@ -641,6 +721,62 @@ test("print resets status, glass, hairline and shadow tokens", async ({ page }) 
     shadowDialog: "none",
   });
   await page.emulateMedia({ media: null });
+});
+
+test("icon and interactive tokens resolve in both themes and codebar copies use iconPaths", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await expect(page.locator(".codebar button svg path").first()).toHaveAttribute(
+    "d",
+    iconPaths.copy,
+  );
+
+  for (const theme of ["light", "dark"] as const) {
+    await chooseTheme(page, theme);
+    const tokens = await iconAndInteractiveTokens(page);
+    expect(
+      {
+        xs: parseFloat(tokens.iconsRaw.xs),
+        sm: parseFloat(tokens.iconsRaw.sm),
+        md: parseFloat(tokens.iconsRaw.md),
+        lg: parseFloat(tokens.iconsRaw.lg),
+      },
+      `${theme} icon token declarations`,
+    ).toEqual({ xs: 0.875, sm: 1, md: 1.125, lg: 1.25 });
+    for (const [token, value] of Object.entries(tokens.iconsRaw))
+      expect(value, `${theme} --icon-${token} unit`).toMatch(/^\.?\d*\.?\d+rem$/);
+    expect(tokens.icons, `${theme} resolved icon sizes`).toEqual({
+      xs: "14px",
+      sm: "16px",
+      md: "18px",
+      lg: "20px",
+    });
+
+    expect(tokens.hoverBorder, `${theme} card hover border`).not.toBe("");
+    expect(tokens.hoverBorder).not.toContain("var(");
+    expect(tokens.hoverBorder).toBe(tokens.expectedHoverBorder);
+    expect(tokens.hoverBorderSoft, `${theme} soft card hover border`).not.toBe(
+      "",
+    );
+    expect(tokens.hoverBorderSoft).not.toContain("var(");
+    expect(tokens.hoverBorderSoft).toBe(tokens.expectedHoverBorderSoft);
+    expect(tokens.hoverBorderSoft).not.toBe(tokens.hoverBorder);
+
+    expect(tokens.arrowShift.raw, `${theme} arrow shift declaration`).toBe(
+      "3px",
+    );
+    expect(tokens.arrowShift.transform, `${theme} arrow shift`).toBe(
+      "matrix(1, 0, 0, 1, 3, 0)",
+    );
+    expect(tokens.focusOutline, `${theme} focus outline`).toEqual({
+      width: "2px",
+      style: "solid",
+      color: tokens.accent,
+    });
+    expect(tokens.focusOutline.color).not.toContain("rgba");
+  }
+  await fits(page);
 });
 
 test("shortcut keycaps stay single-line inside their controls", async ({
