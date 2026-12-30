@@ -1459,6 +1459,7 @@ test("archive rows keep straight inter-row dividers and center the timeline dot 
           afterContent: after.content,
           afterRadius: after.borderRadius,
           afterHeight: after.height,
+          titleFontSize: parseFloat(getComputedStyle(anchor).fontSize),
           dotCenter,
           timeLines: rectsOf(time),
           titleLines: rectsOf(anchor),
@@ -1468,6 +1469,7 @@ test("archive rows keep straight inter-row dividers and center the timeline dot 
   );
   expect(rows).toHaveLength(4);
   for (const row of rows) {
+    expect(row.titleFontSize, `row ${row.index} scales with --font-scale`).toBeGreaterThanOrEqual(18.5);
     expect(row.borderTopWidth, `row ${row.index} border-top`).toBe("0px");
     if (row.isFirstInList) {
       expect(
@@ -1673,3 +1675,87 @@ for (const width of [320, 390, 768, 1440] as const) {
     }
   });
 }
+
+test("multitouch hold or blur blocks headline clicks and desktop row press uses ::before only", async ({
+  page,
+}) => {
+  await installNavTracker(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await gotoReady(page, "/");
+
+  // 1. Holding a touch pointer on H1 while clicking the primary headline must not navigate.
+  const start = await navState(page);
+  await page.evaluate(() => {
+    const h1 = document.querySelector("h1")!;
+    h1.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        pointerId: 77,
+        pointerType: "touch",
+        button: 0,
+      }),
+    );
+  });
+  await page.locator(".feature h2 a").click();
+  await page.waitForTimeout(250);
+  await expect(page).toHaveURL(fullUrl("/"));
+  expect((await navState(page)).swaps).toBe(start.swaps);
+  await page.evaluate(() => {
+    document.querySelector("h1")!.dispatchEvent(
+      new PointerEvent("pointerup", {
+        bubbles: true,
+        pointerId: 77,
+        pointerType: "touch",
+        button: 0,
+      }),
+    );
+  });
+
+  // 2. Window blur mid-gesture cancels a following headline click.
+  const link = page.locator(".feature h2 a");
+  const linkBox = await boxOf(link);
+  await page.mouse.move(linkBox.x + 20, linkBox.y + linkBox.height / 2);
+  await page.mouse.down();
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await page.mouse.up();
+  await page.waitForTimeout(250);
+  await expect(page).toHaveURL(fullUrl("/"));
+  expect((await navState(page)).swaps).toBe(start.swaps);
+
+  // 3. Desktop row press paints ONLY ::before (no stacked double wash on .row).
+  for (const [route, selector] of [
+    ["/", ".columns section .row"],
+    ["/articles/", ".narrow .article-list .row"],
+  ] as const) {
+    await gotoReady(page, route);
+    const row = page.locator(selector).first();
+    const pBox = await boxOf(row.locator("p"));
+    await page.mouse.move(pBox.x + 12, pBox.y + 8);
+    await page.mouse.down();
+    await expect(row).toHaveAttribute("data-card-pressed", "true");
+    await expect
+      .poll(() =>
+        row.evaluate((el) => ({
+          rowBg: getComputedStyle(el).backgroundColor,
+          beforeOpacity: getComputedStyle(el, "::before").opacity,
+          beforeBg: getComputedStyle(el, "::before").backgroundColor,
+        })),
+      )
+      .toEqual(
+        expect.objectContaining({
+          rowBg: "rgba(0, 0, 0, 0)",
+          beforeOpacity: "1",
+        }),
+      );
+    const pressPaint = await row.evaluate((el) => ({
+      rowBg: getComputedStyle(el).backgroundColor,
+      beforeBg: getComputedStyle(el, "::before").backgroundColor,
+    }));
+    expect(pressPaint.rowBg, `${route} pressed .row bg stays transparent`).toBe(
+      "rgba(0, 0, 0, 0)",
+    );
+    expect(pressPaint.beforeBg).not.toBe("rgba(0, 0, 0, 0)");
+    await page.mouse.move(2, 2);
+    await page.mouse.up();
+  }
+});

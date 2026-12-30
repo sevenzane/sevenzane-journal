@@ -63,9 +63,11 @@
   pointer-events: none;
   transition: opacity var(--dur-fast) var(--ease-out);
 }
-.narrow .article-list .row[data-card-pressed="true"] {
-  background-color: var(--card-hover);
-  transition-duration: var(--dur-press);
+@media (max-width: 700px), (hover: none), (pointer: coarse) {
+  .narrow .article-list .row[data-card-pressed="true"] {
+    background-color: var(--card-hover);
+    transition-duration: var(--dur-press);
+  }
 }
 .narrow .article-list .row[data-card-pressed="true"]::after,
 .narrow .article-list .row:has(+ .row[data-card-pressed="true"])::after {
@@ -85,8 +87,13 @@
     transition: opacity var(--dur-fast) var(--ease-out);
   }
   .narrow .article-list .row:hover::before,
-  .narrow .article-list .row:focus-within::before {
+  .narrow .article-list .row:focus-within::before,
+  .narrow .article-list .row[data-card-pressed="true"]::before {
     opacity: 1;
+  }
+  .narrow .article-list .row[data-card-pressed="true"]::before {
+    background: var(--nav-hover);
+    transition-duration: var(--dur-press);
   }
   .narrow .article-list .row:hover::after,
   .narrow .article-list .row:has(+ .row:hover)::after,
@@ -492,7 +499,7 @@
   list-style: none;
 }
 .archive-row {
-  --archive-line: 1.5rem;
+  --archive-line: max(24px, calc(0.97rem * var(--font-scale, 1) * 1.5));
   position: relative;
   isolation: isolate;
   display: grid;
@@ -557,7 +564,7 @@ body:lang(zh) .archive-row time {
   align-items: center;
   gap: 0.25rem 0.4rem;
   min-width: 0;
-  font-size: 0.97rem;
+  font-size: 0.97em;
   line-height: 1.5;
 }
 .archive-row-title a {

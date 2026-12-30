@@ -212,9 +212,11 @@
   border-color: color-mix(in srgb, var(--accent) 34%, var(--border-subtle));
   transition-duration: var(--dur-press);
 }
-main[data-layout="home"] .row[data-card-pressed="true"] {
-  background-color: var(--card-hover);
-  transition-duration: var(--dur-press);
+@media (max-width: 700px), (hover: none), (pointer: coarse) {
+  main[data-layout="home"] .row[data-card-pressed="true"] {
+    background-color: var(--card-hover);
+    transition-duration: var(--dur-press);
+  }
 }
 
 /* ── Columns, rows and topics ─────────────────────────────────────────── */
@@ -426,9 +428,14 @@ main[data-layout="home"] .feature small {
   }
   main[data-layout="home"] .row:hover::before,
   main[data-layout="home"] .row:focus-within::before,
+  main[data-layout="home"] .row[data-card-pressed="true"]::before,
   main[data-layout="home"] .topic:hover::before,
   main[data-layout="home"] .topic:focus-within::before {
     opacity: 1;
+  }
+  main[data-layout="home"] .row[data-card-pressed="true"]::before {
+    background: var(--nav-hover);
+    transition-duration: var(--dur-press);
   }
 }
 

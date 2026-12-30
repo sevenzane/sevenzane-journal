@@ -123,7 +123,15 @@ export function bindCardInteractions() {
     if (!card) return;
 
     if (target.closest(PRIMARY_SELECTOR)) {
-      if ((g?.card === card && (g.moved || g.cancelled)) || hasSelectionInCard(card)) {
+      const validPrimary =
+        !!g &&
+        g.card === card &&
+        g.onPrimary &&
+        g.completedUp &&
+        !g.moved &&
+        !g.cancelled &&
+        activePointers.size === 0;
+      if (!validPrimary || hasSelectionInCard(card)) {
         event.preventDefault();
         event.stopPropagation();
       }
