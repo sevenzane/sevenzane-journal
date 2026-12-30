@@ -203,7 +203,7 @@ test("home masthead keeps one paragraph and a bilingual colophon", async ({
   await fits(page);
 });
 
-test("feature plate stretches its headline link and keeps the taxonomy link clickable", async ({
+test("feature plate supports text selection, article navigation and independent taxonomy links", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -217,7 +217,34 @@ test("feature plate stretches its headline link and keeps the taxonomy link clic
   await expect(cta.locator("svg")).toHaveCSS("width", "16px");
   await expect(feature.locator(".feature-footer .meta")).toHaveCount(1);
 
-  // The call to action is decorative: the stretched headline link carries it.
+  const description = feature.locator(".feature-text > p");
+  await description.hover();
+  await settle(page);
+  const box = (await description.boundingBox())!;
+  await page.mouse.move(box.x + 3, box.y + 14);
+  await page.mouse.down();
+  await expect(feature).toHaveAttribute("data-card-pressed", "true");
+  await page.mouse.move(box.x + 120, box.y + 14, { steps: 10 });
+  await expect(feature).not.toHaveAttribute("data-card-pressed");
+  await page.mouse.up();
+  await settle(page);
+  await expect(page).toHaveURL("/");
+  const selected = await page.evaluate(() => window.getSelection()!.toString().trim());
+  expect(selected.length).toBeGreaterThan(0);
+  await expect(description).toContainText(selected);
+
+  // Even a drag back to the starting point must suppress the headline click.
+  const headline = feature.locator("h2 a");
+  await headline.hover({ position: { x: 10, y: 16 } });
+  await page.mouse.down();
+  await expect(feature).not.toHaveAttribute("data-card-pressed");
+  await headline.hover({ position: { x: 80, y: 16 } });
+  await headline.hover({ position: { x: 10, y: 16 } });
+  await page.mouse.up();
+  await settle(page);
+  await expect(page).toHaveURL("/");
+
+  // The decorative CTA uses the same destination as the headline.
   await clickCenter(page, cta);
   await expect(page).toHaveURL(new RegExp(article + "$"));
 
@@ -429,7 +456,7 @@ test("token wireframe and the secondary card hold their contract on the developm
   expect(clamped.scrollHeight).toBeGreaterThan(clamped.clientHeight + 1);
   await page.setViewportSize({ width: 1440, height: 900 });
 
-  // The card surface stretches the headline link; the category link stays on top.
+  // The corner opens the article while the category link has its own destination.
   const cardBox = (await card.boundingBox())!;
   await page.mouse.click(cardBox.x + 10, cardBox.y + 10);
   await expect(page).toHaveURL(new RegExp(article + "$"));

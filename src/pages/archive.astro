@@ -43,12 +43,12 @@ const years = [...(await journal()).archive].map(([year, months]) => ({
           </summary>
           <ol class="archive-rows">
             {posts.map((p) => (
-              <li class="archive-row">
+              <li class="archive-row" data-navigable-card>
                 <time datetime={p.data.publishedAt.toISOString()}>
                   <Ui text={archiveDateCopy(p.data.publishedAt)} />
                 </time>
                 <div class="archive-row-title">
-                  <a href={url(p)} lang={p.data.lang}>{p.data.title}</a>
+                  <a data-card-primary draggable="false" href={url(p)} lang={p.data.lang}>{p.data.title}</a>
                   {p.data.draft && <DraftBadge />}
                 </div>
                 <div class="archive-row-meta muted">

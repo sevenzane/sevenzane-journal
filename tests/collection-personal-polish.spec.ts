@@ -545,7 +545,7 @@ test("series path art frames the illustration with a 10px mat and Surface focus-
   await fits(page);
 });
 
-test("topics cards stay equal at rest, contain the stretched anchor and keep subcategories clickable", async ({
+test("topics cards stay equal at rest, allow text selection and keep subcategories clickable", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -617,57 +617,29 @@ test("topics cards stay equal at rest, contain the stretched anchor and keep sub
     await expect(well).toHaveCSS("background-color", accentWash);
   }
 
-  // The headline pseudo-element stretches strictly to the card, while the
-  // subtree stays above it.
-  const layering = await cards.first().evaluate((element) => {
-    const h3 = element.querySelector("h3")!;
-    const link = element.querySelector("h3 a")!;
-    const after = getComputedStyle(link, "::after");
-    return {
-      cardPosition: getComputedStyle(element).position,
-      h3Position: getComputedStyle(h3).position,
-      linkPosition: getComputedStyle(link).position,
-      content: after.content,
-      position: after.position,
-      zIndex: after.zIndex,
-      top: after.top,
-      right: after.right,
-      bottom: after.bottom,
-      left: after.left,
-    };
-  });
-  expect(layering.cardPosition).toBe("relative");
-  expect(layering.h3Position).toBe("static");
-  expect(layering.linkPosition).toBe("static");
-  expect(layering.content).not.toBe("none");
-  expect(layering.position).toBe("absolute");
-  expect(Number(layering.zIndex)).toBeGreaterThanOrEqual(1);
-  expect([layering.top, layering.right, layering.bottom, layering.left]).toEqual(
-    ["0px", "0px", "0px", "0px"],
-  );
+  for (const link of await cards.locator("h3 a").all()) {
+    expect(await link.evaluate((el) => getComputedStyle(el, "::after").content))
+      .toBe("none");
+  }
 
-  const machine = page.locator('.category-card[data-category="machine-learning"]');
-  const children = machine.locator(".category-children");
-  await expect(children).toHaveCount(1);
-  const childrenLayer = await children.evaluate((element) => {
-    const css = getComputedStyle(element);
-    return { position: css.position, zIndex: css.zIndex };
-  });
-  expect(childrenLayer.position).toBe("relative");
-  expect(Number(childrenLayer.zIndex)).toBeGreaterThanOrEqual(2);
-
-  // Stretched card click navigates through the headline overlay.
   const agents = page.locator('.category-card[data-category="ai-agents"]');
-  const descriptionBox = (await agents
-    .locator(".category-description")
-    .boundingBox())!;
-  await page.mouse.click(
-    descriptionBox.x + descriptionBox.width / 2,
-    descriptionBox.y + descriptionBox.height / 2,
-  );
+  const description = agents.locator(".category-description");
+  await description.hover();
+  await settle(page);
+  const box = (await description.boundingBox())!;
+  await page.mouse.move(box.x + 3, box.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 110, box.y + 12, { steps: 10 });
+  await page.mouse.up();
+  await settle(page);
+  await expect(page).toHaveURL("/topics/");
+  const selected = await page.evaluate(() => window.getSelection()!.toString().trim());
+  expect(selected.length).toBeGreaterThan(0);
+  await expect(description).toContainText(selected);
+
+  await description.click();
   await expect(page).toHaveURL("/topics/categories/ai-agents/");
 
-  // Subcategory links stay above the stretched anchor and receive clicks.
   await page.goto("/topics/");
   await page
     .locator(
@@ -852,6 +824,14 @@ test("archive timeline rail stays inside the viewport with 44px links at 320 and
   for (const jump of await jumps.all())
     expect((await jump.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await fits(page);
+});
+
+test("archive row metadata opens the article inside an expanded year", async ({ page }) => {
+  await page.goto("/archive/");
+  const row = page.locator("details.archive-year[open] .archive-row").first();
+  const href = await row.locator(".archive-row-title a").getAttribute("href");
+  await row.locator(".archive-row-meta").click();
+  await expect(page).toHaveURL(href!);
 });
 
 test("archive print opens every year and restores the exact prior collapse state", async ({

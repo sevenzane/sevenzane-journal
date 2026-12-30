@@ -103,7 +103,7 @@ const initial = computeSeriesProgress(chapters.map((p) => p.id));
               <span class="syllabus-node" aria-hidden="true">
                 {String(index + 1).padStart(2, "0")}
               </span>
-              <div class="chapter-card">
+              <div class="chapter-card" data-navigable-card>
                 <div class="chapter-row-main">
                   <div class="chapter-kicker">
                     <span class="chapter-kicker-part accent">
@@ -120,7 +120,7 @@ const initial = computeSeriesProgress(chapters.map((p) => p.id));
                     )}
                   </div>
                   <h3 lang={p.data.lang}>
-                    <a href={url(p)}>{p.data.title}</a>
+                    <a data-card-primary draggable="false" href={url(p)}>{p.data.title}</a>
                   </h3>
                   <p lang={p.data.lang}>{p.data.description}</p>
                 </div>

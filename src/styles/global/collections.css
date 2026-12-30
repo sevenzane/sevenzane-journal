@@ -717,12 +717,6 @@ body:lang(zh) .archive-row time {
   align-items: center;
   min-height: 44px;
 }
-.about-project-card h3 a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-}
 .about-project-description {
   margin: 0;
   font-size: 0.94em;

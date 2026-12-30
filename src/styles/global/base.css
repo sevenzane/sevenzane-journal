@@ -67,6 +67,12 @@ nav [aria-current],
 .links {
   color: var(--accent);
 }
+[data-navigable-card] {
+  cursor: pointer;
+}
+[data-navigable-card] a[data-card-primary] {
+  -webkit-user-drag: none;
+}
 button,
 summary {
   cursor: pointer;

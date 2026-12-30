@@ -60,14 +60,14 @@ const latestDate = new Date(
     </div>
   </header>
   {primary && (
-    <section class="feature">
+    <section class="feature" data-navigable-card>
       <div class="feature-text">
         <div class="eyebrow">
           <Icon name="star" />
           <Ui text="featured" />
         </div>
         <h2 lang={primary.data.lang}>
-          <a href={url(primary)}>{primary.data.title}</a>
+          <a data-card-primary draggable="false" href={url(primary)}>{primary.data.title}</a>
         </h2>
         <p lang={primary.data.lang}>{primary.data.description}</p>
         <div class="feature-footer">
@@ -84,10 +84,10 @@ const latestDate = new Date(
   {secondary.length > 0 && (
     <div class="feature-secondary">
       {secondary.map((post) => (
-        <article>
+        <article data-navigable-card>
           <h2 lang={post.data.lang}>
             <Icon name="star" />
-            <a href={url(post)}>{post.data.title}</a>
+            <a data-card-primary draggable="false" href={url(post)}>{post.data.title}</a>
           </h2>
           <p class="feature-secondary-desc" lang={post.data.lang}>
             {post.data.description}

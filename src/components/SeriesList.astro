@@ -14,9 +14,9 @@ const { series, variant = "compact" } = Astro.props;
 
 {variant === "compact" ? (
   series.map((s) => (
-    <div class="row">
+    <div class="row" data-navigable-card>
       <h3 lang="en">
-        <a href={"/series/" + s.id + "/"}>{s.title}</a>
+        <a data-card-primary draggable="false" href={"/series/" + s.id + "/"}>{s.title}</a>
       </h3>
       <p lang="en">{s.description}</p>
       <span class="muted">
@@ -38,6 +38,7 @@ const { series, variant = "compact" } = Astro.props;
       return (
         <article
           class="series-path-card"
+          data-navigable-card
           data-series-scope
           data-series-id={s.id}
           data-series-path={s.path}
@@ -53,7 +54,7 @@ const { series, variant = "compact" } = Astro.props;
           )}
           <div class="series-path-body">
             <h2 lang="en">
-              <a href={s.path}>{s.title}</a>
+              <a data-card-primary draggable="false" href={s.path}>{s.title}</a>
             </h2>
             {s.description && <p lang="en">{s.description}</p>}
             {s.status && <p class="series-status">{s.status}</p>}

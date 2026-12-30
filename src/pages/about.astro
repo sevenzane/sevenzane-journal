@@ -93,10 +93,10 @@ const projects = site.projects.map((project) => {
       <section class="about-section" aria-labelledby="about-projects-title">
         <h2 id="about-projects-title"><Ui text="projects" /></h2>
         {projects.map(({ project, post }) => (
-          <article class="about-project-card">
+          <article class="about-project-card" data-navigable-card>
             <div class="about-project-body">
               <h3>
-                <a href={project.url}>
+                <a data-card-primary draggable="false" href={project.url}>
                   <Ui text="interactiveExperiment" />
                 </a>
               </h3>

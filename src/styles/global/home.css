@@ -116,14 +116,6 @@
   font-size: clamp(2rem, 3vw, 2.45rem);
   margin: 1rem 0 0.7rem;
 }
-/* The headline link stretches over the whole plate; taxonomy links inside the
-   meta row stay above it so they keep their own destination. */
-.feature h2 a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-}
 .meta a {
   position: relative;
   z-index: 2;
@@ -202,12 +194,6 @@
   width: 1rem;
   height: 1rem;
   color: var(--accent);
-}
-.feature-secondary h2 a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
 }
 .feature-secondary-desc {
   display: -webkit-box;
@@ -308,12 +294,6 @@ main[data-layout="home"] .row {
   isolation: isolate;
   padding: 1.4rem 0;
   border-bottom: 1px solid var(--border-subtle);
-}
-main[data-layout="home"] .row h3 a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
 }
 main[data-layout="home"] .row:last-child {
   border-bottom-color: transparent;
