@@ -1856,7 +1856,7 @@ test("tree chevrons disclose branches and labels navigate to overviews", async (
   await expect(tree.locator("summary, .overview")).toHaveCount(0);
   await expect(tree.locator(".sort-line .select-trigger")).toHaveCSS(
     "height",
-    mobile(page) ? "44px" : "36px",
+    mobile(page) ? "44px" : "32px",
   );
   const ml = treeBranch(tree, machineLearning);
   await expect(ml.locator(":scope > .branches > [data-post]")).toHaveCount(0);
@@ -3520,13 +3520,19 @@ test("drawer tags wrap, expand in place and keep the selection visible", async (
     expect(metrics.total).toBe(7);
     await expect(more).toBeVisible();
     await expect(more).toHaveAttribute("aria-expanded", "false");
-    expect((await more.innerText()).trim()).toMatch(/^\+\d+ more$/);
+    const collapsedLabel = (await more.innerText()).trim();
+    expect(collapsedLabel).toMatch(/^\+\d+$/);
+    await expect(more).toHaveAccessibleName(
+      `Show ${collapsedLabel.slice(1)} more tags`,
+    );
     expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     await more.click();
     await expect(box.locator("[data-tree-tag]:visible")).toHaveCount(7);
     await expect(more).toHaveAttribute("aria-expanded", "true");
     expect((await more.innerText()).trim()).toBe("Show fewer");
+    await expect(more).not.toHaveAttribute("aria-label");
+    await expect(more).toHaveAccessibleName("Show fewer");
 
     // A tag outside the collapsed row stays visible once it is selected.
     const last = box.locator('[data-tree-tag="tool-use"]');

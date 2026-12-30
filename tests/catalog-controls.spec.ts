@@ -956,7 +956,11 @@ test("desktop tags collapse to one row, keep selection, and relayout on resize",
   await expect(tree).toHaveCSS("width", "220px");
   await expect(more).toBeVisible();
   await expect(more).toHaveAttribute("aria-expanded", "false");
-  expect((await more.innerText()).trim()).toMatch(/^\+\d+ more$/);
+  const collapsedLabel = (await more.innerText()).trim();
+  expect(collapsedLabel).toMatch(/^\+\d+$/);
+  await expect(more).toHaveAccessibleName(
+    `Show ${collapsedLabel.slice(1)} more tags`,
+  );
   expect(await visiblePills()).toBeLessThan(7);
   expect(await visiblePills()).toBeGreaterThan(0);
   expect(await singleRow()).toBe(true);
@@ -965,6 +969,8 @@ test("desktop tags collapse to one row, keep selection, and relayout on resize",
   await expect(tree.locator("[data-tree-tag]:visible")).toHaveCount(7);
   await expect(more).toHaveAttribute("aria-expanded", "true");
   await expect(more).toHaveText("Show fewer");
+  await expect(more).not.toHaveAttribute("aria-label");
+  await expect(more).toHaveAccessibleName("Show fewer");
 
   // Selecting a later-row tag keeps it visible after collapsing again.
   const last = tree.locator('[data-tree-tag="tool-use"]');
@@ -992,9 +998,15 @@ test("desktop tags collapse to one row, keep selection, and relayout on resize",
   await expect.poll(() => visiblePills()).toBe(narrowCount);
 
   await switchLanguage(page);
-  expect((await more.innerText()).trim()).toMatch(/^展开更多 \(\+\d+\)$/);
+  const zhCollapsedLabel = (await more.innerText()).trim();
+  expect(zhCollapsedLabel).toMatch(/^\+\d+$/);
+  await expect(more).toHaveAccessibleName(
+    `展开另外 ${zhCollapsedLabel.slice(1)} 个标签`,
+  );
   await more.click();
   await expect(more).toHaveText("收起标签");
+  await expect(more).not.toHaveAttribute("aria-label");
+  await expect(more).toHaveAccessibleName("收起标签");
   await expect(tree.locator("[data-tree-tag]:visible")).toHaveCount(7);
   await switchLanguage(page);
   await expect(more).toHaveText("Show fewer");
@@ -1025,12 +1037,16 @@ test("collapsed tags keep +N more on row 1 and the narrow tree title stays whole
         pills: pills.length,
         sameRow: toggle.getBoundingClientRect().top <= threshold,
         more: toggle.textContent?.trim() ?? "",
+        ariaLabel: toggle.getAttribute("aria-label"),
         overflow: rail.scrollWidth > rail.clientWidth,
       };
     });
     expect(metrics.pills).toBeGreaterThan(0);
     expect(metrics.sameRow, "+N more sits on the first tag row").toBe(true);
-    expect(metrics.more).toMatch(/^\+\d+ more$/);
+    expect(metrics.more).toMatch(/^\+\d+$/);
+    expect(metrics.ariaLabel).toBe(
+      `Show ${metrics.more.slice(1)} more tags`,
+    );
     expect(metrics.overflow).toBe(false);
   };
 
@@ -1082,6 +1098,345 @@ test("collapsed tags keep +N more on row 1 and the narrow tree title stays whole
       .locator(".tree-head")
       .evaluate((head) => head.scrollWidth <= head.clientWidth),
   ).toBe(true);
+});
+
+test("locale changes relayout tags and keep the toggle on row 1 across rail widths", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  const more = tree.locator(".tree-tags-more");
+  const rowOneMetrics = () =>
+    tree.evaluate((rail) => {
+      const pills = Array.from(
+        rail.querySelectorAll<HTMLElement>("[data-tree-tag]"),
+      ).filter((pill) => pill.getClientRects().length > 0);
+      const toggle = rail.querySelector<HTMLElement>(".tree-tags-more")!;
+      const first = pills[0];
+      const threshold =
+        first.getBoundingClientRect().top + first.offsetHeight / 2;
+      return {
+        visible: pills.length,
+        pressed: pills.filter(
+          (pill) => pill.getAttribute("aria-pressed") === "true",
+        ).length,
+        sameRow: toggle.getBoundingClientRect().top <= threshold,
+        more: toggle.textContent?.trim() ?? "",
+        ariaLabel: toggle.getAttribute("aria-label"),
+        overflow: rail.scrollWidth > rail.clientWidth,
+      };
+    });
+  const expectRowOne = async (label: string, locale: "en" | "zh-CN") => {
+    await expect(more).toBeVisible();
+    const metrics = await rowOneMetrics();
+    expect(metrics.visible, `${label} visible tags`).toBeGreaterThan(0);
+    expect(metrics.sameRow, `${label} toggle sits on row 1`).toBe(true);
+    expect(metrics.more, `${label} compact label`).toMatch(/^\+\d+$/);
+    if (locale === "en")
+      expect(metrics.ariaLabel, `${label} accessible name`).toBe(
+        `Show ${metrics.more.slice(1)} more tags`,
+      );
+    else
+      expect(metrics.ariaLabel, `${label} accessible name`).toBe(
+        `展开另外 ${metrics.more.slice(1)} 个标签`,
+      );
+    expect(metrics.overflow, `${label} rail overflow`).toBe(false);
+    return metrics;
+  };
+  const spyTagRects = () =>
+    page.evaluate(() => {
+      const w = window as any;
+      w.__tagRects = 0;
+      const original = Element.prototype.getBoundingClientRect;
+      w.__restoreRects = () => {
+        Element.prototype.getBoundingClientRect = original;
+      };
+      Element.prototype.getBoundingClientRect = function (this: Element) {
+        if (this.matches?.(".tree-tags-more, [data-tree-tag]")) w.__tagRects++;
+        return original.call(this);
+      };
+    });
+  const restoreRects = () =>
+    page.evaluate(() => (window as any).__restoreRects());
+  const tagRects = () =>
+    page.evaluate(() => (window as any).__tagRects as number);
+
+  for (const width of [220, 268]) {
+    await page.evaluate(
+      (w) => {
+        localStorage.setItem("sidebar-width", String(w));
+        localStorage.setItem("locale", "en");
+      },
+      width,
+    );
+    await page.reload();
+    await expect(tree).toHaveCSS("width", `${width}px`);
+    await expectRowOne(`${width}px en`, "en");
+
+    // Select two tags while expanded, then collapse the row again.
+    await more.click();
+    await tree.locator('[data-tree-tag="llms"]').click();
+    await tree.locator('[data-tree-tag="inference"]').click();
+    await more.click();
+    await expect(more).toHaveAttribute("aria-expanded", "false");
+    const selected = await expectRowOne(`${width}px selected en`, "en");
+    expect(selected.pressed).toBe(2);
+
+    await spyTagRects();
+    await switchLanguage(page);
+    await restoreRects();
+    expect(
+      await tagRects(),
+      `${width}px localechange remeasured the tag row`,
+    ).toBeGreaterThan(0);
+    const zh = await expectRowOne(`${width}px selected zh`, "zh-CN");
+    expect(zh.pressed).toBe(2);
+    await expect(more).toHaveAccessibleName(/^展开另外 \d+ 个标签$/);
+
+    await spyTagRects();
+    await switchLanguage(page);
+    await restoreRects();
+    expect(
+      await tagRects(),
+      `${width}px localechange back remeasured the tag row`,
+    ).toBeGreaterThan(0);
+    const enAgain = await expectRowOne(`${width}px selected en again`, "en");
+    expect(enAgain.pressed).toBe(2);
+  }
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => localStorage.setItem("locale", "en"));
+  await page.goto("/");
+  await openTree(page);
+  await expectRowOne("390px en", "en");
+  await more.click();
+  await tree.locator('[data-tree-tag="llms"]').click();
+  await tree.locator('[data-tree-tag="inference"]').click();
+  await more.click();
+  const mobileEn = await expectRowOne("390px selected en", "en");
+  expect(mobileEn.pressed).toBe(2);
+
+  await closeTree(page);
+  await expect(page.locator("#tree-drawer")).toBeHidden();
+  await switchLanguage(page);
+  await openTree(page);
+  const mobileZh = await expectRowOne("390px selected zh", "zh-CN");
+  expect(mobileZh.pressed).toBe(2);
+  await expect(more).toHaveAccessibleName(/^展开另外 \d+ 个标签$/);
+
+  await closeTree(page);
+  await switchLanguage(page);
+  await openTree(page);
+  await expectRowOne("390px selected en again", "en");
+  const box = (await more.boundingBox())!;
+  expect(box.height).toBeGreaterThanOrEqual(44);
+  expect(box.width).toBeGreaterThanOrEqual(44);
+});
+
+test("inline tree Clear stays inside the filter field without shifting the tags or tree", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("sidebar-width", "268"));
+  await page.reload();
+  await page.evaluate(() => document.fonts.ready);
+  const tree = page.locator("#knowledge-sidebar");
+  const input = tree.getByRole("searchbox");
+  const clear = tree.locator("#tree-clear");
+  const field = tree.locator(".tree-filter-field");
+
+  await expect(clear).toBeHidden();
+  await expect(tree.locator(".tree-filter-actions")).toHaveCount(0);
+  await expect(tree.locator(".sort-line #tree-clear")).toHaveCount(0);
+  await expect(field.locator("#tree-clear")).toHaveCount(1);
+
+  const layout = () =>
+    tree.evaluate((rail) => {
+      const railTop = rail.getBoundingClientRect().top;
+      const matchesEl = rail.querySelector<HTMLElement>(".tree-matches")!;
+      const matchesCss = getComputedStyle(matchesEl);
+      const matchShift = matchesEl.hidden
+        ? 0
+        : matchesEl.getBoundingClientRect().height +
+          parseFloat(matchesCss.marginTop) +
+          parseFloat(matchesCss.marginBottom);
+      const categories =
+        rail
+          .querySelector<HTMLElement>('[data-group="categories"]')!
+          .getBoundingClientRect().top - railTop;
+      return {
+        tags:
+          rail
+            .querySelector<HTMLElement>(".tree-tags")!
+            .getBoundingClientRect().top - railTop,
+        categories,
+        categoriesWithoutMatches: categories - matchShift,
+      };
+    });
+  const clearGeometry = () =>
+    tree.evaluate((rail) => {
+      const inputEl = rail.querySelector<HTMLInputElement>("#tree-filter")!;
+      const clearEl = rail.querySelector<HTMLButtonElement>("#tree-clear")!;
+      const fieldEl = rail.querySelector<HTMLElement>(".tree-filter-field")!;
+      const inputBox = inputEl.getBoundingClientRect();
+      const clearBox = clearEl.getBoundingClientRect();
+      const fieldBox = fieldEl.getBoundingClientRect();
+      const inputCss = getComputedStyle(inputEl);
+      return {
+        position: getComputedStyle(clearEl).position,
+        inputTop: inputBox.top,
+        inputBottom: inputBox.bottom,
+        inputRight: inputBox.right,
+        fieldTop: fieldBox.top,
+        fieldBottom: fieldBox.bottom,
+        clearTop: clearBox.top,
+        clearBottom: clearBox.bottom,
+        clearLeft: clearBox.left,
+        clearRight: clearBox.right,
+        contentRight:
+          inputBox.right -
+          parseFloat(inputCss.borderRightWidth || "0") -
+          parseFloat(inputCss.paddingRight),
+        scrolls:
+          inputEl.scrollWidth > inputEl.clientWidth,
+      };
+    });
+  const baseline = await layout();
+  const expectStableLayout = async (
+    label: string,
+    checkCategories = true,
+  ) => {
+    const state = await layout();
+    expect(state.tags, `${label} tag row`).toBeCloseTo(baseline.tags, 5);
+    if (checkCategories)
+      expect(
+        state.categoriesWithoutMatches,
+        `${label} categories without the match list`,
+      ).toBeCloseTo(baseline.categories, 1);
+  };
+
+  // Typing reveals the inline clear without adding any vertical shift.
+  await input.fill("optimization");
+  await expect(clear).toBeVisible();
+  await expectStableLayout("typed query");
+  const geometry = await clearGeometry();
+  expect(geometry.position).toBe("absolute");
+  expect(geometry.clearTop).toBeGreaterThanOrEqual(geometry.inputTop - 0.5);
+  expect(geometry.clearBottom).toBeLessThanOrEqual(geometry.inputBottom + 0.5);
+  expect(geometry.clearTop).toBeGreaterThanOrEqual(geometry.fieldTop - 0.5);
+  expect(geometry.clearBottom).toBeLessThanOrEqual(geometry.fieldBottom + 0.5);
+  expect(geometry.clearLeft).toBeGreaterThanOrEqual(
+    geometry.contentRight - 0.5,
+  );
+  expect(geometry.clearRight).toBeLessThanOrEqual(geometry.inputRight + 0.5);
+
+  // Long queries scroll under the reserved padding and never hit Clear.
+  await input.fill("optimization machine learning reliability tool use");
+  await expect(clear).toBeVisible();
+  const longGeometry = await clearGeometry();
+  expect(longGeometry.scrolls).toBe(true);
+  expect(longGeometry.clearLeft).toBeGreaterThanOrEqual(
+    longGeometry.contentRight - 0.5,
+  );
+  // With no matches the categories group is hidden, so only the tag row applies.
+  await expectStableLayout("long query", false);
+
+  // Clear resets both the query and selected tags in one action.
+  await input.fill("python");
+  const pythonMatch = tree.locator(
+    '.tree-matches button[data-match-tag="python"]',
+  );
+  await expect(pythonMatch).toBeVisible();
+  await pythonMatch.click();
+  const pythonTag = tree.locator('[data-tree-tag="python"]');
+  await expect(pythonTag).toHaveAttribute("aria-pressed", "true");
+  await expect(pythonTag).toBeVisible();
+  await expect(clear).toBeVisible();
+  await expectStableLayout("query plus selected tag");
+  await clear.click();
+  await expect(input).toHaveValue("");
+  await expect(pythonTag).toHaveAttribute("aria-pressed", "false");
+  await expect(clear).toBeHidden();
+  await expect(tree.locator(".tree-matches")).toBeHidden();
+  await expectStableLayout("cleared query and tag");
+
+  // Toggling a tag alone also reveals Clear with zero vertical shift.
+  const inference = tree.locator('[data-tree-tag="inference"]');
+  await inference.click();
+  await expect(inference).toHaveAttribute("aria-pressed", "true");
+  await expect(clear).toBeVisible();
+  await expectStableLayout("selected tag only");
+  await clear.click();
+  await expect(inference).toHaveAttribute("aria-pressed", "false");
+  await expect(clear).toBeHidden();
+  await expectStableLayout("cleared tag only");
+});
+
+test("tags toggle is a quiet solid hairline pill and the sort reads as secondary", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  const more = tree.locator(".tree-tags-more");
+  const sort = tree.locator("#tree-sort");
+  const hairline = await tokenColor(page, "border-hairline");
+  const subtle = await tokenColor(page, "border-subtle");
+  const muted = await tokenColor(page, "muted");
+  const accent = await tokenColor(page, "accent");
+  const navHover = await tokenColor(page, "nav-hover");
+  const ink = await tokenColor(page, "ink");
+  const transparent = "rgba(0, 0, 0, 0)";
+
+  await expect(more).toBeVisible();
+  await expect(more).toHaveCSS("border-top-style", "solid");
+  await expect(more).toHaveCSS("border-top-width", "1px");
+  await expect(more).toHaveCSS("border-top-color", hairline);
+  await expect(more).toHaveCSS("background-color", transparent);
+  await expect(more).toHaveCSS("color", muted);
+  await expect(more).toHaveCSS("font-weight", "500");
+
+  await more.hover();
+  await expect(more).toHaveCSS("background-color", navHover);
+  await expect(more).toHaveCSS("border-top-color", subtle);
+  await expect(more).toHaveCSS("color", accent);
+
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(more).toHaveCSS("color", accent);
+  await expect(more).toHaveCSS("border-top-color", subtle);
+  await expect(more).toHaveAccessibleName("Show fewer");
+  await expect(more).not.toHaveAttribute("aria-label");
+  await page.mouse.move(0, 0);
+  await expect(more).toHaveCSS("color", accent);
+  await expect(more).toHaveCSS("border-top-color", subtle);
+
+  await expect(sort).toHaveCSS("height", "32px");
+  await expect(sort).toHaveCSS("min-height", "32px");
+  await expect(sort).toHaveCSS("background-color", transparent);
+  await expect(sort).toHaveCSS("border-top-color", hairline);
+  await expect(sort).toHaveCSS("color", muted);
+  await expect(sort).toHaveCSS("font-size", "12.8px");
+  await expect(sort).toHaveCSS("font-weight", "500");
+
+  await sort.hover();
+  await expect(sort).toHaveCSS("background-color", navHover);
+  await expect(sort).toHaveCSS("border-top-color", subtle);
+  await expect(sort).toHaveCSS("color", ink);
+  await sort.click();
+  const panelId = (await sort.getAttribute("aria-controls"))!;
+  const panel = page.locator(
+    `.select-panel[role="listbox"][id="${panelId}"]`,
+  );
+  await expect(panel).toBeVisible();
+  await expect(sort).toHaveAttribute("aria-expanded", "true");
+  await expect(sort).toHaveCSS("background-color", navHover);
+  await expect(sort).toHaveCSS("border-top-color", subtle);
+  await expect(sort).toHaveCSS("color", ink);
+  await page.keyboard.press("Escape");
+  await expect(panel).toBeHidden();
 });
 
 test("knowledge tree has zero horizontal overflow across widths and themes", async ({

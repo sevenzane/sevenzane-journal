@@ -397,7 +397,7 @@ test("tree sort keeps its sizing and the theme trigger stays borderless", async 
     expect(Math.min(collapseBox.width, collapseBox.height)).toBeGreaterThanOrEqual(
       44,
     );
-    await expect(sort).toHaveCSS("height", "36px");
+    await expect(sort).toHaveCSS("height", "32px");
   }
   const theme = page.locator("#theme");
   const style = await theme.evaluate((el) => {

@@ -180,9 +180,16 @@ function initExplorers() {
       });
       tagsMore.hidden = hidden === 0 && !tagsExpanded;
       tagsMore.setAttribute("aria-expanded", String(tagsExpanded));
-      tagsMore.textContent = tagsExpanded
-        ? translate(currentLocale(), "fewerTags")
-        : translate(currentLocale(), "moreTags", hidden);
+      if (tagsExpanded) {
+        tagsMore.textContent = translate(currentLocale(), "fewerTags");
+        tagsMore.removeAttribute("aria-label");
+      } else {
+        tagsMore.textContent = translate(currentLocale(), "moreTags", hidden);
+        tagsMore.setAttribute(
+          "aria-label",
+          translate(currentLocale(), "moreTagsAria", hidden),
+        );
+      }
     }
     function render(next: FilterState) {
       state = next;

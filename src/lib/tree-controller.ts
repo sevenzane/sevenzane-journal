@@ -256,9 +256,16 @@ export function mountKnowledgeTree() {
   function renderTagToggle(hidden: number) {
     moreTags.hidden = hidden === 0 && !tagsExpanded;
     moreTags.setAttribute("aria-expanded", String(tagsExpanded));
-    moreTags.textContent = tagsExpanded
-      ? translate(currentLocale(), "fewerTags")
-      : translate(currentLocale(), "moreTags", hidden);
+    if (tagsExpanded) {
+      moreTags.textContent = translate(currentLocale(), "fewerTags");
+      moreTags.removeAttribute("aria-label");
+    } else {
+      moreTags.textContent = translate(currentLocale(), "moreTags", hidden);
+      moreTags.setAttribute(
+        "aria-label",
+        translate(currentLocale(), "moreTagsAria", hidden),
+      );
+    }
   }
   function layoutTags() {
     for (const pill of tagPills) pill.hidden = false;
@@ -300,9 +307,12 @@ export function mountKnowledgeTree() {
     tagsExpanded = !tagsExpanded;
     layoutTags();
   };
-  document.addEventListener("localechange", () =>
-    renderTagToggle(tagPills.filter((pill) => pill.hidden).length),
-  );
+  document.addEventListener("localechange", () => {
+    // Localized labels change width, so re-measure the first row instead of
+    // only swapping the toggle copy (which could strand it on row 2).
+    if (rail.clientWidth > 0) layoutTags();
+    else renderTagToggle(tagPills.filter((pill) => pill.hidden).length);
+  });
   let tagFrame = 0;
   function scheduleTagLayout() {
     if (!tagFrame)
