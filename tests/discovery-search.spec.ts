@@ -14,13 +14,25 @@ const palette = (page: Page) => page.locator("#site-search");
 const input = (page: Page) => palette(page).getByRole("searchbox");
 const status = (page: Page) => palette(page).getByRole("status");
 const kind = (page: Page, name: string) =>
-  page.locator(`#results > a[role="option"][data-kind="${name}"]`);
+  page.locator(`#results a[role="option"][data-kind="${name}"]`);
 const hrefs = (links: Locator) =>
   links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")));
 
 async function open(page: Page) {
   await page.locator("#open").click();
   await expect(input(page)).toBeFocused();
+}
+
+async function expectGroups(page: Page, labels: Record<string, string>) {
+  const groups = page.locator('#results > [role="group"]');
+  await expect(groups).toHaveCount(Object.keys(labels).length);
+  for (const [key, label] of Object.entries(labels)) {
+    const group = page.locator(`#results > [data-group="${key}"]`);
+    await expect(group).toHaveAttribute("aria-labelledby", "search-group-" + key);
+    await expect(group).toHaveAccessibleName(label);
+    await expect(group.locator(".result-group-label")).toHaveText(label);
+    if (key !== "topics") await expect(group.locator(".result-kind")).toHaveCount(0);
+  }
 }
 
 async function switchLanguage(page: Page) {
@@ -119,14 +131,13 @@ test("empty All lists clean live headings, recent articles and localized quick l
     "Nested section",
   ]);
   await expect(kind(page, "heading").last()).toHaveAttribute("data-level", "3");
-  await page.evaluate(() => document.fonts.ready);
-  const badges = kind(page, "heading").locator(".result-kind");
-  const positions = () => badges.evaluateAll((items) =>
-    items.map((item) => item.getBoundingClientRect().left));
-  const before = await positions();
+  await expectGroups(page, {
+    heading: "On this page",
+    recent: "Recently Viewed",
+    quick: "Quick Links",
+  });
   await input(page).press("ArrowDown");
   await expect(kind(page, "heading").nth(1)).toHaveAttribute("aria-selected", "true");
-  expect(await positions()).toEqual(before);
   expect(await hrefs(kind(page, "recent"))).toEqual([gradient, training]);
   expect(await hrefs(kind(page, "quick"))).toEqual([
     "/articles/",
@@ -140,19 +151,18 @@ test("empty All lists clean live headings, recent articles and localized quick l
     "Series",
     "Archive",
   ]);
-  await expect(kind(page, "recent").first().locator(".result-kind")).toHaveText(
-    "Recently Viewed",
-  );
   await switchLanguage(page);
+  await expectGroups(page, {
+    heading: "本页标题",
+    recent: "最近浏览",
+    quick: "快捷链接",
+  });
   await expect(kind(page, "quick").locator("strong")).toHaveText([
     "文章",
     "主题",
     "系列",
     "归档",
   ]);
-  await expect(kind(page, "recent").first().locator(".result-kind")).toHaveText(
-    "最近浏览",
-  );
 });
 
 test("All separates full-text counts from topic counts and links to each destination", async ({
@@ -174,7 +184,7 @@ test("All separates full-text counts from topic counts and links to each destina
     if (query === "optimization") {
       await expect(status(page)).toHaveText(mixedStatus);
       await expect(kind(page, "article")).toHaveAttribute("href", training);
-      await expect(page.locator("#results > a")).toHaveCount(4);
+      await expect(page.locator("#results a")).toHaveCount(4);
     }
     await expect(kind(page, name)).toHaveAttribute("href", path);
     await kind(page, name).click();
@@ -405,6 +415,91 @@ test("suggestions outside the listbox run the same ranked searches in the articl
   expect(new URL(page.url()).searchParams.get("q")).toBe(labels[0]);
 });
 
+test("the Enter keycap stays on one line without moving title or badge columns", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 701, height: 900 });
+  await page.goto("/");
+  await open(page);
+  await input(page).fill("optimization");
+  await expect(status(page)).toHaveText(mixedStatus);
+  await page.evaluate(() => document.fonts.ready);
+  const columns = () =>
+    page.locator("#results a").evaluateAll((rows) =>
+      rows.map((row) => getComputedStyle(row).gridTemplateColumns),
+    );
+  const before = await columns();
+  for (const key of ["Home", "ArrowDown", "ArrowDown", "End"]) {
+    await input(page).press(key);
+    const cue = page.locator("#results a.active kbd.result-enter");
+    await expect(cue).toBeVisible();
+    await expect(cue).toHaveText("↵ Enter");
+    await expect(cue).toHaveAttribute("aria-hidden", "true");
+    expect(await cue.evaluate((node) => {
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      const box = node.getBoundingClientRect();
+      const rect = text.getBoundingClientRect();
+      return rect.height < 2 * parseFloat(getComputedStyle(node).lineHeight) &&
+        rect.left >= box.left && rect.right <= box.right;
+    })).toBe(true);
+    expect(await columns()).toEqual(before);
+  }
+});
+
+test("pointer and keyboard share one selection through article navigation and scrolling", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await open(page);
+  await input(page).fill("gradient");
+  const list = page.locator("#results");
+  const options = list.getByRole("option");
+  await expect(options).toHaveCount(2);
+  const second = options.nth(1);
+  const path = (await second.getAttribute("href"))!;
+  async function selected(option: Locator) {
+    const id = (await option.getAttribute("id"))!;
+    await expect(list.locator(".active")).toHaveId(id);
+    await expect(list.locator('[aria-selected="true"]')).toHaveId(id);
+    await expect(input(page)).toHaveAttribute("aria-activedescendant", id);
+    expect(await options.evaluateAll((nodes) =>
+      nodes.filter((row) => getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)")
+        .map((row) => row.id),
+    )).toEqual([id]);
+  }
+  await second.hover();
+  await selected(second);
+  await page.keyboard.press("ArrowUp");
+  await selected(options.first());
+  await second.hover({ position: { x: 12, y: 12 } });
+  await selected(second);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(path);
+  await expect(page.locator("#main-content")).toBeFocused();
+
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 });
+  await open(page);
+  await palette(page).locator(".search-clear").click();
+  await expect(kind(page, "recent").first()).toHaveAttribute("href", path);
+  await expect(kind(page, "heading").first()).toBeVisible();
+  await second.hover();
+  await selected(second);
+  const box = (await second.boundingBox())!;
+  const clientX = Math.floor(box.x + box.width / 2);
+  const clientY = Math.floor(box.y + box.height / 2);
+  await page.mouse.move(clientX, clientY);
+  await page.keyboard.press("End");
+  expect(await list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  await page.mouse.move(clientX + 1, clientY);
+  await second.dispatchEvent("pointermove", { pointerType: "touch", clientX: 25 });
+  await second.dispatchEvent("pointermove", { pointerType: "mouse", buttons: 1, clientX: 25 });
+  await selected(options.last());
+  await page.keyboard.press("Home");
+  await selected(options.first());
+  await expect(list.locator(".result-group-label").first()).toBeInViewport({ ratio: 1 });
+});
+
 test("mixed keyboard navigation and the language footer preserve a single active destination", async ({
   page,
 }) => {
@@ -413,8 +508,14 @@ test("mixed keyboard navigation and the language footer preserve a single active
   await input(page).fill("optimization");
   await expect(status(page)).toHaveText(mixedStatus);
   const list = palette(page).getByRole("listbox");
-  const options = list.locator(':scope > a[role="option"]');
-  await expect(list.locator(":scope > *")).toHaveCount(4);
+  const options = list.getByRole("option");
+  await expectGroups(page, { article: "Articles", topics: "Topics" });
+  await expect(options.locator(".result-kind")).toHaveText([
+    "Subcategory",
+    "Tag",
+    "Series",
+  ]);
+  await expect(list.locator("[data-minutes]")).toHaveText(/^\d+ min read$/);
   await expect(options).toHaveCount(4);
   await expect(list.locator("button")).toHaveCount(0);
   const paths = await hrefs(options);
@@ -428,7 +529,7 @@ test("mixed keyboard navigation and the language footer preserve a single active
     await expect(active).toHaveAttribute("href", paths[index]!);
     if (page.viewportSize()!.width >= 701) {
       await expect(active.locator(".result-enter")).toBeVisible();
-      await expect(active.locator(".result-enter")).toHaveText("Enter");
+      await expect(active.locator(".result-enter")).toHaveText("↵ Enter");
       await expect(list.locator(".result-enter:visible")).toHaveCount(1);
     }
   }
@@ -467,8 +568,9 @@ test("mixed keyboard navigation and the language footer preserve a single active
     "true",
   );
   await expect(status(page)).toHaveText("1 篇文章 · 3 个主题");
+  await expectGroups(page, { article: "文章", topics: "主题" });
+  await expect(list.locator("[data-minutes]")).toHaveText(/^\d+ 分钟阅读$/);
   await expect(options.locator(".result-kind")).toHaveText([
-    "文章",
     "子分类",
     "标签",
     "系列",
@@ -583,6 +685,12 @@ for (const theme of ["light", "dark"]) {
       );
       for (const width of [320, 390, 1280, 1440]) {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
+        await expect(dialog.locator(".search-scopes button").first()).toHaveCSS(
+          "min-height", width < 701 ? "44px" : "36px",
+        );
+        await expect(dialog.locator("#search-language")).toHaveCSS(
+          "height", width < 701 ? "44px" : "34px",
+        );
         for (const query of ["", "optimization", "zzzzzznomatch"]) {
           await input(page).fill(query);
           if (!query) await expect(kind(page, "quick")).toHaveCount(4);
@@ -590,11 +698,14 @@ for (const theme of ["light", "dark"]) {
             await expect(status(page)).toHaveText(
               query === "optimization" ? mixedStatus : "No results",
             );
+          const rows = dialog.locator("#results a");
+          await expect(rows.locator('svg.result-icon[aria-hidden="true"][width="16"][height="16"]'))
+            .toHaveCount(await rows.count());
           const overflow = await page.evaluate(async () => {
             await document.fonts.ready;
             return [
               ...document.querySelectorAll(
-                "html, #site-search, #site-search > *, #results > a",
+                "html, #site-search, #site-search > *, #results > .result-group, #results a, #results strong",
               ),
             ]
               .filter((node) => node.scrollWidth > node.clientWidth)

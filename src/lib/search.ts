@@ -1,5 +1,6 @@
 import { DEFAULT_FILTER, filterCatalog, type CatalogItem } from "./catalog";
-import { currentLocale, translate } from "./i18n";
+import { currentLocale, translate, type Key } from "./i18n";
+import { createIconSvg } from "./icons";
 import {
   bookmarkResults,
   emptyResults,
@@ -18,6 +19,29 @@ const batchSize = 16;
 type SearchKey =
   "prompt" | "noBookmarks" | "searching" | "found" | "empty" | "unavailable";
 type Segment = { text: string; mark: boolean };
+
+const groupLabels = {
+  heading: "matchHeading",
+  recent: "recentlyViewed",
+  quick: "quickLinks",
+  article: "articles",
+  topics: "topics",
+} as const satisfies Record<string, Key>;
+const resultIcons = {
+  article: "doc",
+  recent: "clock",
+  heading: "hash",
+  category: "folder",
+  subcategory: "folder",
+  tag: "tag",
+  series: "book-open",
+  quick: {
+    articles: "layers",
+    topics: "tag",
+    series: "book-open",
+    archive: "archive",
+  },
+} as const;
 
 // Keep the first match inside the two-line clamp with room to read around it.
 const lead = 48;
@@ -343,7 +367,9 @@ export function bindSearch() {
   let savedOnly = false;
   let composing = false;
   let rows: Destination[] = [];
+  const optionNodes: HTMLAnchorElement[] = [];
   let active: HTMLAnchorElement | undefined;
+  let lastPointer: { x: number; y: number } | undefined;
   let timer: number;
   let version = 0;
   let closeByNavigation = false;
@@ -365,6 +391,7 @@ export function bindSearch() {
     active = undefined;
     input.removeAttribute("aria-activedescendant");
     rows = [];
+    optionNodes.length = 0;
     results.replaceChildren();
     suggested.replaceChildren();
     suggested.hidden = true;
@@ -404,12 +431,14 @@ export function bindSearch() {
       locale,
       savedOnly ? "bookmarkPrompt" : "placeholder",
     );
+    for (const label of results.querySelectorAll<HTMLElement>(
+      ".result-group-label[data-group-label]",
+    ))
+      label.textContent = translate(locale, label.dataset.groupLabel as Key);
     rows.forEach((row, index) => {
-      const link = results.children[index];
-      link.querySelector(".result-kind")!.textContent = translate(
-        locale,
-        row.label,
-      );
+      const link = optionNodes[index];
+      const badge = link.querySelector(".result-kind");
+      if (badge) badge.textContent = translate(locale, row.label);
       if (row.kind === "quick")
         link.querySelector("strong")!.textContent = translate(
           locale,
@@ -431,8 +460,8 @@ export function bindSearch() {
     count = total;
     refresh();
   }
-  function activate(index: number) {
-    const next = results.children[index] as HTMLAnchorElement | undefined;
+  function activate(index: number, { scroll }: { scroll: boolean }) {
+    const next = optionNodes[index];
     if (!next) return;
     active?.classList.remove("active");
     active?.setAttribute("aria-selected", "false");
@@ -440,7 +469,7 @@ export function bindSearch() {
     active.classList.add("active");
     active.setAttribute("aria-selected", "true");
     input.setAttribute("aria-activedescendant", active.id);
-    active.scrollIntoView({ block: "nearest", behavior: "instant" });
+    if (scroll) active.scrollIntoView({ block: "nearest", behavior: "instant" });
   }
   function result(
     row: Destination,
@@ -455,16 +484,25 @@ export function bindSearch() {
     link.setAttribute("aria-selected", "false");
     link.dataset.kind = row.kind;
     link.href = row.url;
+    const icon = createIconSvg(
+      row.kind === "quick" ? resultIcons.quick[row.title] : resultIcons[row.kind],
+      16,
+    );
+    icon.classList.add("result-icon");
     const title = document.createElement("strong");
     if (row.kind !== "quick") title.lang = "en";
     title.textContent = row.title;
-    const kind = document.createElement("small");
-    kind.className = "result-kind";
+    link.append(icon, title);
+    if ("count" in row) {
+      const kind = document.createElement("small");
+      kind.className = "result-kind";
+      link.append(kind);
+    }
     const cue = document.createElement("kbd");
     cue.className = "result-enter";
     cue.setAttribute("aria-hidden", "true");
-    cue.textContent = "Enter";
-    link.append(title, kind, cue);
+    cue.textContent = "↵ Enter";
+    link.append(cue);
     if (row.kind === "heading") link.dataset.level = String(row.level);
     if ("parentName" in row && row.parentName)
       title.textContent = row.parentName + " / " + row.title;
@@ -510,15 +548,34 @@ export function bindSearch() {
   function render(next: Destination[], query: string, preferredUrl?: string) {
     rows = next;
     const ranges: Range[] = [];
-    results.replaceChildren(
-      ...rows.map((row, index) => result(row, index, query, ranges)),
-    );
+    // Append directly. Removing groups from a fragment collapses live excerpt ranges.
+    let group: HTMLDivElement | undefined;
+    for (const [index, row] of rows.entries()) {
+      const key = "count" in row ? "topics" : row.kind;
+      if (!group || group.dataset.group !== key) {
+        group = document.createElement("div");
+        group.className = "result-group";
+        group.dataset.group = key;
+        group.setAttribute("role", "group");
+        const label = document.createElement("div");
+        label.className = "result-group-label";
+        label.id = "search-group-" + key;
+        label.dataset.groupLabel = groupLabels[key];
+        label.setAttribute("role", "presentation");
+        group.setAttribute("aria-labelledby", label.id);
+        group.append(label);
+        results.append(group);
+      }
+      const link = result(row, index, query, ranges);
+      optionNodes.push(link);
+      group.append(link);
+    }
     if (ranges.length)
       CSS.highlights.set("search-match", new Highlight(...ranges));
     const index = preferredUrl
       ? rows.findIndex((row) => row.url === preferredUrl)
       : 0;
-    activate(Math.max(0, index));
+    activate(Math.max(0, index), { scroll: true });
   }
 
   function offerSuggestions(query: string, scope?: CatalogItem[]) {
@@ -624,6 +681,18 @@ export function bindSearch() {
     schedule();
     input.focus();
   };
+  results.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch" || event.buttons !== 0 || composing) return;
+    const { clientX: x, clientY: y } = event;
+    // Keyboard scrolling can move another option under a stationary pointer.
+    const previous = lastPointer;
+    lastPointer = { x, y };
+    if (previous && Math.hypot(x - previous.x, y - previous.y) <= 1) return;
+    if (!(event.target instanceof Element)) return;
+    const link = event.target.closest<HTMLAnchorElement>('a[role="option"]');
+    if (link && link !== active)
+      activate(optionNodes.indexOf(link), { scroll: false });
+  });
   results.addEventListener("click", (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
       return;
@@ -684,19 +753,19 @@ export function bindSearch() {
     }
     if (event.target !== input) return;
     if (!active) return;
-    const index = Array.prototype.indexOf.call(results.children, active);
+    const index = optionNodes.indexOf(active);
     switch (event.key) {
       case "ArrowDown":
-        activate(index + 1);
+        activate(index + 1, { scroll: true });
         break;
       case "ArrowUp":
-        activate(index - 1);
+        activate(index - 1, { scroll: true });
         break;
       case "Home":
-        activate(0);
+        activate(0, { scroll: true });
         break;
       case "End":
-        activate(results.childElementCount - 1);
+        activate(optionNodes.length - 1, { scroll: true });
         break;
       case "Enter":
         active.click();
