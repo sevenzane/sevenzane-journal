@@ -1881,7 +1881,7 @@ test("tree chevrons disclose branches and labels navigate to overviews", async (
     const children = branch.locator(":scope > .branches");
     await expect(link).toHaveText(name);
     const nested = path === optimizationPath;
-    await expect(link.locator("svg")).toHaveCount(nested ? 0 : 1);
+    await expect(link.locator(":scope > svg")).toHaveCount(1);
     await expect(link).toHaveCSS("font-weight", nested ? "550" : "600");
     await expect(row.locator(".number")).toHaveText("2");
     await expect(button).toHaveAccessibleName("Toggle folder " + name);
@@ -3964,10 +3964,11 @@ test.describe("sticky workspace shell and ClientRouter", () => {
     ).toBe("284px");
     const railScroll = await page.evaluate(() => {
       const rail = document.getElementById("knowledge-sidebar")!;
-      rail.scrollTop = 140;
+      // Collapsing desktop tags to one row shortens the home rail's overflow.
+      rail.scrollTop = Math.min(140, rail.scrollHeight - rail.clientHeight);
       return rail.scrollTop;
     });
-    expect(railScroll).toBeGreaterThan(50);
+    expect(railScroll).toBeGreaterThan(0);
 
     // Home -> Articles via masthead nav.
     await page.locator('#nav a[href="/articles/"]').click();
@@ -4316,7 +4317,7 @@ test("knowledge rail keeps its own surface, doc icons and never overflows", asyn
         page.locator(".tree-head"),
         where,
       ).toHaveCSS("background-color", colors.sidebar);
-      // Article leaves carry the doc glyph; folders keep the folder glyph.
+      // Article leaves carry the doc glyph; every folder keeps a folder glyph.
       const leaves = tree.locator("a[data-post]");
       expect(await leaves.count(), where).toBeGreaterThan(0);
       expect(
@@ -4331,7 +4332,7 @@ test("knowledge rail keeps its own surface, doc icons and never overflows", asyn
       ).toHaveCount(1);
       await expect(
         tree.locator(`.branch-link[href="${optimizationPath}"] svg`),
-      ).toHaveCount(0);
+      ).toHaveCount(1);
       // Resting pills and controls stay quiet: soft fill, no gray box.
       const pill = tree.locator("[data-tree-tag]").first();
       await expect(pill, where).toHaveCSS("background-color", colors.subtle);

@@ -14,6 +14,7 @@ import {
   type CatalogItem,
 } from "./catalog";
 import { createStore } from "./storage";
+import { iconPaths } from "./icons";
 
 export function mountKnowledgeTree() {
   const root = document.documentElement;
@@ -253,28 +254,24 @@ export function mountKnowledgeTree() {
   const moreTags = tagBox.querySelector<HTMLButtonElement>(".tree-tags-more")!;
   let tagsExpanded = false;
   function renderTagToggle(hidden: number) {
-    moreTags.hidden = desktop.matches || (hidden === 0 && !tagsExpanded);
+    moreTags.hidden = hidden === 0 && !tagsExpanded;
     moreTags.setAttribute("aria-expanded", String(tagsExpanded));
     moreTags.textContent = tagsExpanded
       ? translate(currentLocale(), "fewerTags")
       : translate(currentLocale(), "moreTags", hidden);
   }
   function layoutTags() {
-    if (desktop.matches) {
-      for (const pill of tagPills) pill.hidden = false;
-      renderTagToggle(0);
-      return;
-    }
     for (const pill of tagPills) pill.hidden = false;
     moreTags.hidden = true;
     if (!tagsExpanded) {
       const first = tagPills[0]?.getBoundingClientRect().top ?? 0;
-      for (const pill of tagPills) {
+      const rowThreshold = first + (tagPills[0]?.offsetHeight ?? 0) / 2;
+      // Read all positions before toggling visibility to avoid reflow loops.
+      const tops = tagPills.map((pill) => pill.getBoundingClientRect().top);
+      tagPills.forEach((pill, index) => {
         const pressed = pill.getAttribute("aria-pressed") === "true";
-        pill.hidden =
-          !pressed &&
-          pill.getBoundingClientRect().top > first + pill.offsetHeight / 2;
-      }
+        pill.hidden = !pressed && tops[index] > rowThreshold;
+      });
     }
     renderTagToggle(tagPills.filter((pill) => pill.hidden).length);
   }
@@ -286,13 +283,26 @@ export function mountKnowledgeTree() {
     renderTagToggle(tagPills.filter((pill) => pill.hidden).length),
   );
   let tagFrame = 0;
-  window.addEventListener("resize", () => {
+  function scheduleTagLayout() {
     if (!tagFrame)
       tagFrame = requestAnimationFrame(() => {
         tagFrame = 0;
         layoutTags();
       });
-  });
+  }
+  window.addEventListener("resize", scheduleTagLayout);
+  // The persisted rail changes width both via the splitter and when the drawer
+  // opens; relayout the first tag row once per settled inline size.
+  let lastTagWidth = rail.clientWidth;
+  if ("ResizeObserver" in window) {
+    const tagObserver = new ResizeObserver((entries) => {
+      const width = entries[entries.length - 1]?.contentRect.width ?? rail.clientWidth;
+      if (Math.abs(width - lastTagWidth) < 1) return;
+      lastTagWidth = width;
+      scheduleTagLayout();
+    });
+    tagObserver.observe(rail);
+  }
   const postLinks = rail.querySelectorAll<HTMLAnchorElement>("[data-post]");
   const categoryLinks = new Map<string, HTMLAnchorElement>();
   for (const link of postLinks)
@@ -304,12 +314,20 @@ export function mountKnowledgeTree() {
     const path = folder.dataset.folderPath!;
     const branches = folder.querySelector<HTMLElement>(":scope > .branches")!;
     const twisty = folder.querySelector<HTMLButtonElement>(".twisty")!;
+    const folderPath = folder.querySelector<SVGPathElement>(
+      ":scope > .branch-row > .branch-link > svg > path",
+    )!;
     const number = folder.querySelector(".number")!;
     // Parent totals include all descendants, even when a child is collapsed.
     const links = branches.querySelectorAll<HTMLAnchorElement>("[data-post]");
     function expand(open: boolean) {
       branches.hidden = !open;
       twisty.setAttribute("aria-expanded", String(open));
+      folder.dataset.open = String(open);
+      folderPath.setAttribute(
+        "d",
+        iconPaths[open ? "folder-open" : "folder"],
+      );
     }
     return { folder, path, links, number, expand, twisty, branches };
   });

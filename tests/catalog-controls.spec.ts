@@ -1,4 +1,5 @@
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
+import { iconPaths } from "../src/lib/icons";
 
 const gradient = "/articles/gradient-descent/";
 const machineLearning = "/topics/categories/machine-learning/";
@@ -254,16 +255,27 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     await chooseTheme(page, theme);
     await openTree(page);
     const accent = await tokenColor(page, "accent");
-    const selectedBg = await tokenColor(page, "surface-selected");
-    const hoverBg = await tokenColor(page, "surface-hover");
+    const selectedBg = await tokenColor(page, "nav-selected");
+    const hoverBg = await tokenColor(page, "nav-hover");
+    const controlHoverBg = await tokenColor(page, "surface-hover");
     const ink = await tokenColor(page, "ink");
     const muted = await tokenColor(page, "muted");
+    expect(hoverBg).not.toBe(selectedBg);
+    expect(hoverBg).not.toBe(controlHoverBg);
 
     const rows = tree.locator('.branch-row[data-ancestor="true"]');
     await expect(rows).toHaveCount(3);
     for (const row of await rows.all()) {
       await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(row.locator(":scope > .branch-link")).toHaveCSS(
+        "color",
+        accent,
+      );
+      const ancestorLink = row.locator(":scope > .branch-link");
+      await ancestorLink.hover();
+      await expect(ancestorLink).toHaveCSS("background-color", hoverBg);
+      await expect(ancestorLink).toHaveCSS("color", accent);
+      await expect(ancestorLink.locator(":scope > svg")).toHaveCSS(
         "color",
         accent,
       );
@@ -280,7 +292,7 @@ test("tree hierarchy separates ancestor, current and series states", async ({
       document.body.append(probe);
       probe.style.borderInlineStartStyle = "solid";
       probe.style.borderInlineStartColor =
-        "color-mix(in srgb, var(--accent) 45%, var(--line))";
+        "var(--nav-ancestor-guide)";
       const value = getComputedStyle(probe).borderInlineStartColor;
       probe.remove();
       return value;
@@ -336,11 +348,11 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     await expect(idle.locator(":scope > svg")).toHaveCSS("color", ink);
     const headButton = tree.locator("#tree-reveal");
     await headButton.hover();
-    await expect(headButton).toHaveCSS("background-color", hoverBg);
+    await expect(headButton).toHaveCSS("background-color", controlHoverBg);
     await expect(headButton).toHaveCSS("color", ink);
     const tagButton = tree.locator('[data-tree-tag="deep-learning"]').first();
     await tagButton.hover();
-    await expect(tagButton).toHaveCSS("background-color", hoverBg);
+    await expect(tagButton).toHaveCSS("background-color", controlHoverBg);
     await expect(tagButton).toHaveCSS("color", ink);
     await page.mouse.move(2, 2);
   }
@@ -462,6 +474,208 @@ test("tree filter auto-expansion restores persisted collapsed folders", async ({
   ).toBe(stored);
 });
 
+test("folder icons toggle open and closed paths across tree controls", async ({
+  page,
+}) => {
+  const openD = iconPaths["folder-open"];
+  const closedD = iconPaths.folder;
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const top = treeBranch(tree, machineLearning);
+  const nested = treeBranch(tree, optimizationPath);
+  const other = treeBranch(tree, "/topics/categories/ai-agents/");
+  const iconD = (branch: Locator) =>
+    branch
+      .locator(":scope > .branch-row > .branch-link > svg > path")
+      .getAttribute("d");
+  const expectFolder = async (branch: Locator, open: boolean) => {
+    await expect(
+      branch.locator(":scope > .branch-row > .branch-link > svg"),
+    ).toHaveCount(1);
+    await expect(branch).toHaveAttribute("data-open", String(open));
+    expect(await iconD(branch)).toBe(open ? openD : closedD);
+  };
+
+  await expectFolder(top, true);
+  await expectFolder(nested, true);
+  await top.locator(":scope > .branch-row > .twisty").click();
+  await expectFolder(top, false);
+  await top.locator(":scope > .branch-row > .twisty").click();
+  await expectFolder(top, true);
+  await nested.locator(":scope > .branch-row > .twisty").click();
+  await expectFolder(nested, false);
+  await nested.locator(":scope > .branch-row > .twisty").click();
+  await expectFolder(nested, true);
+
+  await tree.locator("#tree-collapse-all").click();
+  for (const branch of [top, nested, other]) await expectFolder(branch, false);
+  expect(
+    await tree.locator(".branch-link > svg > path").evaluateAll(
+      (els, d) => els.every((el) => el.getAttribute("d") === d),
+      closedD,
+    ),
+  ).toBe(true);
+
+  await tree.locator("#tree-reveal").click();
+  await expectFolder(top, true);
+  await expectFolder(nested, true);
+  await expectFolder(other, false);
+
+  // Filter auto-expansion also syncs icons without rewriting saved state.
+  await tree.locator("#tree-collapse-all").click();
+  await tree.getByRole("searchbox").fill("gradient");
+  await expectFolder(top, true);
+  await expectFolder(nested, true);
+  await tree.locator("#tree-clear").click();
+  await expectFolder(top, false);
+
+  await treeBranch(tree, machineLearning)
+    .locator(":scope > .branch-row > .branch-link")
+    .click();
+  await expect(page).toHaveURL(machineLearning);
+  await openTree(page);
+  const currentBranch = treeBranch(tree, machineLearning).locator(
+    ":scope > .branch-row > .branch-link[aria-current='page']",
+  );
+  await expect(currentBranch).toHaveCSS(
+    "background-color",
+    await tokenColor(page, "nav-selected"),
+  );
+  await expect(currentBranch).toHaveCSS("font-weight", "650");
+  await expect(currentBranch.locator(":scope > svg")).toHaveCSS(
+    "color",
+    await tokenColor(page, "accent"),
+  );
+});
+
+test("desktop tags collapse to one row, keep selection, and relayout on resize", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("sidebar-width", "220"));
+  await page.reload();
+  const tree = page.locator("#knowledge-sidebar");
+  const more = tree.locator(".tree-tags-more");
+  const visiblePills = () => tree.locator("[data-tree-tag]:visible").count();
+  const singleRow = () =>
+    tree.locator("[data-tree-tag]:visible").evaluateAll((els) => {
+      const tops = els.map((el) => el.getBoundingClientRect().top);
+      return tops.length > 0 && Math.max(...tops) - Math.min(...tops) < 2;
+    });
+
+  await expect(tree).toHaveCSS("width", "220px");
+  await expect(more).toBeVisible();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  expect((await more.innerText()).trim()).toMatch(/^\+\d+ more$/);
+  expect(await visiblePills()).toBeLessThan(7);
+  expect(await visiblePills()).toBeGreaterThan(0);
+  expect(await singleRow()).toBe(true);
+
+  await more.click();
+  await expect(tree.locator("[data-tree-tag]:visible")).toHaveCount(7);
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(more).toHaveText("Show fewer");
+
+  // Selecting a later-row tag keeps it visible after collapsing again.
+  const last = tree.locator('[data-tree-tag="tool-use"]');
+  await last.click();
+  await more.click();
+  await expect(last).toBeVisible();
+  await expect(last).toHaveAttribute("aria-pressed", "true");
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await last.click();
+  await expect(last).toHaveAttribute("aria-pressed", "false");
+  expect(await visiblePills()).toBeLessThan(7);
+  await expect(more).toBeVisible();
+
+  const narrowCount = await visiblePills();
+  const resizeHandle = page.locator("#sidebar-resize");
+  await resizeHandle.focus();
+  await resizeHandle.press("End");
+  await expect(tree).toHaveCSS("width", "420px");
+  await expect
+    .poll(() => visiblePills(), { message: "wider rail fits more row-1 tags" })
+    .toBeGreaterThan(narrowCount);
+  expect(await singleRow()).toBe(true);
+  await resizeHandle.press("Home");
+  await expect(tree).toHaveCSS("width", "220px");
+  await expect.poll(() => visiblePills()).toBe(narrowCount);
+
+  await switchLanguage(page);
+  expect((await more.innerText()).trim()).toMatch(/^展开更多 \(\+\d+\)$/);
+  await more.click();
+  await expect(more).toHaveText("收起标签");
+  await expect(tree.locator("[data-tree-tag]:visible")).toHaveCount(7);
+  await switchLanguage(page);
+  await expect(more).toHaveText("Show fewer");
+
+  // The same collapse control works in the mobile drawer with touch targets.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#sidebar-toggle").click();
+  await expect(more).toBeVisible();
+  expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test("knowledge tree has zero horizontal overflow across widths and themes", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  for (const width of [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await closeTree(page);
+    for (const theme of ["light", "dark"] as const) {
+      await chooseTheme(page, theme);
+      for (const railWidth of [220, 268, 420]) {
+        await page.evaluate(
+          (w) =>
+            document.documentElement.style.setProperty("--sidebar-width", `${w}px`),
+          railWidth,
+        );
+        const tree = page.locator("#knowledge-sidebar");
+        await expect(tree).toHaveCSS("width", `${railWidth}px`);
+        const metrics = await tree.evaluate((rail) => {
+          const right = rail.getBoundingClientRect().right;
+          const protruding = Array.from(
+            rail.querySelectorAll<HTMLElement>(
+              ".branch-row, .branch-link, [data-post]",
+            ),
+          ).filter(
+            (el) =>
+              el.getClientRects().length > 0 &&
+              el.getBoundingClientRect().right > right + 1,
+          ).length;
+          return {
+            overflow: rail.scrollWidth > rail.clientWidth,
+            protruding,
+          };
+        });
+        expect(metrics.overflow, `${width}/${theme}/${railWidth}px rail`).toBe(
+          false,
+        );
+        expect(metrics.protruding).toBe(0);
+        await fits(page);
+      }
+    }
+  }
+
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const theme of ["light", "dark"] as const) {
+      await closeTree(page);
+      await chooseTheme(page, theme);
+      await openTree(page);
+      const tree = page.locator("#knowledge-sidebar");
+      expect(
+        await tree.evaluate((rail) => rail.scrollWidth <= rail.clientWidth),
+        `${width}/${theme} drawer`,
+      ).toBe(true);
+      await fits(page);
+    }
+  }
+});
+
 test("facets use tab-like categories, light tag chips, counts and AND hint", async ({
   page,
 }) => {
@@ -569,6 +783,9 @@ test("knowledge rail fits 220px and 420px with localized tree controls", async (
       await page.reload();
     }
     await expect(tree).toHaveCSS("width", `${width}px`);
+    const toolbarSvg = tree.locator("#tree-collapse-all svg");
+    await expect(toolbarSvg).toHaveCSS("width", "18px");
+    await expect(toolbarSvg).toHaveCSS("height", "18px");
     expect(
       await tree.evaluate((el) => el.scrollWidth <= el.clientWidth),
       `${width}px rail`,

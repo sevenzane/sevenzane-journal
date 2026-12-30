@@ -204,6 +204,8 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
 <style>
   #knowledge-sidebar {
     width: 100%;
+    container-type: inline-size;
+    container-name: tree;
     background: var(--surface-sidebar);
     color: var(--ink);
     font: 450 0.82rem/1.45 var(--sans);
@@ -288,6 +290,11 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out),
       transform var(--dur-press) var(--ease-out);
+  }
+  .tree-head button :global(svg) {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.7;
   }
   label {
     display: block;
@@ -387,6 +394,12 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     border-color: var(--accent);
     background: var(--accent);
     color: var(--paper);
+  }
+  .tree-tags button.tree-tags-more {
+    color: var(--accent);
+    background: transparent;
+    border: 1px dashed var(--border-control);
+    font-weight: 550;
   }
   #tree-summary {
     margin: 0;
@@ -569,11 +582,6 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
       flex: none;
       padding-inline: 0.65rem;
       font-size: 0.82rem;
-    }
-    .tree-tags-more {
-      color: var(--accent);
-      background: transparent;
-      border: 1px dashed var(--border-control);
     }
     .tree-group {
       margin-top: 0.8rem;
