@@ -10,23 +10,26 @@ interface Gesture {
   moved: boolean;
   cancelled: boolean;
   onPrimary: boolean;
+  selectionOnDown: string;
   completedUp: boolean;
 }
 
-function hasSelectionInCard(card: HTMLElement): boolean {
+function selectionInCard(card: HTMLElement): string {
   const sel = window.getSelection();
-  if (!sel || sel.isCollapsed || sel.rangeCount === 0) return false;
+  if (!sel || sel.isCollapsed) return "";
+  const parts: string[] = [];
   for (let i = 0; i < sel.rangeCount; i++) {
     const range = sel.getRangeAt(i);
-    if (
-      !range.collapsed &&
-      range.toString().trim().length > 0 &&
-      range.intersectsNode(card)
-    ) {
-      return true;
+    if (!range.collapsed && range.intersectsNode(card)) {
+      const text = range.toString().trim();
+      if (text) parts.push(text);
     }
   }
-  return false;
+  return parts.join("\n");
+}
+
+function hasSelectionInCard(card: HTMLElement): boolean {
+  return selectionInCard(card).length > 0;
 }
 
 function eligible(event: MouseEvent) {
@@ -90,6 +93,7 @@ export function bindCardInteractions() {
       moved: false,
       cancelled: false,
       onPrimary,
+      selectionOnDown: selectionInCard(card),
       completedUp: false,
     };
     if (!onPrimary) card.dataset.cardPressed = "true";
@@ -131,7 +135,13 @@ export function bindCardInteractions() {
         !g.moved &&
         !g.cancelled &&
         activePointers.size === 0;
-      if (!validPrimary || hasSelectionInCard(card)) {
+      // WebKit can leave an earlier selection intact on a clean headline click.
+      const currentSelection = selectionInCard(card);
+      if (
+        !validPrimary ||
+        (currentSelection.length > 0 &&
+          (event.detail > 1 || currentSelection !== g.selectionOnDown))
+      ) {
         event.preventDefault();
         event.stopPropagation();
       }

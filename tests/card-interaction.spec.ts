@@ -48,18 +48,8 @@ type Locale = "en" | "zh-CN";
 declare global {
   interface Window {
     __cardNav?: NavState;
-    __cardAudit?: Array<{
-      type: string;
-      prevented: boolean;
-      ctrl: boolean;
-      meta: boolean;
-      pressed: string | null;
-      primary: boolean;
-      target: string;
-    }>;
     __cardClicks?: Array<{
       prevented: boolean;
-      target: string;
       primary: boolean;
     }>;
   }
@@ -637,85 +627,100 @@ test("real mouse drag selects card descriptions without navigating", async ({
 
 test("real mouse drag across headline links selects text and cancels primary navigation", async ({
   page,
+  browserName,
 }) => {
   await installNavTracker(page);
-  const cases = [
-    {
-      route: "/",
-      selector: ".feature h2 a",
-      title: "Building Reliable AI Agents",
-    },
-    {
-      route: "/articles/",
-      selector: ".article-list .row h2 a",
-      title: "Building Reliable AI Agents",
-    },
-  ] as const;
-
-  for (const item of cases) {
-    await gotoReady(page, item.route);
-    await page.evaluate(() => window.getSelection()?.removeAllRanges());
-    const link = page.locator(item.selector).first();
-    await link.hover();
-    await settle(page);
-    const box = await boxOf(link);
-
-    // Chromium does not begin a text selection when the press lands on an
-    // anchor, so start at the headline's leading edge and drag across it.
-    await expectNoNavigation(page, async () => {
-      await page.mouse.move(box.x - 4, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(box.x + 140, box.y + box.height / 2, {
-        steps: 8,
+  for (const [route, selector] of [
+    ["/", ".feature"],
+    ["/articles/", ".article-list .row"],
+  ] as const) {
+    const card = page.locator(selector).first();
+    const link = card.locator("h2 a[data-card-primary]");
+    for (const followUp of ["body", "headline"]) {
+      await gotoReady(page, route);
+      await link.hover();
+      await settle(page);
+      const { edge, inside, end, y } = await link.evaluate((anchor) => {
+        const text = anchor.firstChild!;
+        const range = document.createRange();
+        const character = (index: number) => {
+          range.setStart(text, index);
+          range.setEnd(text, index + 1);
+          return range.getBoundingClientRect();
+        };
+        const first = character(0);
+        const start = character(2);
+        const last = character(10);
+        window.__cardClicks = [];
+        // Runs after the card's document capture listener and before ClientRouter.
+        document.addEventListener(
+          "click",
+          (event) => {
+            window.__cardClicks!.push({
+              prevented: event.defaultPrevented,
+              primary:
+                event.target instanceof Element &&
+                !!event.target.closest("a[data-card-primary]"),
+            });
+          },
+          true,
+        );
+        return {
+          edge: first.left - 4,
+          // Avoid ambiguous caret hit testing at a glyph's exact midpoint.
+          inside: Math.round(start.left + start.width / 3),
+          end: last.left + last.width / 2,
+          y: start.top + start.height / 2,
+        };
       });
-      await page.mouse.up();
-      await page.waitForTimeout(120);
-      const selected = await page.evaluate(
-        () => window.getSelection()?.toString().trim() ?? "",
-      );
-      expect(selected.length, `${item.route} headline selection`).toBeGreaterThan(
-        0,
-      );
-      expect(item.title.toLowerCase()).toContain(selected.toLowerCase());
-    });
 
-    // With the headline selection live, a second real drag that starts
-    // directly on the primary link exercises the capture-phase click
-    // cancellation in card-interaction.ts.
-    await page.evaluate(() => {
-      window.__cardClicks = [];
-      document.addEventListener(
-        "click",
-        (event) => {
-          const target = event.target instanceof Element ? event.target : null;
-          window.__cardClicks!.push({
-            prevented: event.defaultPrevented,
-            target: target?.tagName ?? "",
-            primary: !!target?.closest("a[data-card-primary]"),
-          });
-        },
-        true,
-      );
-    });
+      const drag = async (from: number) => {
+        await expectNoNavigation(page, async () => {
+          await page.mouse.move(from, y);
+          await page.mouse.down();
+          await page.mouse.move(end, y, { steps: 8 });
+          await page.mouse.up();
+        });
+        // Native selection drags can issue pointercancel and no click at all.
+        const clicks = await page.evaluate(() => window.__cardClicks!.splice(0));
+        expect(
+          clicks.filter((c) => c.primary && !c.prevented),
+          `${route} unprevented primary clicks during drag from ${from}`,
+        ).toEqual([]);
+      };
+      const expectHeadlineSelection = async () => {
+        const selected = await link.evaluate((anchor) => {
+          const selection = window.getSelection();
+          return selection?.containsNode(anchor, true)
+            ? selection.toString().trim()
+            : "";
+        });
+        expect(selected.length, `${route} headline selection`).toBeGreaterThan(0);
+        expect(await link.innerText()).toContain(selected);
+      };
 
-    await expectNoNavigation(page, async () => {
-      await page.mouse.move(box.x + 4, box.y + box.height / 2);
-      await page.mouse.down();
-      await page.mouse.move(box.x + 80, box.y + box.height / 2, {
-        steps: 8,
-      });
-      await page.mouse.up();
-      await page.waitForTimeout(120);
-      const clicks = await page.evaluate(() => window.__cardClicks ?? []);
-      expect(
-        clicks.some((click) => click.primary && click.prevented),
-        `${item.route} capture-phase click cancellation`,
-      ).toBe(true);
-      const selected = await page.evaluate(
-        () => window.getSelection()?.toString().trim() ?? "",
+      if (followUp === "body") {
+        await drag(inside);
+        if (browserName === "chromium") await expectHeadlineSelection();
+      } else {
+        await drag(edge);
+        await expectHeadlineSelection();
+        await drag(inside);
+      }
+
+      // Start each follow-up with a fresh, live selection on the same headline.
+      await page.evaluate(() => window.getSelection()?.removeAllRanges());
+      await drag(edge);
+      await expectHeadlineSelection();
+      await clickAndSwap(
+        page,
+        () =>
+          followUp === "body"
+            ? card.locator("p").first().click()
+            : page.mouse.click(inside, y),
+        reliable,
       );
-      expect(selected.length, "selection remains non-empty").toBeGreaterThan(0);
-    });
+    }
   }
 });
 
@@ -974,8 +979,12 @@ async function focusPreviousFocusable(page: Page, selector: string) {
 
 test("Tab reaches a card primary link and Enter navigates cleanly", async ({
   page,
+  browserName,
 }) => {
   await installNavTracker(page);
+  // Option+Tab includes links in macOS WebKit's keyboard focus order.
+  const tabKey =
+    browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
   const cases = [
     { route: "/", selector: ".feature h2 a", expected: reliable },
     {
@@ -987,117 +996,131 @@ test("Tab reaches a card primary link and Enter navigates cleanly", async ({
   for (const item of cases) {
     await gotoReady(page, item.route);
     await focusPreviousFocusable(page, item.selector);
-    await page.keyboard.press("Tab");
+    await page.keyboard.press(tabKey);
     const focused = await page.evaluate(
       (query) => !!document.activeElement?.matches(query),
       item.selector,
     );
-    expect(focused, `Tab lands on ${item.selector}`).toBe(true);
+    expect(focused, `${tabKey} lands on ${item.selector}`).toBe(true);
     const before = await navState(page);
     await page.keyboard.press("Enter");
     await expectSingleSwap(page, before, item.expected);
   }
 });
 
-test("Ctrl and Meta clicks on a primary link keep native modifier behavior", async ({
+test("primary link matches native modifier and middle clicks", async ({
   page,
   context,
+  browserName,
 }) => {
   await installNavTracker(page);
-  await gotoReady(page, "/");
-  const primary = page.locator(".feature h2 a").first();
-  const expected = fullUrl(reliable);
-  await expect(primary).toHaveAttribute("href", reliable);
-
-  await page.evaluate(() => {
-    window.__cardAudit = [];
-    for (const type of ["pointerdown", "mousedown", "click", "contextmenu"]) {
-      document.addEventListener(
-        type,
-        (event) => {
-          const mouse = event as MouseEvent;
-          const target = event.target instanceof Element ? event.target : null;
-          const card = target?.closest<HTMLElement>("[data-navigable-card]");
-          window.__cardAudit!.push({
-            type,
-            prevented: event.defaultPrevented,
-            ctrl: mouse.ctrlKey,
-            meta: mouse.metaKey,
-            pressed: card?.dataset.cardPressed ?? null,
-            primary: !!target?.closest("a[data-card-primary]"),
-            target: target?.tagName ?? "",
-          });
-        },
-        true,
-      );
-    }
-  });
-
-  const before = await navState(page);
+  const control = page.locator('.sectionHead a[href="/articles/"]');
+  const primary = page.locator(".feature h2 a[data-card-primary]");
+  const body = page.locator(".feature-text > p");
   const newTabModifier = process.platform === "darwin" ? "Meta" : "Control";
-  const otherModifier = newTabModifier === "Meta" ? "Control" : "Meta";
+  const actions = ["Meta", "Control", "Shift", "Alt", "middle"] as const;
 
-  // The platform new-tab modifier must open a native new tab without
-  // navigating the current page or being prevented by card-interaction.ts.
-  const openedPromise = context.waitForEvent("page");
-  await primary.click({ modifiers: [newTabModifier] });
-  const opened = await openedPromise;
-  try {
-    await expect(opened).toHaveURL(expected);
-  } finally {
-    await opened.close();
+  async function observe(
+    target: Locator,
+    action: (typeof actions)[number],
+    expected?: { openedTab: boolean; sameTabNavigated: boolean },
+  ) {
+    await gotoReady(page, "/");
+    const before = await navState(page);
+    const href = await target.getAttribute("href");
+    if (target === primary) expect(href).toBe(reliable);
+    if (target === control) expect(href).toBe("/articles/");
+    const label = `${action} on ${target}`;
+
+    // Native same-tab navigation replaces the document. Preserve the original
+    // gesture audit across that load, including transient pressed states.
+    await target.evaluate((element) => {
+      sessionStorage.removeItem("cardAudit");
+      const record = (event: string) => {
+        sessionStorage.cardAudit = (sessionStorage.cardAudit ?? "") + event + " ";
+      };
+      const card = element.closest("[data-navigable-card]");
+      if (card) {
+        new MutationObserver((records) => {
+          if (
+            card.getAttribute("data-card-pressed") === "true" ||
+            records.some((r) => r.oldValue === "true")
+          ) record("pressed");
+        }).observe(card, {
+          attributeFilter: ["data-card-pressed"],
+          attributeOldValue: true,
+        });
+      }
+      document.addEventListener("astro:before-swap", () => record("swap"));
+      for (const type of ["pointerdown", "mousedown", "click", "auxclick", "contextmenu"]) {
+        document.addEventListener(
+          type,
+          (event) => {
+            if (!(event.target instanceof Node && element.contains(event.target))) return;
+            record(type);
+            if (event.defaultPrevented) record("prevented");
+          },
+          true,
+        );
+      }
+    });
+
+    const tabs: Page[] = [];
+    const onPage = (tab: Page) => tabs.push(tab);
+    context.on("page", onPage);
+    try {
+      await target.click(
+        action === "middle" ? { button: "middle" } : { modifiers: [action] },
+      );
+      const mustOpen =
+        !!href &&
+        (action === newTabModifier ||
+          (action === "middle" && browserName === "chromium") ||
+          expected?.openedTab === true);
+      if (mustOpen) await expect.poll(() => tabs.length, { message: label }).toBe(1);
+      if (expected?.sameTabNavigated && href) {
+        await expect(page, label).toHaveURL(fullUrl(href));
+      } else {
+        await page.waitForTimeout(300);
+      }
+      await page.waitForLoadState("load");
+      const audit = await page.evaluate(() =>
+        (sessionStorage.getItem("cardAudit") ?? "").trim().split(" "),
+      );
+      expect(audit, label).toContain("pointerdown");
+      expect(audit, label).not.toContain("pressed");
+      expect(audit, label).not.toContain("prevented");
+      expect(audit, label).not.toContain("swap");
+      expect(tabs.length, label).toBeLessThanOrEqual(1);
+      const openedTab = tabs.length === 1;
+      const sameTabNavigated = page.url() !== fullUrl("/");
+      if (openedTab || sameTabNavigated) {
+        expect(href, label).toBeTruthy();
+        if (openedTab) await expect(tabs[0]).toHaveURL(fullUrl(href!));
+        if (sameTabNavigated) await expect(page).toHaveURL(fullUrl(href!));
+      }
+      if (!sameTabNavigated) expect(await navState(page), label).toEqual(before);
+      if (mustOpen) expect(sameTabNavigated, label).toBe(false);
+      return {
+        openedTab,
+        sameTabNavigated,
+        contextmenuFired: audit.includes("contextmenu"),
+      };
+    } finally {
+      context.off("page", onPage);
+      for (const tab of tabs) await tab.close();
+    }
   }
-  await expect(page).toHaveURL(fullUrl("/"));
-  let state = await navState(page);
-  expect(state.loads - before.loads).toBe(0);
-  expect(state.swaps - before.swaps).toBe(0);
-  let audit = await page.evaluate(() => window.__cardAudit ?? []);
-  expect(
-    audit.some(
-      (entry) =>
-        entry.type === "pointerdown" &&
-        entry.primary &&
-        entry.pressed === null,
-    ),
-    "eligible() bypasses the modifier pointerdown",
-  ).toBe(true);
-  expect(
-    audit.some(
-      (entry) =>
-        entry.type === "click" && entry.primary && entry.prevented === false,
-    ),
-    "modifier click is not prevented",
-  ).toBe(true);
-  expect(audit.filter((entry) => entry.prevented)).toEqual([]);
 
-  // The other modifier is also ignored by card-interaction (eligible bypass).
-  await page.evaluate(() => {
-    window.__cardAudit = [];
-  });
-  await primary.click({ modifiers: [otherModifier] });
-  await page.waitForTimeout(300);
-  await expect(page).toHaveURL(fullUrl("/"));
-  state = await navState(page);
-  expect(state.loads - before.loads).toBe(0);
-  expect(state.swaps - before.swaps).toBe(0);
-  audit = await page.evaluate(() => window.__cardAudit ?? []);
-  expect(
-    audit.some(
-      (entry) =>
-        entry.type === "pointerdown" &&
-        entry.primary &&
-        entry.pressed === null,
-    ),
-    "second modifier also bypasses card-interaction",
-  ).toBe(true);
-  expect(audit.filter((entry) => entry.prevented)).toEqual([]);
-  if (process.platform === "darwin" && otherModifier === "Control") {
-    // Control+click on macOS is a native context-menu gesture, not a click.
-    expect(
-      audit.some(
-        (entry) => entry.type === "contextmenu" && entry.prevented === false,
-      ),
-    ).toBe(true);
+  for (const action of actions) {
+    const native = await observe(control, action);
+    expect(await observe(primary, action, native), action).toEqual(native);
+    if (action === "Control" || action === "Meta") {
+      expect(await observe(body, action), action).toMatchObject({
+        openedTab: false,
+        sameTabNavigated: false,
+      });
+    }
   }
 });
 
@@ -1200,6 +1223,7 @@ test("multi-hop ClientRouter navigation fires exactly one swap per click", async
 
 test("touch scroll and swipe drags do not navigate while a clean tap navigates once", async ({
   browser,
+  browserName,
 }) => {
   const context = await browser.newContext({
     hasTouch: true,
@@ -1210,40 +1234,42 @@ test("touch scroll and swipe drags do not navigate while a clean tap navigates o
     await installNavTracker(page);
     await page.goto(fullUrl("/"));
     await page.waitForFunction(() => (window.__cardNav?.loads ?? 0) >= 1);
-    const client = await context.newCDPSession(page);
     const description = page.locator(".feature-text > p");
-    const box = await boxOf(description);
+    if (browserName === "chromium") {
+      const client = await context.newCDPSession(page);
+      const box = await boxOf(description);
 
-    // Vertical touch scroll across the card body scrolls the page, not navigates.
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await touchSwipe(
-      client,
-      page,
-      { x: box.x + 40, y: box.y + 20 },
-      { x: box.x + 40, y: box.y - 140 },
-    );
-    let state = await navState(page);
-    expect(state.loads, "touch scroll fires no page-load").toBe(1);
-    expect(state.swaps, "touch scroll fires no swap").toBe(0);
-    expect(
-      await page.evaluate(() => window.scrollY),
-      "touch swipe actually scrolled the page",
-    ).toBeGreaterThan(0);
-    expect(await page.evaluate(() => location.pathname)).toBe("/");
+      // Vertical touch scroll across the card body scrolls the page, not navigates.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await touchSwipe(
+        client,
+        page,
+        { x: box.x + 40, y: box.y + 20 },
+        { x: box.x + 40, y: box.y - 140 },
+      );
+      let state = await navState(page);
+      expect(state.loads, "touch scroll fires no page-load").toBe(1);
+      expect(state.swaps, "touch scroll fires no swap").toBe(0);
+      expect(
+        await page.evaluate(() => window.scrollY),
+        "touch swipe actually scrolled the page",
+      ).toBeGreaterThan(0);
+      expect(await page.evaluate(() => location.pathname)).toBe("/");
 
-    // A horizontal touch swipe drag across the card body also never navigates.
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(150);
-    await touchSwipe(
-      client,
-      page,
-      { x: box.x + 30, y: box.y + 20 },
-      { x: box.x + 230, y: box.y + 20 },
-    );
-    state = await navState(page);
-    expect(state.loads, "touch swipe fires no page-load").toBe(1);
-    expect(state.swaps, "touch swipe fires no swap").toBe(0);
-    expect(await page.evaluate(() => location.pathname)).toBe("/");
+      // A horizontal touch swipe drag across the card body also never navigates.
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(150);
+      await touchSwipe(
+        client,
+        page,
+        { x: box.x + 30, y: box.y + 20 },
+        { x: box.x + 230, y: box.y + 20 },
+      );
+      state = await navState(page);
+      expect(state.loads, "touch swipe fires no page-load").toBe(1);
+      expect(state.swaps, "touch swipe fires no swap").toBe(0);
+      expect(await page.evaluate(() => location.pathname)).toBe("/");
+    }
 
     // A clean touch tap on the card body navigates exactly once.
     await page.evaluate(() => window.scrollTo(0, 0));

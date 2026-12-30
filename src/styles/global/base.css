@@ -72,6 +72,8 @@ nav [aria-current],
 }
 [data-navigable-card] a[data-card-primary] {
   -webkit-user-drag: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
 button,
 summary {
