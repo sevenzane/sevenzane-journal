@@ -1400,3 +1400,163 @@ test("F13 simulator craft, primary contrast and status surfaces hold in both the
 
   await fits(page);
 });
+
+async function navigationTokens(page: Page) {
+  return page.evaluate(() => {
+    const read = (property: string, value: string, target = property) => {
+      const probe = document.createElement("span");
+      probe.style.position = "absolute";
+      probe.style.visibility = "hidden";
+      probe.style.setProperty(property, value);
+      document.body.append(probe);
+      const resolved = getComputedStyle(probe).getPropertyValue(target).trim();
+      probe.remove();
+      return resolved;
+    };
+    return {
+      hover: read("background-color", "var(--nav-hover)"),
+      selected: read("background-color", "var(--nav-selected)"),
+      selectedBar: read("background-color", "var(--nav-selected-bar)"),
+      ancestorGuide: read(
+        "border",
+        "1px solid var(--nav-ancestor-guide)",
+        "border-top-color",
+      ),
+      guideMix: read(
+        "border",
+        "1px solid color-mix(in srgb, var(--accent) 45%, var(--line))",
+        "border-top-color",
+      ),
+      surfaceHover: read("background-color", "var(--surface-hover)"),
+      surfaceSelected: read("background-color", "var(--surface-selected)"),
+      accent: read("background-color", "var(--accent)"),
+      ink: read("color", "var(--ink)"),
+      sidebar: read("background-color", "var(--surface-sidebar)"),
+      elevated: read("background-color", "var(--surface-elevated)"),
+    };
+  });
+}
+
+function compositeOver(foreground: string, background: string) {
+  const [fr, fg, fb, fa] = parseColorComponents(foreground);
+  const [br, bg, bb] = parseColorComponents(background);
+  return [
+    fr * fa + br * (1 - fa),
+    fg * fa + bg * (1 - fa),
+    fb * fa + bb * (1 - fa),
+  ] as [number, number, number];
+}
+
+function colorLuminance([r, g, b]: [number, number, number]) {
+  const channel = (value: number) => {
+    const c = value / 255;
+    return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function colorContrast(
+  foreground: [number, number, number],
+  background: [number, number, number],
+) {
+  const a = colorLuminance(foreground);
+  const b = colorLuminance(background);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+test("F1 nav hover/selected tokens, non-wrapping keycaps and vertical collapse icon hold in both themes", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(gradient);
+  for (const theme of ["light", "dark"] as const) {
+    await chooseTheme(page, theme);
+    const tokens = await navigationTokens(page);
+    const hover = parseColorComponents(tokens.hover);
+
+    // --nav-hover is a non-empty translucent tint, distinct from the selected fill.
+    expect(tokens.hover).not.toBe("");
+    expect(tokens.hover).not.toContain("var(");
+    expect(hover[3]).toBeGreaterThan(0);
+    expect(hover[3]).toBeLessThan(1);
+    expect(tokens.hover).not.toBe(tokens.selected);
+    expect(tokens.hover).not.toBe(tokens.surfaceSelected);
+    expect(tokens.selected).toBe(tokens.surfaceSelected);
+    expect(tokens.selectedBar).toBe(tokens.accent);
+    expect(tokens.ancestorGuide).toBe(tokens.guideMix);
+
+    // Hovered ink keeps >= 4.5:1 on both navigation surfaces after compositing.
+    const ink = parseColorComponents(tokens.ink);
+    const inkRgb = [ink[0], ink[1], ink[2]] as [number, number, number];
+    for (const surface of [tokens.sidebar, tokens.elevated]) {
+      const ratio = colorContrast(inkRgb, compositeOver(tokens.hover, surface));
+      expect(
+        ratio,
+        `${theme} --nav-hover --ink contrast on ${surface}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+
+    // Collapse-all paints the vertical hierarchy collapse glyph, not side bars.
+    const collapsePath = page.locator("#tree-collapse-all svg path");
+    await expect(collapsePath).toHaveAttribute(
+      "d",
+      "M7 4l5 5 5-5M7 20l5-5 5 5",
+    );
+    expect(await collapsePath.getAttribute("d")).not.toContain("M6 4v16");
+
+    // Global keycaps never wrap mid-word despite body overflow-wrap: anywhere.
+    // A normal-flow probe sees the rule's inline-flex; flex-item keycaps are
+    // blockified by layout but keep the same alignment and no-wrap properties.
+    const globalKeycap = await page.evaluate(() => {
+      const kbd = document.createElement("kbd");
+      kbd.textContent = "⌘ K";
+      document.body.append(kbd);
+      const css = getComputedStyle(kbd);
+      const style = {
+        display: css.display,
+        alignItems: css.alignItems,
+        justifyContent: css.justifyContent,
+        gap: css.gap,
+        whiteSpace: css.whiteSpace,
+        overflowWrap: css.overflowWrap,
+        wordBreak: css.wordBreak,
+        flexShrink: css.flexShrink,
+      };
+      kbd.remove();
+      return style;
+    });
+    expect(globalKeycap).toEqual({
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "4px",
+      whiteSpace: "nowrap",
+      overflowWrap: "normal",
+      wordBreak: "normal",
+      flexShrink: "0",
+    });
+
+    const expectKeycapNoWrap = async (keycap: Locator) => {
+      await expect(keycap).toHaveCSS("align-items", "center");
+      await expect(keycap).toHaveCSS("justify-content", "center");
+      await expect(keycap).toHaveCSS("gap", "4px");
+      await expect(keycap).toHaveCSS("white-space", "nowrap");
+      await expect(keycap).toHaveCSS("overflow-wrap", "normal");
+      await expect(keycap).toHaveCSS("word-break", "normal");
+      await expect(keycap).toHaveCSS("flex-shrink", "0");
+    };
+    const keycap = page.locator("#open kbd");
+    await expect(keycap).toBeVisible();
+    await expectKeycapNoWrap(keycap);
+
+    await page.locator("#reading-toggle").click();
+    await expect(page.locator("#reading-panel")).toBeVisible();
+    const readingKeycap = page.locator("#reading-focus kbd");
+    await expect(readingKeycap).toBeVisible();
+    await expectKeycapNoWrap(readingKeycap);
+    await page.locator("#reading-close").click();
+    await expect(page.locator("#reading-panel")).toBeHidden();
+    await page.mouse.move(2, 2);
+  }
+  await fits(page);
+});
