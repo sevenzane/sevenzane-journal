@@ -70,7 +70,7 @@ Slot: short Markdown/MDX prose or inline emphasis. Renders `<aside class="panel 
 | `intuition` | `string` | yes | Plain-language intuition sentence. |
 | `takeaway` | `string` | yes | Rendered after the component's static English label `"Takeaway"`. |
 
-Slot: optional formal definition, equation or supporting note placed between the intuition and takeaway. Renders `<div class="panel">`.
+Place a formal definition, equation or supporting note in the MDX slot between the intuition and takeaway. Follow the [mathematical typesetting standard](../AGENTS.md#mathematical-typesetting). Both `$...$` and `$$...$$` support `\frac{...}{...}`. Keep even a compound fraction inline when it reads well, or display a formula for emphasis. Never flatten a fraction into slash notation.
 
 ## 3. ComparisonTable
 
@@ -81,6 +81,10 @@ Slot: optional formal definition, equation or supporting note placed between the
 | `headers` | `string[]` | yes | Column headers rendered as `<th scope="col">`. |
 | `rows` | `string[][]` | yes | Each row array must match `headers.length`. First cell renders `<th scope="row">`, remaining cells `<td>`. |
 | `caption` | `string` | yes | Accessible `<caption>` describing what is compared. |
+
+All header, row and caption strings support inline `$...$` math. For example, write `rows={[["$0 < \\eta a < 1$", "Decreases"]]}`. Double backslashes in JavaScript strings, including arrays. In a quoted MDX attribute, use a single backslash as in `caption="Values of $f(x)=\frac{x^2}{2}$"`.
+
+`renderInlineMath` in `src/lib/inline-math.ts` renders these strings and the KnowledgeCheck fields with KaTeX at build time. Plain text is HTML-escaped. Invalid TeX fails the build. Use `\$` for a literal dollar and keep spaces outside the delimiters. Put display equations in the surrounding MDX.
 
 Wrapped in `.table-wrap` for bounded horizontal scrolling with a zero-JS scroll cue; cleared in print. Keep cell strings concise and put long discussion in prose.
 
@@ -157,6 +161,8 @@ interface Props {
   lang?: string;     // authored content language, default "en"
 }
 ```
+
+The `question`, `options[].text`, `hint` and `explanation` fields support [inline math](#3-comparisontable) without client JavaScript. Give formula choices a short text label, for example `{ text: "A. $\\eta = 1$" }`, so each radio has an accessible name even when a reader skips MathML.
 
 Render-time validation (throws a descriptive `Error` that fails the page build/render rather than shipping a broken quiz):
 - `options` must be an array of 2–6 items and each `option.text` must be nonempty.

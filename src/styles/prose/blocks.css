@@ -58,8 +58,16 @@
 [data-theme="dark"] .astro-code span[style*="--shiki-dark:#6a737d" i] {
   --shiki-dark: #9198a1 !important;
 }
-.katex {
+.prose .katex {
+  font-size: 1.08em;
   overflow-wrap: normal;
+}
+/* Reserve the full height of an inline fraction on its own line of text.
+   Keep KaTeX's baseline and internal script sizes proportional. */
+.prose :not(.katex-display) > .katex:has(.mfrac) {
+  display: inline-block;
+  vertical-align: baseline;
+  padding: 0.08em 0.1em;
 }
 .prose .katex-display {
   max-width: 100%;
@@ -67,7 +75,8 @@
   padding: 0.45rem 0;
   overflow-x: auto;
 }
-.katex-display > .katex {
+.prose .katex-display > .katex {
+  font-size: 1.12em;
   /* Keep the start of a centered, oversized equation within scroll reach. */
   min-width: max-content;
 }
@@ -282,8 +291,28 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
   margin: 0.4rem 0 1rem;
 }
 /* Keep dropdown labels in the interface face instead of the reader serif. */
-.simulator .select-trigger {
+.simulator .select-trigger,
+.simulator .select-panel {
   font-family: var(--sans);
+  font-size: calc(0.9rem * var(--font-scale));
+}
+.simulator .objective var {
+  font-family: KaTeX_Math, var(--serif);
+  font-style: italic;
+}
+.sim-frac {
+  display: inline-grid;
+  vertical-align: middle;
+  text-align: center;
+  font: 0.96em/1.1 KaTeX_Main, var(--serif);
+  white-space: nowrap;
+}
+.sim-frac > :first-child {
+  padding: 0 0.14em 0.08em;
+  border-bottom: 1px solid currentColor;
+}
+.sim-frac > :last-child {
+  padding-top: 0.08em;
 }
 .simulator .controls {
   display: grid;

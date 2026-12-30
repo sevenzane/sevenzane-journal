@@ -63,24 +63,43 @@ verify heading fragments (`#section-id`) exist.
 ## Second section
 
 Use H3 subsections when a section splits into distinct parts. Prefer Markdown
-tables for simple comparisons, fenced code with a language tag, and inline
-`$...$` or display `$$...$$` math for equations.
+tables for simple comparisons and fenced code with a language tag.
+
+{/*
+Follow AGENTS.md, "Mathematical typesetting". Use \frac{...}{...} for every
+fraction in both $...$ and $$...$$. Never flatten a ratio into slash notation.
+Keep compound fractions inline when they fit the sentence. Use display math
+to emphasize a result or give a derivation room.
+*/}
 
 ### Worked example
 
-State initial conditions and units, label illustrative data, and give readers a
-prediction they can test.
+Start at $x_0=2$ on $f(x)=\frac{x^2}{2}$. The derivative is $f'(x)=x$,
+so gradient descent with learning rate $\eta$ follows the update rule
+
+$$
+x_{t+1}=(1-\eta)x_t.
+$$
+
+To compare steps across starting points, track the relative change
+$\frac{|x_{t+1}-x_t|}{|x_t|+\epsilon}$ with a small positive $\epsilon$
+to avoid division by zero.
+
+{/*
+Use a unique ID. Inline $...$ works in questions, choices, hints and
+explanations. Double backslashes inside JavaScript strings in the options.
+*/}
 
 <KnowledgeCheck
-  id="replace-with-stable-check-id"
-  question="Write a specific question whose answer follows from the section above."
+  id="quadratic-first-step"
+  question="For $f(x)=\frac{x^2}{2}$, where does the first step land if $\eta=0.2$?"
   options={[
-    { text: "First plausible distractor" },
-    { text: "The correct statement, with its reasoning summarized", correct: true },
-    { text: "A common misconception to correct" },
+    { text: "A. $x_1=0.4$" },
+    { text: "B. $x_1=1.6$", correct: true },
+    { text: "C. $x_1=2.4$" },
   ]}
-  hint="Optional nudge toward the relevant definition or formula, not the letter answer."
-  explanation="Explain why the correct option holds and why each distractor fails. This disclosure is readable without JavaScript and prints automatically."
+  hint="Multiply $x_0$ by $1-\eta$."
+  explanation="The step subtracts $0.2\times 2=0.4$ from $2$, leaving $x_1=1.6$. The value $0.4$ is the step size, and $2.4$ would move uphill."
 />
 
 ## What to verify before publishing

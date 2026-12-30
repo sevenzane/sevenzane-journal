@@ -12,6 +12,8 @@ import MermaidDiagram from "../components/content/MermaidDiagram";
 import Chart from "../components/content/Chart";
 import GradientDescentSimulator from "../components/content/GradientDescentSimulator";
 import KnowledgeCheck from "../components/content/KnowledgeCheck.astro";
+import { renderInlineMath } from "../lib/inline-math";
+import "katex/dist/katex.min.css";
 import "../styles/prose.css";
 
 const { posts } = await journal();
@@ -217,11 +219,10 @@ const references = [
           )}
           {name === "GradientDescentSimulator" && (
             <Fragment>
-              <p>
-                Starting from x₀ = 2 on the steep quadratic objective (f(x) = 2x²) with
-                momentum β = 0, compare η = 0.2 and η = 0.4 (both within the simulator's
-                0.01–1 range) to see smooth contraction versus oscillating convergence.
-              </p>
+              <p set:html={renderInlineMath(
+                "Start at $x_0 = 2$ on the steep bowl $f(x) = 2x^2$ with momentum $\\beta = 0$. " +
+                "Compare $\\eta = 0.2$ and $\\eta = 0.4$. Which rate makes the iterates alternate sides as they approach zero?",
+              )} />
               <GradientDescentSimulator client:visible />
             </Fragment>
           )}
@@ -229,14 +230,14 @@ const references = [
             <Fragment>
               <KnowledgeCheck
                 id="learning-rate-check"
-                question="On f(x) = x² / 2 with x₀ ≠ 0, which fixed learning rate makes plain gradient descent reach x = 0 in a single update?"
+                question={"On $f(x) = \\frac{x^2}{2}$ with $x_0 \\neq 0$, which fixed learning rate makes plain gradient descent reach $x = 0$ in a single update?"}
                 options={[
-                  { text: "η = 0.4" },
-                  { text: "η = 1.0", correct: true },
-                  { text: "η = 2.5" },
+                  { text: "A. $\\eta = 0.4$" },
+                  { text: "B. $\\eta = 1.0$", correct: true },
+                  { text: "C. $\\eta = 2.5$" },
                 ]}
-                hint="For f(x) = x² / 2 the update is xₜ₊₁ = (1 − η)xₜ. What value of η makes xₜ₊₁ = 0 in one step for every starting xₜ?"
-                explanation="The update is xₜ₊₁ = (1 − η)xₜ, which reaches x = 0 in one step only when 1 − η = 0, i.e. η = 1. Any other rate with 0 < η < 2 contracts the distance to zero gradually—η = 0.4 multiplies xₜ by 0.6 each update—without landing on zero immediately, whereas η = 2.5 amplifies the step and diverges."
+                hint={"The update is $x_{t+1} = (1 - \\eta)x_t$. Which value of $\\eta$ makes the multiplier zero?"}
+                explanation={"Only $\\eta = 1$ makes $1 - \\eta = 0$. A rate of $\\eta = 0.4$ contracts the distance to zero by a factor of $0.6$ each step. At $\\eta = 2.5$, the multiplier is $-1.5$, so the iterates alternate sides and diverge."}
               />
               <KnowledgeCheck
                 id="kv-cache-check"

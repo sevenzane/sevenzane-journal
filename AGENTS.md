@@ -107,6 +107,13 @@ Each doubling of the token count doubles dense cache memory.
 
 Keep diagram and chart loading labels localized and outside Pagefind. Reserve space, expose `aria-busy` and connect each graphic to its authored caption with `aria-describedby`. Preserve the simulator’s polite live status.
 
+### Mathematical typesetting
+
+- Use structured LaTeX in both inline (`$...$`) and display (`$$...$$`) math. Write fractions, ratios, derivatives and normalizations with `\frac{...}{...}`, including `\frac{df}{dx}` and `\frac{\partial f}{\partial x}`. Never flatten them into `x^2/2`, `(x^2-1)^2/4`, `1/(1+e^{-x})`, `df/dx` or `\|\Delta\theta_t\|/(\|\theta_t\|+\epsilon)`. Use `\sqrt{...}`, `\sum_{i=1}^{n}`, `\mathbb{E}_{X}[\cdot]` and `\begin{cases}...\end{cases}`. Size delimiters with `\left...\right` or `\bigl...\bigr`.
+- Reserve slashes in math for conventions such as units in `\text{MiB/s}` or `\text{tokens/s}` and algebraic quotients like `G/H` or `\mathbb{R}/\mathbb{Z}`. Use a fraction for arithmetic division, especially with operators, norms, parentheses, powers or sums. Ordinary prose can use slashes.
+- Choose placement for meaning and reading flow. Keep symbols such as `$\theta_t$`, short relations like `$\eta < \frac{2}{L}$` and functions like `$f(x)=\frac{(x^2-1)^2}{4}$` inline. Even a compound ratio like `$\frac{\|\Delta\theta_t\|}{\|\theta_t\|+\epsilon}$` can sit naturally in a sentence. Use display math to emphasize a definition, an update rule or a standalone formula, to give limits room, or to stack a derivation with `\begin{aligned}`.
+- `KnowledgeCheck` (`question`, `options[].text`, `hint`, `explanation`) and `ComparisonTable` (`headers`, `rows`, `caption`) accept inline `$...$`. Use real math in place of `x² / 2` or `xₜ₊₁`. The server helper `src/lib/inline-math.ts` uses the shared KaTeX installation at build time, escapes all plain text and needs no client JavaScript for math. See [component examples](docs/components.md#3-comparisontable) for escaping.
+
 ### KnowledgeCheck and component showcase rules
 
 - KnowledgeCheck validates props during rendering and throws a descriptive `Error` when options are fewer than 2 or more than 6, correct options do not number exactly 1, `id` is malformed or question/option/hint/explanation text is empty. Use a stable explicit `id` so radio groups (`name="kc-" + id`) stay unique and deterministic.
@@ -122,7 +129,7 @@ Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium`
 
 ### Content validation (`pnpm check:content`)
 
-`scripts/validate-content.mjs` parses YAML frontmatter with the `yaml` package (`parse`) and uses a deterministic HTML scanner (never regex parsing of nested HTML) plus `node:zlib` gunzip for Pagefind fragments. It requires a fresh `pnpm build` and exits 1 with actionable `file: reason` diagnostics on any failure across eight groups:
+`scripts/validate-content.mjs` parses YAML frontmatter with the `yaml` package (`parse`) and uses a deterministic HTML scanner (never regex parsing of nested HTML) plus `node:zlib` gunzip for Pagefind fragments. It requires a fresh `pnpm build` and exits 1 with actionable `file: reason` diagnostics on any failure across nine groups:
 
 1. Frontmatter fields, dates, references (HTTP/HTTPS URLs only), covers, post IDs and paired `series`/`seriesOrder`.
 2. Uniqueness: case-folded post IDs, category/tag slugs, subcategory slugs per parent category, duplicate tags per post and duplicate `seriesOrder` per series.
@@ -132,6 +139,7 @@ Run `pnpm install --frozen-lockfile` and `pnpm exec playwright install chromium`
 6. Draft isolation for draft IDs, titles, draft-only tags, draft-only subcategories and draft-only headings across HTML, catalogs, RSS, sitemaps, Markdown exports and gzip-decoded Pagefind fragments (`pagefind_dcd` + JSON in Pagefind 1.6.0). Undecodable fragment formats fail with a specific diagnostic.
 7. Search index: exactly one `en` language in `pagefind-entry.json`, `page_count` equal to published article count and fragment URLs matching published article URLs.
 8. Showcase isolation: `/dev/components` absent from generated paths, raw production HTML, sitemaps, RSS, catalogs and decompressed Pagefind fragments.
+9. Math typesetting: report flattened slash fractions with the source line and a `\frac{...}{...}` suggestion in inline and display math, including literal component strings. Ignore fenced and inline code, JSX and HTML comments, conventional quotients, text-like commands and URLs.
 
 Use `--content <dir> --dist <dir> --public <dir>` to run against isolated temporary fixture directories without touching the repository.
 

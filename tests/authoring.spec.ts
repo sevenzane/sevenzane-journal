@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { renderInlineMath } from "../src/lib/inline-math";
 
 const DEV_ORIGIN = "http://127.0.0.1:4438";
 const PREVIEW_ORIGIN = "http://127.0.0.1:4437";
@@ -21,6 +22,89 @@ async function switchLanguage(page: Page) {
     )
     .click();
 }
+
+test("component math escapes plain text and rejects malformed TeX", () => {
+  expect(renderInlineMath("<b>\"rock & roll\"</b>'")).toBe("&lt;b&gt;&quot;rock &amp; roll&quot;&lt;/b&gt;&#39;");
+  expect(renderInlineMath(String.raw`\$5, $100 or $200`)).toBe("$5, $100 or $200");
+  expect(renderInlineMath("$$x$$, $ x$ and $y $")).toBe("$$x$$, $ x$ and $y $");
+  const mixed = renderInlineMath("<i>$a$ & $b$</i>");
+  expect(mixed.match(/class="katex"/g)).toHaveLength(2);
+  expect(mixed).toMatch(/^&lt;i&gt;.* &amp; .*&lt;\/i&gt;$/);
+  expect(() => renderInlineMath(String.raw`$\frac{1}$`)).toThrow(/KaTeX/);
+});
+
+test("published articles typeset the plateau metric, objectives and curvature intervals", async ({ page }) => {
+  await page.goto("/articles/training-dynamics/");
+  const metric = page.locator("#diagnose-a-plateau + p > .katex:has(.mfrac)");
+  await expect(metric.locator(".mfrac")).toBeVisible();
+  await expect(metric.locator("annotation")).toHaveText(
+    String.raw`\frac{\|\Delta\theta_t\|}{\|\theta_t\|+\epsilon}`,
+  );
+  await expect(metric).not.toContainText("/");
+  await expect(metric.locator("math")).not.toHaveAttribute("display", "block");
+  for (const scale of [1, 1.3]) {
+    await page.evaluate((size) => {
+      document.documentElement.style.setProperty("--font-scale", String(size));
+    }, scale);
+    for (const media of ["screen", "print"] as const) {
+      await page.emulateMedia({ media });
+      expect(await metric.evaluate((el) => {
+        const paragraph = el.parentElement!;
+        const box = el.getBoundingClientRect();
+        const bounds = paragraph.getBoundingClientRect();
+        const range = document.createRange();
+        range.selectNodeContents(el.nextSibling!);
+        const lines = Array.from(range.getClientRects());
+        return box.top >= bounds.top - 1 && box.bottom <= bounds.bottom + 1 &&
+          box.left >= bounds.left - 1 && box.right <= bounds.right + 1 &&
+          lines.every((line) => line.left >= box.right - 1 || line.top >= box.bottom - 1);
+      })).toBe(true);
+    }
+  }
+  await page.emulateMedia({ media: "screen" });
+
+  await page.goto("/articles/gradient-descent/");
+  const fractions = page.locator(".prose p .katex:has(.mfrac)");
+  await expect(fractions.locator("annotation")).toHaveText([
+    String.raw`f(x)=\frac{x^2}{2}`,
+    String.raw`f(x)=\frac{ax^2}{2}`,
+    String.raw`f(x)=\frac{(x^2-1)^2}{4}`,
+  ]);
+  await expect(page.locator(".table-wrap th[scope=row] .katex")).toHaveCount(5);
+});
+
+test("simulator stacks fractions without clipping at maximum text size", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("sz:user-prefs:v1", JSON.stringify({ version: 1, fontScale: 1.3 }));
+  });
+  await page.goto("/articles/gradient-descent/");
+  const trigger = page.locator(".objective .select-trigger");
+  await trigger.scrollIntoViewIfNeeded();
+  await expect(page.locator("astro-island[ssr]")).toHaveCount(0);
+  await expect(trigger).toHaveAccessibleDescription("Quadratic · x²/2");
+  await expect(trigger.locator(".sim-frac")).toBeVisible();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.evaluate((dark) => {
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    }, width === 390);
+    await trigger.click();
+    const options = page.locator('.objective [role="option"]');
+    await expect(options.locator(".sim-frac")).toHaveCount(2);
+    await expect(options.last()).toHaveAccessibleName("Double well · (x² − 1)²/4");
+    const controls = page.locator('.objective :is(.select-trigger, [role="option"])');
+    expect(await controls.evaluateAll((items) => items.every((el) =>
+      el.clientWidth >= el.scrollWidth && el.clientHeight >= el.scrollHeight &&
+      el.getBoundingClientRect().height >= (el.matches("button") ? 44 : 36)
+    ))).toBe(true);
+    expect(await options.locator(".sim-frac").evaluateAll((items) => items.every((el) =>
+      el.firstElementChild!.getBoundingClientRect().bottom <= el.lastElementChild!.getBoundingClientRect().top
+    ))).toBe(true);
+    await options.last().click();
+    await expect(trigger.locator(".sim-frac")).toHaveText("(x² − 1)²/4");
+    await expect(trigger).toHaveAccessibleDescription("Double well · (x² − 1)²/4");
+  }
+});
 
 test.describe("development component showcase", () => {
   test("serves /dev/components/ only in development with noindex and every component", async ({
@@ -214,6 +298,11 @@ test.describe("KnowledgeCheck", () => {
       const response = await page.goto(`${DEV_ORIGIN}/dev/components/`);
       expect(response?.status()).toBe(200);
       const first = page.locator("#kc-learning-rate-check");
+      await expect(first.locator(".kc-question .katex .mfrac")).toBeVisible();
+      await expect(first.locator(".kc-option-text .katex")).toHaveCount(3);
+      await expect(first.getByRole("radio").first()).toHaveAccessibleName("A. η = 0.4");
+      await expect(first.locator(".kc-hint-body .katex").first()).toBeAttached();
+      await expect(first.locator(".kc-explanation-body .katex").first()).toBeAttached();
       // Without JS the Check button and live status stay hidden/disabled,
       // while native hint and explanation disclosures remain usable.
       await expect(first.locator(".kc-actions")).toBeHidden();

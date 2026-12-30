@@ -15,7 +15,7 @@ import ConceptCard from '../../components/content/ConceptCard.astro'
 import ComparisonTable from '../../components/content/ComparisonTable.astro'
 import GradientDescentSimulator from '../../components/content/GradientDescentSimulator'
 
-Start at $x_0=2$ on the curve $f(x)=x^2/2$. The slope is $2$. With a learning rate of $0.2$, the first step moves left by $0.4$, bringing the loss from $2$ down to $1.28$. What happens if we make that step ten times larger?
+Start at $x_0=2$ on the curve $f(x)=\frac{x^2}{2}$. The slope is $2$. With a learning rate of $0.2$, the first step moves left by $0.4$, bringing the loss from $2$ down to $1.28$. What happens if we make that step ten times larger?
 
 ## The update rule
 
@@ -27,9 +27,9 @@ $$
 
 </ConceptCard>
 
-For the family $f(x)=ax^2/2$ with $a>0$, substitution gives $x_{t+1}=(1-\eta a)x_t$. Each step multiplies the distance to the origin by $|1-\eta a|$. Starting away from zero, convergence requires that multiplier to be strictly below one.
+For the family $f(x)=\frac{ax^2}{2}$ with $a>0$, substitution gives $x_{t+1}=(1-\eta a)x_t$. Each step multiplies the distance to the origin by $|1-\eta a|$. Starting away from zero, convergence requires that multiplier to be strictly below one.
 
-<ComparisonTable caption="Behavior on a quadratic without momentum" headers={["Rate × curvature","Position","Loss"]} rows={[["0 < ηa < 1","Same side","Decreases"],["ηa = 1","Reaches zero","Zero in one step"],["1 < ηa < 2","Alternates","Decreases"],["ηa = 2","Alternates","Constant"],["ηa > 2","Alternates","Increases"]]}/>
+<ComparisonTable caption="Behavior on a quadratic without momentum" headers={["Rate × curvature","Position","Loss"]} rows={[["$0 < \\eta a < 1$","Same side","Decreases"],["$\\eta a = 1$","Reaches zero","Zero in one step"],["$1 < \\eta a < 2$","Alternates","Decreases"],["$\\eta a = 2$","Alternates","Constant"],["$\\eta a > 2$","Alternates","Increases"]]}/>
 
 ## Add momentum
 
@@ -85,4 +85,4 @@ Select the double well and start at zero. The gradient vanishes, so the simulato
 
 </Callout>
 
-For $f(x)=(x^2-1)^2/4$, the derivative is $x(x^2-1)$. The stationary points are $-1$, $0$, and $1$. The second derivative $3x^2-1$ is negative at zero. Start again at $0.1$ and then $-0.1$ with a small learning rate to see how the initial sign selects a basin.
+For $f(x)=\frac{(x^2-1)^2}{4}$, the derivative is $x(x^2-1)$. The stationary points are $-1$, $0$, and $1$. The second derivative $3x^2-1$ is negative at zero. Start again at $0.1$ and then $-0.1$ with a small learning rate to see how the initial sign selects a basin.

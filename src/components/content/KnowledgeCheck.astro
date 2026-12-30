@@ -1,4 +1,5 @@
 ---
+import { renderInlineMath } from "../../lib/inline-math";
 import Ui from "../Ui.astro";
 import Icon from "../Icon.astro";
 
@@ -68,7 +69,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
   data-state="unanswered"
   data-pagefind-ignore
 >
-  <legend class="kc-question" lang={lang}>{question}</legend>
+  <legend class="kc-question" lang={lang} set:html={renderInlineMath(question)} />
   <div class="kc-body">
     <div class="kc-options" lang={lang}>
       {options.map((option, index) => (
@@ -79,14 +80,14 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
             value={String(index)}
             id={`${rootId}-option-${index}`}
           />
-          <span class="kc-option-text">{option.text}</span>
+          <span class="kc-option-text" set:html={renderInlineMath(option.text)} />
         </label>
       ))}
     </div>
     {hint !== undefined && (
       <details class="kc-hint">
         <summary><span class="kc-disclosure-icon" aria-hidden="true"><Icon name="chevron" /></span><Ui text="kcHint" /></summary>
-        <p class="kc-hint-body" lang={lang}>{hint}</p>
+        <p class="kc-hint-body" lang={lang} set:html={renderInlineMath(hint)} />
       </details>
     )}
     <div class="kc-actions" hidden>
@@ -105,7 +106,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
     <details class="kc-explanation">
       <summary><span class="kc-disclosure-icon" aria-hidden="true"><Icon name="chevron" /></span><Ui text="kcExplanation" /></summary>
       <div class="kc-explanation-body" lang={lang}>
-        <p>{explanation}</p>
+        <p set:html={renderInlineMath(explanation)} />
       </div>
     </details>
   </div>

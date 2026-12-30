@@ -175,6 +175,60 @@ test.describe("content validator", () => {
     expect(result.output).toContain("Content validation passed");
   });
 
+  test("reports flattened inline, display and component fractions at source lines", () => {
+    withFixture((fixture) => {
+      const file = path.join(fixture.content, "alpha.md");
+      const original = fs.readFileSync(file, "utf8");
+      const examples = [
+        String.raw`$\|\Delta\theta_t\|/(\|\theta_t\|+\epsilon)$`,
+        "$f(x)=x^2/2$",
+        "$f(x)=(x^2-1)^2/4$",
+        "$$1/(1+e^{-x})$$",
+        "$df/dx$",
+        String.raw`$\partial f / \partial x$`,
+        "$2/L$",
+        "$1/n$",
+        String.raw`$\pi/2$`,
+        "$a/(b+c)$",
+        "$x^A/B$",
+        String.raw`$\lVert x\rVert / \lVert y\rVert$`,
+        "$$\nx_i / y_j\n$$",
+        '<KnowledgeCheck question="Evaluate $a/2$" />',
+        '<ComparisonTable rows={[["$z/4$"]]} />',
+      ];
+      fs.renameSync(file, file + "x");
+      fs.appendFileSync(file + "x", examples.join("\n"));
+      const result = runValidator(fixture.args);
+      expect(result.status).toBe(1);
+      const errors = result.output.split("\n").filter((line) => line.includes("Math:"));
+      expect(errors).toHaveLength(examples.length);
+      let line = original.split("\n").length;
+      for (const [i, example] of examples.entries()) {
+        const expression = example.replace(/^[^$]*\$+|\$+[^$]*$/g, "").trim();
+        expect(errors[i]).toContain(`alpha.mdx: Math: flattened slash fraction "${expression}" at line ${line}; use \\frac{...}{...}`);
+        line += example.split("\n").length;
+      }
+    });
+  });
+
+  test("accepts structured math, conventional slashes, comments and code examples", () => {
+    withFixture((fixture) => {
+      fs.appendFileSync(path.join(fixture.content, "alpha.md"), [
+        String.raw`$f(x)=\frac{x^2}{2}$ and $G/H$ or $\mathbb{R}/\mathbb{Z}$`,
+        String.raw`$$\frac{\|x\|}{\|y\| + \epsilon}$$`,
+        String.raw`$\text{MiB/s}$, $\text{tokens/s}$, $\mathrm{m/s}$, $\operatorname{a/b}$`,
+        String.raw`$\text{nested {unit}/s}$, $a\/b$, $\url{https://example.org/a/2}$`,
+        "The rate is $100/day or $200 for two days.",
+        "Plain x/2 and `$x/2$` and ``code `$x/2$` ``.",
+        "~~~md", "$x/2$", "~~~",
+        "```latex", "$$x/2$$", "```",
+        "<!-- $x/2$ -->", "{/*", "$df/dx$", "*/}",
+      ].join("\n"));
+      const result = runValidator(fixture.args);
+      expect(result.status, result.output).toBe(0);
+    });
+  });
+
   test("accepts a clean isolated fixture", () => {
     withFixture((fixture) => {
       const result = runValidator(fixture.args);

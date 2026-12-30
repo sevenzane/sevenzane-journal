@@ -43,7 +43,7 @@ At step 50 the rate is half the peak. At step 90 only about 2.45% remains. Clamp
 
 ## Diagnose a plateau
 
-Log the ratio $\|\Delta\theta_t\|/(\|\theta_t\|+\epsilon)$ per layer, using a small positive $\epsilon$ to avoid division by zero. Compare it with a smoothed training loss and a fixed validation set.
+Log the ratio $\frac{\|\Delta\theta_t\|}{\|\theta_t\|+\epsilon}$ per layer, using a small positive $\epsilon$ to avoid division by zero. Compare it with a smoothed training loss and a fixed validation set.
 
 - **Large updates and noisy loss.** Replay a short interval from the same checkpoint with half the rate and the same batches. Compare both loss and update norms.
 - **Tiny updates and large gradients.** Check the scheduler counter and clipping thresholds before extending training.

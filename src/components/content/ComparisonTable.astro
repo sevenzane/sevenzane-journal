@@ -1,4 +1,6 @@
 ---
+import { renderInlineMath } from "../../lib/inline-math";
+
 interface Props {
   headers: string[];
   rows: string[][];
@@ -9,11 +11,11 @@ const { headers, rows, caption } = Astro.props;
 
 <div class="table-wrap">
   <table>
-    <caption>{caption}</caption>
+    <caption set:html={renderInlineMath(caption)} />
     <thead>
       <tr>
         {headers.map((h) => (
-          <th scope="col">{h}</th>
+          <th scope="col" set:html={renderInlineMath(h)} />
         ))}
       </tr>
     </thead>
@@ -21,7 +23,7 @@ const { headers, rows, caption } = Astro.props;
       {rows.map((row) => (
         <tr>
           {row.map((cell, i) =>
-            i ? <td>{cell}</td> : <th scope="row">{cell}</th>,
+            i ? <td set:html={renderInlineMath(cell)} /> : <th scope="row" set:html={renderInlineMath(cell)} />,
           )}
         </tr>
       ))}

@@ -28,6 +28,27 @@ const objectives = [
 ];
 const limit = 200;
 const format = (n: number) => Number(n.toPrecision(4)).toString();
+// Keep localized text intact for assistive technology and text selection.
+function ObjectiveLabel({ label }: { label: string }) {
+  const [name, formula] = label.split(" · ");
+  if (!formula) return label;
+  const [numerator, denominator] = formula.split("/");
+  const [before, after] = numerator.split("x");
+  const expression = <>{before}<var>x</var>{after}</>;
+  return (
+    <>
+      {name}{" · "}
+      {denominator ? (
+        <span className="sim-frac" role="math" aria-label={formula}>
+          <span>{expression}</span>
+          <span className="sr-only">/</span>
+          <span>{denominator}</span>
+        </span>
+      ) : expression}
+    </>
+  );
+}
+
 export default function GradientDescentSimulator() {
   const locale = useLocale();
   const tLabel = (key: Key) => translate(locale, key);
@@ -113,7 +134,7 @@ export default function GradientDescentSimulator() {
           aria-expanded="false"
         >
           <span className="select-value" id={objectiveId + "-value"}>
-            {tLabel(objectives[index].id)}
+            <ObjectiveLabel label={tLabel(objectives[index].id)} />
           </span>
           <span className="select-chevron">
             <svg aria-hidden="true" viewBox="0 0 24 24">
@@ -136,7 +157,7 @@ export default function GradientDescentSimulator() {
               data-value={i}
               aria-selected={index === i}
             >
-              <span>{tLabel(o.id)}</span>
+              <span><ObjectiveLabel label={tLabel(o.id)} /></span>
               <span className="select-check">
                 <svg aria-hidden="true" viewBox="0 0 24 24">
                   <path d="m5 12 4 4L19 6" />

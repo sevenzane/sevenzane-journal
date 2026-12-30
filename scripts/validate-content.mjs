@@ -274,6 +274,7 @@ function parseFrontmatterFile(file) {
     body: raw.slice(match[0].length),
     data,
     ok: true,
+    bodyLine: match[0].split("\n").length,
     headings: extractSourceHeadings(raw.slice(match[0].length)),
   };
 }
@@ -287,20 +288,26 @@ function cleanInlineMarkdown(text) {
   );
 }
 
-function extractSourceHeadings(body) {
-  const headings = [];
+// Keep blank lines in place for diagnostics in the original source.
+function withoutFences(body) {
   let fence = null;
-  const lines = body.split(/\r?\n/);
-  for (let lineNo = 0; lineNo < lines.length; lineNo++) {
-    const line = lines[lineNo];
+  return body.split(/\r?\n/).map((line) => {
     const fenceMatch = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fenceMatch) {
       const marker = fenceMatch[1][0];
       if (!fence) fence = { marker, size: fenceMatch[1].length };
       else if (fence.marker === marker && fenceMatch[1].length >= fence.size && !fenceMatch[2].trim()) fence = null;
-      continue;
+      return "";
     }
-    if (fence) continue;
+    return fence ? "" : line;
+  });
+}
+
+function extractSourceHeadings(body) {
+  const headings = [];
+  const lines = withoutFences(body);
+  for (let lineNo = 0; lineNo < lines.length; lineNo++) {
+    const line = lines[lineNo];
     const atx = /^ {0,3}(#{1,6})(?:\s+(.*))?$/.exec(line);
     if (atx) {
       const text = cleanInlineMarkdown((atx[2] || "").replace(/\s+#+\s*$/, ""));
@@ -1203,6 +1210,49 @@ const toArticleSlug = (urlPath) => {
     if (frag.ok && (frag.text.includes(showcaseNeedle) || frag.url?.includes(showcaseNeedle))) {
       report(frag.file, "Showcase isolation: /dev/components appears in decompressed Pagefind fragment");
     }
+  }
+}
+
+// Group 9: Math typesetting -------------------------------------------------------
+// Remove only the content of text-like commands. Their outer braces can still
+// participate in a fraction, e.g. \mathrm{distance}/2.
+function flattenedFraction(expr) {
+  const math = expr.replaceAll("\\\\", "\\").replace(/https?:\/\/[^\s{}]+/g, "");
+  const commands = /\\(?:text|mathrm|operatorname)\s*\{|\\./g;
+  let algebra = "";
+  let start = 0;
+  for (const match of math.matchAll(commands)) {
+    if (match.index < start || match[0].length === 2) continue;
+    let depth = 1;
+    let end = match.index + match[0].length;
+    while (depth && end < math.length) {
+      const char = math[end++];
+      if (char === "\\") end++;
+      else if (char === "{") depth++;
+      else if (char === "}") depth--;
+    }
+    algebra += math.slice(start, match.index) + "{}";
+    start = end;
+  }
+  algebra += math.slice(start);
+  // A slash between two single group names denotes a quotient, not division.
+  const quotient = /(?<![A-Za-z0-9_^\\])(?:[A-Z]|\\mathbb\{[A-Z]\})\s*\/\s*(?:[A-Z]|\\mathbb\{[A-Z]\})(?![A-Za-z0-9_^])/g;
+  return algebra.replace(quotient, "").replaceAll("\\/", "").includes("/");
+}
+
+for (const post of posts) {
+  if (!post.ok) continue;
+  // Match literal MDX prop strings as well as prose without executing MDX.
+  const source = withoutFences(post.body).join("\n");
+  const tokens = /<!--[\s\S]*?-->|\{\/\*[\s\S]*?\*\/\}|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|\\.|\$\$([\s\S]*?)\$\$|\$(?!\d[^$\n]*\s\$)((?:\\.|[^$\\\n])+?)\$(?![\d$])/g;
+  let line = post.bodyLine;
+  let offset = 0;
+  for (const token of source.matchAll(tokens)) {
+    const expr = token[2] ?? token[3];
+    if (!expr?.includes("/") || !flattenedFraction(expr)) continue;
+    line += source.slice(offset, token.index).split("\n").length - 1;
+    offset = token.index;
+    report(post.rel, `Math: flattened slash fraction "${normalizeText(expr)}" at line ${line}; use \\frac{...}{...}`);
   }
 }
 
