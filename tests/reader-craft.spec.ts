@@ -2258,3 +2258,287 @@ for (const width of widths) {
     }
   });
 }
+
+test(".related cards clamp titles to two lines and lift border and title to accent on hover", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  for (const width of [390, 1440]) {
+    for (const theme of ["light", "dark"] as const) {
+      await page.setViewportSize({ width, height: width > 560 ? 900 : 844 });
+      await prepare(page, { locale: "en", theme, fontScale: 1 });
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto(agents);
+      const cards = page.locator("section.related > a");
+      await expect(cards).toHaveCount(2);
+      await page.evaluate(() => document.fonts.ready);
+
+      for (const card of await cards.all()) {
+        await expect(card).toHaveAttribute("data-navigable-card", "");
+        await expect(card).toHaveAttribute("data-card-primary", "");
+        await expect(card).toHaveAttribute("draggable", "false");
+      }
+
+      const strong = cards.first().locator(":scope > strong");
+      const titleStyle = await strong.evaluate((el) => {
+        const cs = getComputedStyle(el);
+        const cardCs = getComputedStyle(el.parentElement!);
+        return {
+          display: cs.display,
+          lineClamp: cs.getPropertyValue("-webkit-line-clamp"),
+          boxOrient: cs.getPropertyValue("-webkit-box-orient"),
+          overflow: cs.overflow,
+          userSelect: cs.userSelect,
+          userDrag: cardCs.getPropertyValue("-webkit-user-drag"),
+          restingColor: cs.color,
+        };
+      });
+      // Chromium's modern line-clamp computes legacy -webkit-box to flow-root.
+      expect(["-webkit-box", "flow-root"]).toContain(titleStyle.display);
+      expect(titleStyle.lineClamp).toBe("2");
+      expect(titleStyle.boxOrient).toBe("vertical");
+      expect(titleStyle.overflow).toBe("hidden");
+      expect(titleStyle.userSelect).toBe("text");
+      expect(titleStyle.userDrag).toBe("none");
+      expect(titleStyle.restingColor).toBe(await tokenColor(page, "ink"));
+
+      await cards.first().evaluate((el) =>
+        el.scrollIntoView({ block: "center", behavior: "instant" }),
+      );
+      await page.mouse.move(2, 2);
+      await settle(page);
+      await cards.first().hover();
+      await settle(page);
+      const expectedBorder = await tokenColor(page, "card-hover-border");
+      const expectedAccent = await tokenColor(page, "accent");
+      await expect
+        .poll(() =>
+          cards.first().evaluate((el) => getComputedStyle(el).borderTopColor),
+        )
+        .toBe(expectedBorder);
+      await expect
+        .poll(() =>
+          strong.evaluate((el) => getComputedStyle(el).color),
+        )
+        .toBe(expectedAccent);
+      const hoverBg = await cards
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor);
+      expect(hoverBg).toBe(await tokenColor(page, "surface-elevated"));
+
+      // A long title stays within two lines and causes zero horizontal overflow.
+      const longTitle =
+        "An exceptionally long related reading title designed to verify that two-line truncation keeps the card compact and balanced without horizontal overflow";
+      const clampGeometry = await strong.evaluate((el, text) => {
+        const original = el.textContent;
+        el.textContent = text;
+        const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+        const height = el.getBoundingClientRect().height;
+        el.textContent = original;
+        return { height, lineHeight };
+      }, longTitle);
+      expect(clampGeometry.lineHeight).toBeGreaterThan(0);
+      expect(clampGeometry.height).toBeLessThanOrEqual(
+        clampGeometry.lineHeight * 2.2,
+      );
+
+      await page.mouse.move(2, 2);
+      await settle(page);
+      await fits(page);
+    }
+  }
+});
+
+type RelatedNavState = { loads: number; swaps: number; token: string };
+
+async function relatedNavState(page: Page): Promise<RelatedNavState> {
+  return page.evaluate(
+    () =>
+      (window as unknown as { __relatedNav: RelatedNavState }).__relatedNav,
+  );
+}
+
+async function gotoRelatedReady(page: Page, path: string) {
+  await page.goto(path);
+  await page.waitForFunction(
+    () =>
+      ((window as unknown as { __relatedNav?: RelatedNavState }).__relatedNav
+        ?.loads ?? 0) >= 1,
+  );
+}
+
+test(".related same-element primary cards handle click, title drag selection, modifier click and Enter", async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.addInitScript(() => {
+    const state = {
+      loads: 0,
+      swaps: 0,
+      token: Math.random().toString(36).slice(2),
+    };
+    (window as unknown as { __relatedNav: typeof state }).__relatedNav = state;
+    document.addEventListener("astro:page-load", () => {
+      state.loads += 1;
+    });
+    document.addEventListener("astro:before-swap", () => {
+      state.swaps += 1;
+    });
+  });
+
+  async function expectSingleRelatedSwap(
+    action: () => Promise<void>,
+    expectedPath: string,
+  ) {
+    const before = await relatedNavState(page);
+    const origin = new URL(page.url()).origin;
+    await action();
+    await expect(page).toHaveURL(new URL(expectedPath, origin).href);
+    await expect
+      .poll(async () => (await relatedNavState(page)).loads - before.loads, {
+        timeout: 6000,
+      })
+      .toBe(1);
+    await page.waitForTimeout(250);
+    const after = await relatedNavState(page);
+    expect(after.loads - before.loads).toBe(1);
+    expect(after.swaps - before.swaps).toBe(1);
+    expect(after.token).toBe(before.token);
+  }
+
+  async function expectNoRelatedNavigation(action: () => Promise<void>) {
+    const beforeUrl = page.url();
+    const before = await relatedNavState(page);
+    await action();
+    await page.waitForTimeout(250);
+    const after = await relatedNavState(page);
+    expect(page.url()).toBe(beforeUrl);
+    expect(after.loads - before.loads).toBe(0);
+    expect(after.swaps - before.swaps).toBe(0);
+    expect(after.token).toBe(before.token);
+  }
+
+  // 1. Direct click on the title navigates exactly once via ClientRouter.
+  await gotoRelatedReady(page, gradient);
+  const firstCard = page.locator("section.related > a").first();
+  const firstHref = (await firstCard.getAttribute("href"))!;
+  await expectSingleRelatedSwap(
+    () => firstCard.locator("strong").click(),
+    firstHref,
+  );
+
+  // 2. Real mouse drags across the title select text and never navigate.
+  await gotoRelatedReady(page, gradient);
+  const title = page.locator("section.related > a strong").first();
+  await title.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  await page.evaluate(() => document.fonts.ready);
+  const { edge, inside, end, y } = await title.evaluate((strong) => {
+    const text = strong.firstChild!;
+    const range = document.createRange();
+    const character = (index: number) => {
+      range.setStart(text, index);
+      range.setEnd(text, index + 1);
+      return range.getBoundingClientRect();
+    };
+    const first = character(0);
+    const start = character(2);
+    const last = character(10);
+    (window as unknown as { __relatedClicks: Array<{ prevented: boolean; related: boolean }> }).__relatedClicks =
+      [];
+    document.addEventListener(
+      "click",
+      (event) => {
+        (window as unknown as { __relatedClicks: Array<{ prevented: boolean; related: boolean }> }).__relatedClicks.push({
+          prevented: event.defaultPrevented,
+          related:
+            event.target instanceof Element &&
+            !!event.target.closest("section.related > a"),
+        });
+      },
+      true,
+    );
+    return {
+      // Start on the leading edge of the first glyph: starting on anchor
+      // padding outside the text run initiates a native link drag in Chromium.
+      edge: first.left + 1,
+      inside: Math.round(start.left + start.width / 3),
+      end: last.left + last.width / 2,
+      y: start.top + start.height / 2,
+    };
+  });
+
+  const dragAndExpectSelection = async (from: number) => {
+    await expectNoRelatedNavigation(async () => {
+      await page.mouse.move(from, y);
+      await page.mouse.down();
+      await page.mouse.move(end, y, { steps: 8 });
+      await page.mouse.up();
+    });
+    const clicks = await page.evaluate(
+      () =>
+        (window as unknown as { __relatedClicks: Array<{ prevented: boolean; related: boolean }> }).__relatedClicks.splice(0),
+    );
+    expect(clicks.filter((c) => c.related && !c.prevented)).toEqual([]);
+    const selected = await title.evaluate((strong) => {
+      const selection = window.getSelection();
+      return selection?.containsNode(strong, true)
+        ? selection.toString().trim()
+        : "";
+    });
+    expect(selected.length).toBeGreaterThan(0);
+    expect((await title.innerText()).replace(/\s+/g, " ")).toContain(
+      selected.replace(/\s+/g, " "),
+    );
+    await page.evaluate(() => window.getSelection()?.removeAllRanges());
+  };
+
+  await dragAndExpectSelection(edge);
+  if (browserName === "chromium") {
+    await dragAndExpectSelection(inside);
+  }
+
+  // 3. Modifier click keeps native new-tab behavior without swapping this tab.
+  await gotoRelatedReady(page, gradient);
+  const modifierCard = page.locator("section.related > a").first();
+  await modifierCard.evaluate((el) =>
+    el.scrollIntoView({ block: "center", behavior: "instant" }),
+  );
+  await settle(page);
+  const modifierHref = (await modifierCard.getAttribute("href"))!;
+  const origin = new URL(page.url()).origin;
+  const beforeModifier = await relatedNavState(page);
+  const tabs: Page[] = [];
+  const onPage = (tab: Page) => tabs.push(tab);
+  context.on("page", onPage);
+  try {
+    const newTabModifier = process.platform === "darwin" ? "Meta" : "Control";
+    await modifierCard.click({ modifiers: [newTabModifier] });
+    await expect.poll(() => tabs.length).toBe(1);
+    await expect(tabs[0]).toHaveURL(new URL(modifierHref, origin).href);
+    await page.waitForTimeout(250);
+    expect(new URL(page.url()).pathname).toBe(gradient);
+    const afterModifier = await relatedNavState(page);
+    expect(afterModifier.loads - beforeModifier.loads).toBe(0);
+    expect(afterModifier.swaps - beforeModifier.swaps).toBe(0);
+    expect(afterModifier.token).toBe(beforeModifier.token);
+  } finally {
+    context.off("page", onPage);
+    for (const tab of tabs) await tab.close();
+  }
+
+  // 4. Keyboard focus + Enter navigates cleanly once.
+  await gotoRelatedReady(page, gradient);
+  const keyboardCard = page.locator("section.related > a").first();
+  const keyboardHref = (await keyboardCard.getAttribute("href"))!;
+  await keyboardCard.focus();
+  await expect(keyboardCard).toBeFocused();
+  await expectSingleRelatedSwap(
+    () => page.keyboard.press("Enter"),
+    keyboardHref,
+  );
+});

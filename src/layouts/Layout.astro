@@ -615,7 +615,35 @@ const nav = [
       }
       initBackToTop();
 
+      const scrollRevealSelector =
+        '.series-path-card, .category-card, section.related > a, main[data-layout="home"] .row';
+      function clearScrollReveals() {
+        for (const el of document.querySelectorAll<HTMLElement>("[data-scroll-reveal]")) {
+          delete el.dataset.scrollReveal;
+        }
+      }
+      function initScrollReveals() {
+        clearScrollReveals();
+        if (
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+          !CSS.supports("animation-timeline", "view()")
+        ) {
+          return;
+        }
+        const viewportHeight = window.innerHeight;
+        for (const el of document.querySelectorAll<HTMLElement>(scrollRevealSelector)) {
+          // Only strictly below-the-fold elements ever start hidden; everything
+          // visible in the initial viewport stays untouched at opacity: 1.
+          if (el.getBoundingClientRect().top >= viewportHeight) {
+            el.dataset.scrollReveal = "pending";
+          }
+        }
+      }
+      initScrollReveals();
+      document.fonts?.ready.then(() => initScrollReveals());
+
       document.addEventListener("astro:before-swap", () => {
+        clearScrollReveals();
         pageController?.abort();
         pageController = undefined;
         enterController?.abort();
@@ -657,6 +685,7 @@ const nav = [
         syncNavCurrent();
         initBackToTop();
         initLayoutEdges();
+        initScrollReveals();
       });
       initLayoutEdges();
     </script>

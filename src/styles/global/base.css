@@ -70,7 +70,7 @@ nav [aria-current],
 [data-navigable-card] {
   cursor: pointer;
 }
-[data-navigable-card] a[data-card-primary] {
+:is([data-navigable-card] a[data-card-primary], a[data-navigable-card][data-card-primary]) {
   -webkit-user-drag: none;
   user-select: text;
   -webkit-user-select: text;

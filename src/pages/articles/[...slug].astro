@@ -165,7 +165,7 @@ const previous = group?.chapters[i - 1],
             </a>
           </div>
           {related.map((other) => (
-            <a href={url(other)}>
+            <a href={url(other)} draggable="false" data-navigable-card data-card-primary>
               <strong lang={other.data.lang}>{other.data.title}</strong>
               <span class="related-meta"><span><span lang="en">{other.data.category}</span> · <Ui text="reading" count={minutes(other)} /></span><Icon name="arrow" /></span>
             </a>

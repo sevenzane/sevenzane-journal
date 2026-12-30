@@ -1785,3 +1785,107 @@ test("multitouch hold or blur blocks headline clicks and desktop row press uses 
     await page.mouse.up();
   }
 });
+
+const scrollRevealSelector =
+  '.series-path-card, .category-card, section.related > a, main[data-layout="home"] .row';
+const scrollRevealRoutes = [
+  "/",
+  "/topics/",
+  "/series/",
+  "/articles/gradient-descent/",
+] as const;
+const scrollRevealViewports = [
+  { width: 1440, height: 900 },
+  { width: 390, height: 844 },
+] as const;
+
+test("scroll reveal never hides or marks above-the-fold cards on initial load", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  for (const viewport of scrollRevealViewports) {
+    await page.setViewportSize(viewport);
+    for (const route of scrollRevealRoutes) {
+      await page.goto(fullUrl(route));
+      await page.waitForFunction(() => {
+        const tracker = window.__cardNav;
+        return !tracker || tracker.loads >= 1;
+      });
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      const items = await page.evaluate((selector) => {
+        return Array.from(
+          document.querySelectorAll<HTMLElement>(selector),
+        ).map((el) => ({
+          top: el.getBoundingClientRect().top,
+          scrollY: window.scrollY,
+          opacity: getComputedStyle(el).opacity,
+          reveal: el.dataset.scrollReveal ?? null,
+        }));
+      }, scrollRevealSelector);
+
+      expect(items.length, `${route} at ${viewport.width}px has cards`).toBeGreaterThan(0);
+      for (const item of items) {
+        expect(item.scrollY).toBe(0);
+        if (item.top < viewport.height) {
+          expect(
+            item.reveal,
+            `${route} ${viewport.width}px card at top=${item.top} is not pending`,
+          ).toBeNull();
+          expect(
+            item.opacity,
+            `${route} ${viewport.width}px card at top=${item.top} opacity`,
+          ).toBe("1");
+        }
+        if (item.reveal === "pending") {
+          expect(
+            item.top,
+            `${route} ${viewport.width}px pending card is strictly below fold`,
+          ).toBeGreaterThanOrEqual(viewport.height);
+        }
+      }
+    }
+  }
+});
+
+test("scroll reveal never runs under reduced motion", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const viewport of scrollRevealViewports) {
+    await page.setViewportSize(viewport);
+    for (const route of scrollRevealRoutes) {
+      await page.goto(fullUrl(route));
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          ),
+      );
+      const state = await page.evaluate((selector) => {
+        const marked = document.querySelectorAll("[data-scroll-reveal]").length;
+        const cards = Array.from(
+          document.querySelectorAll<HTMLElement>(selector),
+        ).map((el) => {
+          const cs = getComputedStyle(el);
+          return { animationName: cs.animationName, opacity: cs.opacity };
+        });
+        return { marked, cards };
+      }, scrollRevealSelector);
+
+      expect(
+        state.marked,
+        `${route} at ${viewport.width}px has no scroll-reveal attribute under reduce`,
+      ).toBe(0);
+      expect(state.cards.length).toBeGreaterThan(0);
+      for (const card of state.cards) {
+        expect(card.animationName).toBe("none");
+        expect(card.opacity).toBe("1");
+      }
+    }
+  }
+});
