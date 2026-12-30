@@ -29,14 +29,14 @@ const groupLabels = {
 } as const satisfies Record<string, Key>;
 const resultIcons = {
   article: "doc",
-  recent: "clock",
+  recent: "doc",
   heading: "hash",
   category: "folder",
   subcategory: "folder",
   tag: "tag",
   series: "book-open",
   quick: {
-    articles: "layers",
+    articles: "files",
     topics: "tag",
     series: "book-open",
     archive: "archive",
@@ -399,6 +399,8 @@ export function bindSearch() {
 
   function refresh() {
     const locale = currentLocale();
+    if (statusKey === "prompt") status.dataset.visual = "hidden";
+    else delete status.dataset.visual;
     status.textContent =
       topics || sections
         ? [
@@ -432,7 +434,7 @@ export function bindSearch() {
       savedOnly ? "bookmarkPrompt" : "placeholder",
     );
     for (const label of results.querySelectorAll<HTMLElement>(
-      ".result-group-label[data-group-label]",
+      ".result-group-label [data-group-label]",
     ))
       label.textContent = translate(locale, label.dataset.groupLabel as Key);
     rows.forEach((row, index) => {
@@ -560,8 +562,15 @@ export function bindSearch() {
         const label = document.createElement("div");
         label.className = "result-group-label";
         label.id = "search-group-" + key;
-        label.dataset.groupLabel = groupLabels[key];
         label.setAttribute("role", "presentation");
+        if (key === "recent") {
+          const clock = createIconSvg("clock", 13);
+          clock.classList.add("result-group-icon");
+          label.append(clock);
+        }
+        const text = document.createElement("span");
+        text.dataset.groupLabel = groupLabels[key];
+        label.append(text);
         group.setAttribute("aria-labelledby", label.id);
         group.append(label);
         results.append(group);

@@ -30,6 +30,8 @@ export const iconPaths = {
   cite: "M4 6h6v7l-4 5H4l3-6H4zM14 6h6v7l-4 5h-2l3-6h-3z",
   print: "M6 8V3h12v5M6 17H3V8h18v9h-3M6 14h12v7H6zM17 11h1",
   doc: "M6 3h8l4 4v14H6zM14 3v4h4",
+  files:
+    "M15 2H9a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1V6l-4-4ZM15 2v4h4M5 7v12a2 2 0 0 0 2 2h9",
   check: "m5 12 4 4L19 6",
   chevron: "m9 6 6 6-6 6",
   close: "m6 6 12 12M18 6 6 18",

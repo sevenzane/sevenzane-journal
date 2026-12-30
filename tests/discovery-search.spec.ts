@@ -6,6 +6,7 @@ import {
   type DiscoveryItem,
 } from "../src/lib/discovery";
 import type { CatalogItem } from "../src/lib/catalog";
+import { iconPaths } from "../src/lib/icons";
 
 const gradient = "/articles/gradient-descent/";
 const training = "/articles/training-dynamics/";
@@ -136,6 +137,27 @@ test("empty All lists clean live headings, recent articles and localized quick l
     recent: "Recently Viewed",
     quick: "Quick Links",
   });
+  const prompt = status(page);
+  await expect(prompt).toHaveText("Jump to a destination");
+  await expect(prompt).toHaveAttribute("data-visual", "hidden");
+  await expect(prompt).toHaveCSS("clip-path", "inset(50%)");
+  await expect(prompt).toHaveCSS("width", "1px");
+  await expect(prompt).toHaveCSS("height", "1px");
+  expect(await palette(page).evaluate((dialog) =>
+    dialog.querySelector("#results")!.getBoundingClientRect().top -
+    dialog.querySelector(".search-scopes")!.getBoundingClientRect().bottom,
+  )).toBe(0);
+  const clock = page.locator("#search-group-recent .result-group-icon");
+  await expect(page.locator("#results .result-group-icon")).toHaveCount(1);
+  await expect(clock).toHaveAttribute("aria-hidden", "true");
+  await expect(clock).toHaveCSS("width", "13px");
+  await expect(clock).toHaveCSS("height", "13px");
+  await expect(clock.locator("path")).toHaveAttribute("d", iconPaths.clock);
+  expect(await kind(page, "recent").locator(".result-icon path").evaluateAll(
+    (paths) => paths.map((path) => path.getAttribute("d")),
+  )).toEqual([iconPaths.doc, iconPaths.doc]);
+  await expect(kind(page, "quick").first().locator(".result-icon path"))
+    .toHaveAttribute("d", iconPaths.files);
   await input(page).press("ArrowDown");
   await expect(kind(page, "heading").nth(1)).toHaveAttribute("aria-selected", "true");
   expect(await hrefs(kind(page, "recent"))).toEqual([gradient, training]);
@@ -152,6 +174,9 @@ test("empty All lists clean live headings, recent articles and localized quick l
     "Archive",
   ]);
   await switchLanguage(page);
+  await expect(prompt).toHaveText("快速跳转");
+  await expect(prompt).toHaveAttribute("data-visual", "hidden");
+  await expect(clock.locator("path")).toHaveAttribute("d", iconPaths.clock);
   await expectGroups(page, {
     heading: "本页标题",
     recent: "最近浏览",
@@ -163,6 +188,11 @@ test("empty All lists clean live headings, recent articles and localized quick l
     "系列",
     "归档",
   ]);
+  await input(page).fill("optimization");
+  await expect(prompt).toHaveText("1 篇文章 · 3 个主题");
+  await expect(prompt).not.toHaveAttribute("data-visual");
+  await expect(prompt).toHaveCSS("clip-path", "none");
+  await expect(prompt).toBeVisible();
 });
 
 test("All separates full-text counts from topic counts and links to each destination", async ({
@@ -333,6 +363,7 @@ test("Bookmarks searches saved metadata independently when Pagefind cannot load"
   const all = palette(page).locator('[data-scope="all"]');
   await saved.click();
   await expect(status(page)).toHaveText("No saved articles yet.");
+  await expect(status(page)).not.toHaveAttribute("data-visual");
   await expect(input(page)).toHaveAccessibleName("Search saved article metadata");
   await expect(page.locator("#results > *")).toHaveCount(0);
   await page.evaluate(() =>
@@ -361,6 +392,7 @@ test("Bookmarks searches saved metadata independently when Pagefind cannot load"
   await expect(status(page)).toHaveText(
     "Search is unavailable. Please try again later.",
   );
+  await expect(status(page)).not.toHaveAttribute("data-visual");
   await expect(page.locator("#results > *")).toHaveCount(0);
   await expect(page.locator("#search-suggestions button")).toHaveCount(0);
   await saved.click();
@@ -445,6 +477,37 @@ test("the Enter keycap stays on one line without moving title or badge columns",
     })).toBe(true);
     expect(await columns()).toEqual(before);
   }
+});
+
+test("rapid palette navigation moves one straight highlight without reflow or fading", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await open(page);
+  const first = kind(page, "quick").first();
+  await expect(first).toHaveCSS("box-shadow", "none");
+  await expect(first).toHaveCSS("transition-property", "none");
+  await expect(first.locator("strong")).toHaveCSS("font-weight", "550");
+
+  // Sample synchronously after each event so a trailing fade cannot settle first.
+  const painted = await input(page).evaluate((field) => {
+    const rows = Array.from(document.querySelectorAll("#results a"));
+    const highlights = () => rows.flatMap((row, i) =>
+      getComputedStyle(row).backgroundColor === "rgba(0, 0, 0, 0)" ? [] : [i],
+    );
+    const samples = [highlights()];
+    for (const target of [2, 0]) {
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      samples.push(highlights());
+      rows[target].dispatchEvent(new PointerEvent("pointermove", {
+        bubbles: true, pointerType: "mouse", clientX: 20 + target * 10,
+      }));
+      samples.push(highlights());
+    }
+    return samples;
+  });
+  expect(painted).toEqual([[0], [1], [2], [3], [0]]);
+  await expect(kind(page, "quick").nth(1).locator("strong")).toHaveCSS("font-weight", "550");
 });
 
 test("pointer and keyboard share one selection through article navigation and scrolling", async ({
@@ -676,8 +739,8 @@ for (const theme of ["light", "dark"]) {
       await open(page);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const dialog = palette(page);
-      const [surface, line] = await dialog.evaluate((element) =>
-        ["--surface-elevated", "--line"].map((name) => {
+      const [surface, line, accent] = await dialog.evaluate((element) =>
+        ["--surface-elevated", "--line", "--nav-selected-bar"].map((name) => {
           const probe = document.createElement("span");
           probe.style.color = "var(" + name + ")";
           element.append(probe);
@@ -691,29 +754,68 @@ for (const theme of ["light", "dark"]) {
         "border-top-color",
         line,
       );
+      const bar = await dialog.locator("#results a.active").evaluate((row) => {
+        const { position, width, top, bottom, backgroundColor } = getComputedStyle(row, "::before");
+        return { position, width, top, bottom, backgroundColor };
+      });
+      expect(bar).toEqual({
+        position: "absolute",
+        width: "3px",
+        top: "5px",
+        bottom: "5px",
+        backgroundColor: accent,
+      });
       for (const width of [320, 390, 1280, 1440]) {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
         await expect(dialog.locator(".search-scopes button").first()).toHaveCSS(
           "min-height", width < 701 ? "44px" : "36px",
         );
         await expect(dialog.locator("#search-language")).toHaveCSS(
-          "height", width < 701 ? "44px" : "34px",
+          "height", width < 701 ? "44px" : "28px",
+        );
+        await expect(dialog.locator(".search-language > span")).toHaveCSS(
+          "clip-path", width <= 520 ? "inset(50%)" : "none",
         );
         for (const query of ["", "optimization", "zzzzzznomatch"]) {
           await input(page).fill(query);
-          if (!query) await expect(kind(page, "quick")).toHaveCount(4);
-          else
+          if (!query) {
+            await expect(kind(page, "quick")).toHaveCount(4);
+            await expect(kind(page, "recent").first()).toBeAttached();
+            await expect(kind(page, "heading").first()).toBeAttached();
+          } else {
             await expect(status(page)).toHaveText(
               query === "optimization" ? mixedStatus : "No results",
             );
+            await expect(status(page)).not.toHaveAttribute("data-visual");
+          }
           const rows = dialog.locator("#results a");
           await expect(rows.locator('svg.result-icon[aria-hidden="true"][width="16"][height="16"]'))
             .toHaveCount(await rows.count());
-          const overflow = await page.evaluate(async () => {
+          const dimensions = await rows.evaluateAll(async (nodes) => {
             await document.fonts.ready;
+            return nodes.map((row) => {
+              const title = row.querySelector("strong")!;
+              const icon = row.querySelector(".result-icon")!.getBoundingClientRect();
+              const line = parseFloat(getComputedStyle(title).lineHeight);
+              return {
+                article: row.getAttribute("data-kind") === "article",
+                height: row.getBoundingClientRect().height,
+                offset: icon.top + icon.height / 2 - title.getBoundingClientRect().top - line / 2,
+              };
+            });
+          });
+          for (const { article, height, offset } of dimensions) {
+            expect(Math.abs(offset)).toBeLessThan(0.1);
+            if (width < 701) expect(height).toBeGreaterThanOrEqual(44);
+            else if (!article) {
+              expect(height).toBeGreaterThanOrEqual(36);
+              expect(height).toBeLessThanOrEqual(40);
+            }
+          }
+          const overflow = await page.evaluate(() => {
             return [
               ...document.querySelectorAll(
-                "html, #site-search, #site-search > *, #results > .result-group, #results a, #results strong",
+                'html, #site-search, #site-search > :not([data-visual="hidden"]), #results > .result-group, #results a, #results strong',
               ),
             ]
               .filter((node) => node.scrollWidth > node.clientWidth)
