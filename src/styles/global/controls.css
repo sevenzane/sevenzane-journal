@@ -55,7 +55,7 @@ kbd {
   color: var(--accent-hover);
 }
 .select-trigger:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--interactive-focus-outline);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--focus-ring);
 }
@@ -150,7 +150,7 @@ kbd {
   color: var(--accent-hover);
 }
 .select-panel [role="option"]:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--interactive-focus-outline);
   outline-offset: -2px;
 }
 .select-panel [aria-selected="true"] {

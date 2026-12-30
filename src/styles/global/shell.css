@@ -353,7 +353,7 @@ footer {
   -webkit-tap-highlight-color: transparent;
 }
 .mast :is(#sidebar-toggle, #open, #reading-toggle, .language, .theme, #menu):focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--interactive-focus-outline);
   box-shadow: 0 0 0 4px var(--focus-ring);
 }
 .mast :is(#sidebar-toggle, #open, #reading-toggle, .language, .theme, #menu) > :not(.select-chevron) {

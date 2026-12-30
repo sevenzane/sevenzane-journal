@@ -354,7 +354,7 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
   cursor: pointer;
 }
 .simulator .sim-range:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: var(--interactive-focus-outline);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -626,7 +626,7 @@ html:not([data-lang="zh"]) .figure-message :lang(zh) {
   flex: none;
 }
 .codebar button:focus-visible .code-copy-pill {
-  outline: 2px solid var(--accent);
+  outline: var(--interactive-focus-outline);
   outline-offset: 2px;
 }
 @media (hover: hover) {

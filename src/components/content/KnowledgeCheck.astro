@@ -186,7 +186,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
     cursor: pointer;
   }
   .kc-option:has(input:focus-visible) {
-    outline: 2px solid var(--accent);
+    outline: var(--interactive-focus-outline);
     outline-offset: 2px;
   }
   .kc-hint,
@@ -214,7 +214,7 @@ if (hint !== undefined && (typeof hint !== "string" || !hint.trim())) {
   }
   .knowledge-check summary:focus-visible,
   .kc-check:focus-visible {
-    outline: 2px solid var(--accent);
+    outline: var(--interactive-focus-outline);
     outline-offset: 2px;
     border-radius: var(--radius-control);
   }
