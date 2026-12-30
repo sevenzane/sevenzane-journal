@@ -263,6 +263,7 @@ export function mountKnowledgeTree() {
   function layoutTags() {
     for (const pill of tagPills) pill.hidden = false;
     moreTags.hidden = true;
+    let hidden = 0;
     if (!tagsExpanded) {
       const first = tagPills[0]?.getBoundingClientRect().top ?? 0;
       const rowThreshold = first + (tagPills[0]?.offsetHeight ?? 0) / 2;
@@ -272,8 +273,28 @@ export function mountKnowledgeTree() {
         const pressed = pill.getAttribute("aria-pressed") === "true";
         pill.hidden = !pressed && tops[index] > rowThreshold;
       });
+      hidden = tagPills.filter((pill) => pill.hidden).length;
+      renderTagToggle(hidden);
+      // Keep the "+N more" toggle on row 1 instead of stranding it on row 2.
+      while (
+        !moreTags.hidden &&
+        moreTags.getBoundingClientRect().top > rowThreshold
+      ) {
+        const visible = tagPills.filter((pill) => !pill.hidden);
+        const candidates = visible.filter(
+          (pill) => pill.getAttribute("aria-pressed") !== "true",
+        );
+        if (visible.length <= 1 || candidates.length === 0) break;
+        candidates[candidates.length - 1].hidden = true;
+        const next = tagPills.filter((pill) => pill.hidden).length;
+        if (next === hidden) break;
+        hidden = next;
+        renderTagToggle(hidden);
+      }
+    } else {
+      hidden = tagPills.filter((pill) => pill.hidden).length;
+      renderTagToggle(hidden);
     }
-    renderTagToggle(tagPills.filter((pill) => pill.hidden).length);
   }
   moreTags.onclick = () => {
     tagsExpanded = !tagsExpanded;
@@ -320,8 +341,33 @@ export function mountKnowledgeTree() {
     const number = folder.querySelector(".number")!;
     // Parent totals include all descendants, even when a child is collapsed.
     const links = branches.querySelectorAll<HTMLAnchorElement>("[data-post]");
-    function expand(open: boolean) {
-      branches.hidden = !open;
+    let stopReveal: (() => void) | undefined;
+    function removeReveal() {
+      branches.classList.remove("branch-reveal");
+      stopReveal?.();
+      stopReveal = undefined;
+    }
+    function expand(open: boolean, animate = false) {
+      removeReveal();
+      if (open) {
+        branches.hidden = false;
+        if (animate && !reduced.matches) {
+          // Restart the one-shot reveal even when reopening during motion.
+          void branches.offsetWidth;
+          branches.classList.add("branch-reveal");
+          const settle = (event: AnimationEvent) => {
+            if (event.target === branches) removeReveal();
+          };
+          branches.addEventListener("animationend", settle);
+          branches.addEventListener("animationcancel", settle);
+          stopReveal = () => {
+            branches.removeEventListener("animationend", settle);
+            branches.removeEventListener("animationcancel", settle);
+          };
+        }
+      } else {
+        branches.hidden = true;
+      }
       twisty.setAttribute("aria-expanded", String(open));
       folder.dataset.open = String(open);
       folderPath.setAttribute(
@@ -367,7 +413,7 @@ export function mountKnowledgeTree() {
       if (open) latest.delete(path);
       else latest.add(path);
       foldersStore.write([...latest].sort());
-      expand(open);
+      expand(open, true);
     };
     expand(!collapsed.has(path));
   }
@@ -384,7 +430,7 @@ export function mountKnowledgeTree() {
       while (branch) {
         const path = branch.dataset.folderPath;
         if (path && latest.delete(path)) changed = true;
-        folders.find((entry) => entry.folder === branch)?.expand(true);
+        folders.find((entry) => entry.folder === branch)?.expand(true, true);
         branch =
           branch.parentElement?.closest<HTMLElement>(".tree-branch") ?? null;
       }

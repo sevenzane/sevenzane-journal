@@ -549,6 +549,151 @@ test("folder icons toggle open and closed paths across tree controls", async ({
   );
 });
 
+test("interactive branches collapse immediately and reveal once only with motion allowed", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const branch = treeBranch(tree, machineLearning);
+  const twisty = branch.locator(":scope > .branch-row > .twisty");
+  const branches = branch.locator(":scope > .branches");
+
+  await twisty.click();
+  await expect(twisty).toHaveAttribute("aria-expanded", "false");
+  await expect(branch).toHaveAttribute("data-open", "false");
+  expect(await branches.evaluate((el) => (el as HTMLElement).hidden)).toBe(
+    true,
+  );
+  expect(
+    await branches.evaluate((el) => el.classList.contains("branch-reveal")),
+  ).toBe(false);
+
+  const reveal = await twisty.evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    const el = button
+      .closest(".tree-branch")!
+      .querySelector<HTMLElement>(":scope > .branches")!;
+    const style = getComputedStyle(el);
+    return {
+      hidden: el.hidden,
+      reveal: el.classList.contains("branch-reveal"),
+      animation: style.animationName,
+      duration: style.animationDuration,
+    };
+  });
+  expect(reveal.hidden).toBe(false);
+  expect(reveal.reveal).toBe(true);
+  expect(reveal.animation).toBe("branch-reveal");
+  expect(reveal.duration).toBe("0.15s");
+  await expect(branches).not.toHaveClass(/branch-reveal/);
+  await expect(twisty).toHaveAttribute("aria-expanded", "true");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+      ),
+    )
+    .toBe(true);
+  await tree.locator("#tree-collapse-all").click();
+  await expect(twisty).toHaveAttribute("aria-expanded", "false");
+  expect(await branches.evaluate((el) => (el as HTMLElement).hidden)).toBe(
+    true,
+  );
+  const reduced = await twisty.evaluate((button) => {
+    (button as HTMLButtonElement).click();
+    const el = button
+      .closest(".tree-branch")!
+      .querySelector<HTMLElement>(":scope > .branches")!;
+    return {
+      hidden: el.hidden,
+      reveal: el.classList.contains("branch-reveal"),
+      animation: getComputedStyle(el).animationName,
+    };
+  });
+  expect(reduced.hidden).toBe(false);
+  expect(reduced.reveal).toBe(false);
+  expect(reduced.animation).toBe("none");
+  await expect(twisty).toHaveAttribute("aria-expanded", "true");
+});
+
+test("icon-only tree press keeps outer hit targets full size and quiet under reduced motion", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  await expect(tree).toHaveCSS("scrollbar-width", "thin");
+
+  const snapshot = (selector: string, glyph?: string) =>
+    page.evaluate(
+      ({ selector, glyph }) => {
+        const el = document.querySelector<HTMLElement>(selector)!;
+        const box = el.getBoundingClientRect();
+        const target = glyph
+          ? el.querySelector<HTMLElement>(glyph)
+          : null;
+        return {
+          width: box.width,
+          height: box.height,
+          transform: getComputedStyle(el).transform,
+          glyph: target ? getComputedStyle(target).transform : null,
+        };
+      },
+      { selector, glyph },
+    );
+  const press = async (selector: string) => {
+    await page.locator(selector).scrollIntoViewIfNeeded();
+    await page.locator(selector).hover();
+    await page.mouse.down();
+    return async () => {
+      await page.mouse.move(2, 2);
+      await page.mouse.up();
+    };
+  };
+
+  const releaseToolbar = await press("#tree-collapse-all");
+  await expect
+    .poll(async () => (await snapshot("#tree-collapse-all", "svg")).glyph)
+    .toBe("matrix(0.95, 0, 0, 0.95, 0, 0)");
+  const toolbar = await snapshot("#tree-collapse-all", "svg");
+  expect(toolbar.transform).toBe("none");
+  expect(toolbar.width).toBeGreaterThanOrEqual(44);
+  expect(toolbar.height).toBeGreaterThanOrEqual(44);
+  await releaseToolbar();
+
+  for (const selector of [
+    '.branch-link[href="/topics/categories/ai-agents/"]',
+    '[data-group="categories"] a[data-post="gradient-descent"]',
+  ]) {
+    const release = await press(selector);
+    await page.waitForTimeout(50);
+    const pressed = await snapshot(selector);
+    expect(pressed.transform, `${selector} never scales`).toBe("none");
+    await release();
+  }
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+      ),
+    )
+    .toBe(true);
+  const releaseReduced = await press("#tree-collapse-all");
+  await page.waitForTimeout(60);
+  const reduced = await snapshot("#tree-collapse-all", "svg");
+  expect(reduced.transform).toBe("none");
+  expect(reduced.glyph).toBe("none");
+  await releaseReduced();
+});
+
 test("desktop tags collapse to one row, keep selection, and relayout on resize", async ({
   page,
 }) => {
@@ -616,6 +761,84 @@ test("desktop tags collapse to one row, keep selection, and relayout on resize",
   await page.locator("#sidebar-toggle").click();
   await expect(more).toBeVisible();
   expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+});
+
+test("collapsed tags keep +N more on row 1 and the narrow tree title stays whole", async ({
+  page,
+}) => {
+  const expectMoreOnFirstRow = async () => {
+    const tree = page.locator("#knowledge-sidebar");
+    const more = tree.locator(".tree-tags-more");
+    await expect(more).toBeVisible();
+    const metrics = await tree.evaluate((rail) => {
+      const pills = Array.from(
+        rail.querySelectorAll<HTMLElement>("[data-tree-tag]"),
+      ).filter((pill) => pill.getClientRects().length > 0);
+      const toggle = rail.querySelector<HTMLElement>(".tree-tags-more")!;
+      const first = pills[0];
+      const threshold =
+        first.getBoundingClientRect().top + first.offsetHeight / 2;
+      return {
+        pills: pills.length,
+        sameRow: toggle.getBoundingClientRect().top <= threshold,
+        more: toggle.textContent?.trim() ?? "",
+        overflow: rail.scrollWidth > rail.clientWidth,
+      };
+    });
+    expect(metrics.pills).toBeGreaterThan(0);
+    expect(metrics.sameRow, "+N more sits on the first tag row").toBe(true);
+    expect(metrics.more).toMatch(/^\+\d+ more$/);
+    expect(metrics.overflow).toBe(false);
+  };
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+  await page.evaluate(() => localStorage.setItem("sidebar-width", "268"));
+  await page.reload();
+  await expect(page.locator("#knowledge-sidebar")).toHaveCSS("width", "268px");
+  await expectMoreOnFirstRow();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await openTree(page);
+  await expectMoreOnFirstRow();
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.evaluate(() => localStorage.setItem("sidebar-width", "220"));
+  await page.goto("/");
+  const tree = page.locator("#knowledge-sidebar");
+  await expect(tree).toHaveCSS("width", "220px");
+  const title = tree.locator("#tree-title");
+  await expect(title).toHaveCSS("overflow-wrap", "normal");
+  await expect(title).toHaveCSS("word-break", "normal");
+  await expect(title).toHaveCSS("font-size", "13px");
+  expect(
+    await title.evaluate((el) => {
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      const text = walker.nextNode() as Text;
+      const word = text.data.slice(0, "Knowledge".length);
+      const range = document.createRange();
+      range.setStart(text, 0);
+      range.setEnd(text, word.length);
+      return {
+        word,
+        lines: new Set(
+          Array.from(range.getClientRects()).map((rect) =>
+            Math.round(rect.top),
+          ),
+        ).size,
+        fits: el.scrollWidth <= el.clientWidth,
+      };
+    }),
+  ).toEqual({ word: "Knowledge", lines: 1, fits: true });
+  expect(
+    await tree.evaluate((rail) => rail.scrollWidth <= rail.clientWidth),
+  ).toBe(true);
+  expect(
+    await page
+      .locator(".tree-head")
+      .evaluate((head) => head.scrollWidth <= head.clientWidth),
+  ).toBe(true);
 });
 
 test("knowledge tree has zero horizontal overflow across widths and themes", async ({

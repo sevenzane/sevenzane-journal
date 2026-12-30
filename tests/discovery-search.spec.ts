@@ -463,10 +463,18 @@ test("pointer and keyboard share one selection through article navigation and sc
     await expect(list.locator(".active")).toHaveId(id);
     await expect(list.locator('[aria-selected="true"]')).toHaveId(id);
     await expect(input(page)).toHaveAttribute("aria-activedescendant", id);
-    expect(await options.evaluateAll((nodes) =>
-      nodes.filter((row) => getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)")
-        .map((row) => row.id),
-    )).toEqual([id]);
+    await expect
+      .poll(() =>
+        options.evaluateAll((nodes) =>
+          nodes
+            .filter(
+              (row) =>
+                getComputedStyle(row).backgroundColor !== "rgba(0, 0, 0, 0)",
+            )
+            .map((row) => row.id),
+        ),
+      )
+      .toEqual([id]);
   }
   await second.hover();
   await selected(second);
@@ -717,3 +725,94 @@ for (const theme of ["light", "dark"]) {
     },
   );
 }
+
+test("palette press scales inner glyphs only, keeps rows steady and stops under reduced motion", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/");
+  await open(page);
+  await input(page).fill("optimization");
+  await expect(page.locator("#results")).toHaveCSS("scrollbar-width", "thin");
+  const rows = page.locator("#results a");
+  await expect(rows.first()).toBeVisible();
+
+  const snapshot = (selector: string, glyph?: string) =>
+    page.evaluate(
+      ({ selector, glyph }) => {
+        const el = document.querySelector<HTMLElement>(selector)!;
+        const box = el.getBoundingClientRect();
+        const target = glyph
+          ? el.querySelector<HTMLElement>(glyph)
+          : null;
+        return {
+          width: box.width,
+          height: box.height,
+          transform: getComputedStyle(el).transform,
+          glyph: target ? getComputedStyle(target).transform : null,
+        };
+      },
+      { selector, glyph },
+    );
+  const press = async (selector: string) => {
+    await page.locator(selector).hover();
+    await page.mouse.down();
+    return async () => {
+      // Release inside the dialog's search row so the click never dismisses it.
+      const box = (await page.locator("#site-search input").boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.up();
+    };
+  };
+
+  for (const [selector, glyph] of [
+    ["#site-search button.search-clear", "svg"],
+    ["#site-search button.close", "kbd"],
+  ] as const) {
+    const release = await press(selector);
+    await expect
+      .poll(async () => (await snapshot(selector, glyph)).glyph)
+      .toBe("matrix(0.95, 0, 0, 0.95, 0, 0)");
+    const pressed = await snapshot(selector, glyph);
+    expect(pressed.transform, `${selector} outer box never scales`).toBe(
+      "none",
+    );
+    expect(pressed.width).toBeGreaterThanOrEqual(44);
+    expect(pressed.height).toBeGreaterThanOrEqual(44);
+    await release();
+  }
+
+  const row = rows.first();
+  await row.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(50);
+  const rowPressed = await snapshot("#results a");
+  expect(rowPressed.transform, "search result rows never scale").toBe("none");
+  const rowBox = (await input(page).boundingBox())!;
+  await page.mouse.move(
+    rowBox.x + rowBox.width / 2,
+    rowBox.y + rowBox.height / 2,
+  );
+  await page.mouse.up();
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+      ),
+    )
+    .toBe(true);
+  for (const [selector, glyph] of [
+    ["#site-search button.search-clear", "svg"],
+    ["#site-search button.close", "kbd"],
+  ] as const) {
+    const release = await press(selector);
+    await page.waitForTimeout(60);
+    const pressed = await snapshot(selector, glyph);
+    expect(pressed.transform, `${selector} reduced-motion outer`).toBe("none");
+    expect(pressed.glyph, `${selector} reduced-motion glyph`).toBe("none");
+    await release();
+  }
+});

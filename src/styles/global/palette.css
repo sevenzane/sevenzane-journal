@@ -111,12 +111,16 @@ dialog[open]::backdrop {
 #site-search button.search-clear svg {
   width: 15px;
   height: 15px;
+  transition: transform 100ms var(--ease-out);
 }
 #site-search button.close {
   min-width: 44px;
   min-height: 44px;
   padding: 0.2rem 0.4rem;
   border-radius: var(--radius-control);
+}
+#site-search button.close kbd {
+  transition: transform 100ms var(--ease-out);
 }
 #site-search button.search-esc kbd {
   background: var(--surface-subtle);
@@ -138,14 +142,12 @@ dialog[open]::backdrop {
     color var(--dur-fast) var(--ease-out),
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
-    box-shadow var(--dur-fast) var(--ease-out),
-    transform var(--dur-press) var(--ease-out);
+    box-shadow var(--dur-fast) var(--ease-out);
 }
 @media (prefers-reduced-motion: no-preference) {
-  #site-search button.search-clear:not(:disabled):active,
-  #site-search button.close:not(:disabled):active,
-  .query-suggestions button:not(:disabled):active {
-    transform: scale(0.96);
+  #site-search button.search-clear:not(:disabled):active svg,
+  #site-search button.close:not(:disabled):active kbd {
+    transform: scale(0.95);
   }
 }
 .search-scopes,
@@ -243,8 +245,23 @@ dialog[open]::backdrop {
   max-height: min(56vh, 460px);
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-color: var(--border-subtle) transparent;
   overscroll-behavior: contain;
   padding: 0.25rem 0.55rem 0.6rem;
+}
+#results::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+#results::-webkit-scrollbar-track {
+  background: transparent;
+}
+#results::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 999px;
+}
+#results::-webkit-scrollbar-thumb:hover {
+  background: var(--border-control);
 }
 #results:empty {
   display: none;
@@ -278,13 +295,18 @@ dialog[open]::backdrop {
   border-radius: var(--radius-control);
   line-height: 1.4;
   color: var(--ink);
-  transition: none;
+  transition:
+    background-color 100ms var(--ease-out),
+    color 100ms var(--ease-out),
+    box-shadow 100ms var(--ease-out);
 }
 #results :is(.result-icon, strong, .result-kind, .result-enter) {
   grid-row: 1;
 }
 .result-icon {
   color: var(--muted);
+  align-self: start;
+  margin-top: 0.2rem;
 }
 #results strong {
   min-width: 0;
