@@ -129,6 +129,12 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
           hidden
         ></button>
       </div>
+      <div id="tree-locate-status" data-pagefind-ignore hidden>
+        <span id="tree-locate-message" role="status" aria-live="polite"></span>
+        <button id="tree-locate-clear" type="button">
+          <Ui text="treeLocateClear" />
+        </button>
+      </div>
       <div class="tree-matches" hidden>
         <p id="tree-summary" aria-live="polite" aria-atomic="true"></p>
         {directMatches.map(({ item, kind, label }) => {
@@ -358,6 +364,10 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
       border-color var(--dur-fast) var(--ease-out),
       box-shadow var(--dur-fast) var(--ease-out);
   }
+  .tree-head button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
   .tree-head button :global(svg) {
     width: var(--icon-md);
     height: var(--icon-md);
@@ -439,11 +449,34 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     gap: 0.5rem;
     margin: 0.45rem 0 0.75rem;
   }
+  #tree-locate-status:not([hidden]) {
+    margin: 0.55rem 0 0.25rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-control);
+    background: var(--surface-elevated);
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
+  #tree-locate-clear {
+    display: block;
+    max-width: 100%;
+    text-align: start;
+  }
+  #tree-locate-clear,
   #tree-empty button {
     color: var(--accent);
-    white-space: nowrap;
     font-weight: 550;
     min-height: 36px;
+  }
+  #tree-empty button {
+    white-space: nowrap;
+  }
+  @media (pointer: coarse), (width < 1280px) {
+    #tree-locate-clear {
+      min-height: 44px;
+    }
   }
   #tree-clear {
     position: absolute;
@@ -571,10 +604,11 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     font-size: 0.82rem;
   }
   @media (hover: hover) and (pointer: fine) {
-    .tree-head button:hover {
+    .tree-head button:enabled:hover {
       background: var(--surface-hover);
       color: var(--ink);
     }
+    #tree-locate-clear:hover,
     #tree-clear:hover,
     #tree-empty button:hover {
       text-decoration: underline;

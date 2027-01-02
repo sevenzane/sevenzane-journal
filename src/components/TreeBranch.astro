@@ -292,6 +292,8 @@ const ancestor =
       --tree-indent: 1.15rem;
       --tree-twisty-w: 32px;
     }
+  }
+  @media (width < 1280px), (pointer: coarse) {
     .twisty,
     .branch-link,
     [data-post]:not([hidden]) {
@@ -303,9 +305,6 @@ const ancestor =
       /* Keep the parent guide outside the child's enlarged chevron target. */
       --tree-twisty-w: 44px;
       --tree-indent: 24px;
-    }
-    .twisty {
-      min-height: 44px;
     }
   }
 </style>

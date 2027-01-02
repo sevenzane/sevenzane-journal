@@ -462,6 +462,34 @@ test("nested tree rows respond to controls and leave the indent gutter inert", a
   await expect(page).toHaveURL(gradient);
 });
 
+for (const pointer of ["coarse", "fine"] as const) {
+  test.describe(`large screen with a ${pointer} pointer`, () => {
+    test.use({ hasTouch: pointer === "coarse", viewport: { width: 1280, height: 900 } });
+
+    test("tree rows respect the primary pointer", async ({ page }) => {
+      await page.addInitScript(() => localStorage.setItem("sidebar-width", "420"));
+      await page.goto(gradient);
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate((type) => matchMedia(`(pointer: ${type})`).matches, pointer)).toBe(true);
+      const tree = page.locator("#knowledge-sidebar");
+      for (const selector of [".twisty", ".branch-link", "[data-post]:not([hidden])"]) {
+        const heights = await tree.locator(selector).evaluateAll((nodes) =>
+          nodes.map((node) => node.getBoundingClientRect().height),
+        );
+        expect(heights.length).toBeGreaterThan(0);
+        // Wrapped titles may take two lines even with a mouse.
+        expect(Math.min(...heights), selector).toBe(pointer === "coarse" ? 44 : 32);
+      }
+      if (pointer === "coarse") {
+        await tree.locator("#tree-filter").fill("unmatched");
+        await tree.locator("#tree-reveal").click();
+        for (const button of await tree.locator(".tree-head button:visible, #tree-locate-clear").all())
+          expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+    });
+  });
+}
+
 test.describe("touch input", () => {
   test.use({ hasTouch: true });
 
@@ -840,6 +868,128 @@ function unsettledBranches(tree: Locator) {
     }).map((node) => node.id),
   );
 }
+
+test("locate prefers the category after expansion and falls back to a visible series link", async ({ page }) => {
+  await page.setViewportSize({ ...page.viewportSize()!, height: 330 });
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const category = tree.locator('[data-group="categories"] a[aria-current="page"]');
+  const series = tree.locator('[data-group="series"] a[aria-current="page"]');
+  const reveal = tree.locator("#tree-reveal");
+  await tree.locator("#tree-collapse-all").click();
+  await expect(category).toBeHidden();
+  await reveal.click();
+  await expect.poll(() => unsettledBranches(tree)).toEqual([]);
+  await expect(category).toBeInViewport({ ratio: 1 });
+  await expect(series).toBeVisible();
+
+  await tree.evaluate((rail) => { rail.scrollTop = 0; });
+  await expect(category).not.toBeInViewport();
+  await reveal.click();
+  await expect(category).toBeInViewport({ ratio: 1 });
+  await category.evaluate((link) => { link.style.visibility = "hidden"; });
+  await tree.evaluate((rail) => { rail.scrollTop = 0; });
+  await expect(series).not.toBeInViewport();
+  await reveal.click();
+  await expect(series).toBeInViewport({ ratio: 1 });
+});
+
+for (const [path, query] of [
+  ["/topics/categories/ai-agents/", "optimization"],
+  [optimizationPath, "reliable"],
+  ["/series/neural-optimization/", "reliable"],
+]) {
+  test(`locate preserves collapsed folders for a filtered overview at ${path}`, async ({ page }) => {
+    await page.setViewportSize({ ...page.viewportSize()!, height: 330 });
+    await page.goto(path);
+    await openTree(page);
+    const tree = page.locator("#knowledge-sidebar");
+    const reveal = tree.locator("#tree-reveal");
+    const input = tree.locator("#tree-filter");
+    const current = tree.locator('a.branch-link[aria-current="page"]');
+    const status = tree.locator("#tree-locate-status");
+    const message = status.locator("#tree-locate-message");
+    const saved = () => page.evaluate(() =>
+      JSON.parse(localStorage.getItem("sz:tree-folders:v1") || "[]"),
+    );
+    await tree.locator("#tree-collapse-all").click();
+    const before = await saved();
+    expect(before).toContain(path);
+    await input.fill(query);
+    await expect(current).toBeHidden();
+    await reveal.click();
+    await expect(status).toBeVisible();
+    await expect(message).toHaveText("Active filters hide the current page.");
+    await expect(input).toHaveValue(query);
+    expect(await saved()).toEqual(before);
+
+    await status.locator("#tree-locate-clear").click();
+    await expect(reveal).toBeFocused();
+    await expect(input).toHaveValue("");
+    await expect(status).toBeHidden();
+    await expect(message).toBeEmpty();
+    await expect.poll(() => unsettledBranches(tree)).toEqual([]);
+    await expect(current).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test("locate preserves filters until explicit clearing and follows ClientRouter navigation", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("sidebar-width", "220"));
+  await page.goto("/");
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const reveal = tree.locator("#tree-reveal");
+  const status = tree.locator("#tree-locate-status");
+  const clear = tree.locator("#tree-locate-clear");
+  const input = tree.locator("#tree-filter");
+  await expect(reveal).toBeDisabled();
+  await tree.evaluate((rail) => { rail.dataset.persistCheck = "home"; });
+  await tree.locator('[data-group="categories"] [data-post="gradient-descent"]').click();
+  await expect(page).toHaveURL(gradient);
+  await openTree(page);
+  await expect(tree).toHaveAttribute("data-persist-check", "home");
+  await expect(reveal).toBeEnabled();
+  await tree.locator("#tree-collapse-all").click();
+  const tag = tree.locator("[data-tree-tag]:visible").first();
+  await tag.click();
+  await input.fill("unmatched");
+  await reveal.click();
+  await expect(input).toHaveValue("unmatched");
+  await expect(tree.locator('[data-tree-tag][aria-pressed="true"]')).toHaveCount(1);
+  const message = status.locator("#tree-locate-message");
+  await expect(message).toHaveRole("status");
+  await expect(message).toHaveAttribute("aria-live", "polite");
+  await expect(message).toHaveText("Active filters hide the current page.");
+  await expect(clear).toHaveAccessibleName("Clear filters & locate");
+  expect(await tree.evaluate((rail) => rail.scrollWidth <= rail.clientWidth)).toBe(true);
+  if (mobile(page)) expect((await clear.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await closeTree(page);
+  await switchLanguage(page);
+  await openTree(page);
+  await expect(message).toHaveText("当前筛选条件隐藏了此页。");
+  await expect(clear).toHaveAccessibleName("清除筛选并定位");
+  await input.fill("still unmatched");
+  await expect(status).toBeHidden();
+  await reveal.click();
+  await clear.click();
+  await expect(reveal).toBeFocused();
+  await expect(input).toHaveValue("");
+  await expect(tree.locator('[data-tree-tag][aria-pressed="true"]')).toHaveCount(0);
+  await expect(status).toBeHidden();
+  await expect.poll(() => unsettledBranches(tree)).toEqual([]);
+  await expect(tree.locator('[data-group="categories"] a[aria-current="page"]')).toBeInViewport({ ratio: 1 });
+  await input.fill("unmatched");
+  await reveal.click();
+  await expect(status).toBeVisible();
+  await closeTree(page);
+  await page.goBack();
+  await expect(page).toHaveURL("/");
+  await openTree(page);
+  await expect(reveal).toBeDisabled();
+  await expect(status).toBeHidden();
+  await expect(input).toHaveValue("unmatched");
+});
 
 test("reveal current animates all newly opened levels before scrolling only the rail", async ({
   page,

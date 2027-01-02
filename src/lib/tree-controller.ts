@@ -60,10 +60,40 @@ export function mountKnowledgeTree() {
     settleBranches();
   });
 
+  const reveal = rail.querySelector<HTMLButtonElement>("#tree-reveal")!;
+  const locateStatus = rail.querySelector<HTMLElement>("#tree-locate-status")!;
+  const locateMessage = rail.querySelector<HTMLElement>("#tree-locate-message")!;
+  const locateClear = rail.querySelector<HTMLButtonElement>("#tree-locate-clear")!;
+  function hideLocateStatus() {
+    locateStatus.hidden = true;
+    locateMessage.textContent = "";
+  }
+  function renderLocateMessage() {
+    if (locateStatus.hidden) return;
+    locateMessage.textContent = translate(currentLocale(), "treeLocateHidden");
+    scrollInRail(locateStatus);
+  }
+  document.addEventListener("localechange", renderLocateMessage);
+
+  const currentLinks = () =>
+    Array.from(rail.querySelectorAll<HTMLAnchorElement>('a[aria-current="page"]'));
+
+  // Automatic reveals only scroll. Opening folders and clearing filters require
+  // explicit actions, even when the rail persists across a page change.
   function revealCurrent() {
-    const link = rail.querySelector<HTMLElement>('a[aria-current="page"]');
-    if (!link || !rail.clientWidth) return;
-    const bounds = link.getBoundingClientRect();
+    if (!rail.clientWidth) return;
+    const visible = currentLinks().filter((link) => {
+      if (link.hidden || link.closest("[hidden], [inert]")) return false;
+      const style = getComputedStyle(link);
+      return style.display !== "none" && style.visibility !== "hidden" &&
+        link.getClientRects().length > 0;
+    });
+    const link = visible.find((item) => item.closest('[data-group="categories"]')) ?? visible[0];
+    if (link) scrollInRail(link);
+  }
+
+  function scrollInRail(target: HTMLElement) {
+    const bounds = target.getBoundingClientRect();
     const view = rail.getBoundingClientRect();
     const top = view.top + parseFloat(getComputedStyle(rail).scrollPaddingTop);
     const bottom = Math.min(view.bottom, window.innerHeight) - 4;
@@ -74,8 +104,8 @@ export function mountKnowledgeTree() {
       behavior: "instant",
       container: "nearest",
     } as const;
-    link.scrollIntoView(options);
-    const excess = link.getBoundingClientRect().bottom - bottom;
+    target.scrollIntoView(options);
+    const excess = target.getBoundingClientRect().bottom - bottom;
     if (excess > 0) rail.scrollTop += Math.ceil(excess);
   }
 
@@ -90,6 +120,8 @@ export function mountKnowledgeTree() {
       if (href === current) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
+    reveal.disabled = currentLinks().length === 0;
+    hideLocateStatus();
     for (const row of rail.querySelectorAll<HTMLElement>(".branch-row")) {
       const branch = row.parentElement!;
       const ownCurrent =
@@ -548,13 +580,23 @@ export function mountKnowledgeTree() {
   document.getElementById("tree-collapse-all")!.onclick = () => {
     foldersStore.write([...folderPaths].sort());
   };
-  document.getElementById("tree-reveal")!.onclick = () => {
+  function isFilteredOut(link: HTMLElement) {
+    return link.hidden || Boolean(link.closest(".tree-branch[hidden], [data-group][hidden]"));
+  }
+  function locateCurrent() {
+    const links = currentLinks();
+    if (!links.length) return;
+    if (hasActiveFilters(filterState()) && links.every(isFilteredOut)) {
+      locateStatus.hidden = false;
+      // Expose the empty live region before inserting its announcement.
+      requestAnimationFrame(() => requestAnimationFrame(renderLocateMessage));
+      return;
+    }
     const latest = readCollapsed();
     const newlyOpened = new Set<(typeof folders)[number]>();
     let changed = false;
-    for (const link of rail.querySelectorAll<HTMLAnchorElement>(
-      'a[aria-current="page"]',
-    )) {
+    for (const link of links) {
+      if (isFilteredOut(link)) continue;
       const closed: (typeof folders)[number][] = [];
       let branch = link.closest<HTMLElement>(".tree-branch");
       while (branch) {
@@ -578,15 +620,25 @@ export function mountKnowledgeTree() {
       .then(revealCurrent, () => {
         if (reduced.matches) revealCurrent();
       });
+  }
+  reveal.onclick = locateCurrent;
+  locateClear.onclick = () => {
+    reveal.focus({ preventScroll: true });
+    clearFilters();
+    locateCurrent();
   };
-  function render() {
-    const state = {
+  function filterState() {
+    return {
       query: input.value,
       category: "",
       subcategory: "",
       tags: [...selected],
       sort: sort.value as SortKey,
     };
+  }
+  function render() {
+    hideLocateStatus();
+    const state = filterState();
     const matches = sortCatalog(
       filterCatalog(catalog, state),
       state.sort,
@@ -633,10 +685,13 @@ export function mountKnowledgeTree() {
     // A tag selected while the row is collapsed stays in view.
     layoutTags();
   }
-  function reset() {
+  function clearFilters() {
     input.value = "";
     selected.clear();
     render();
+  }
+  function reset() {
+    clearFilters();
     input.focus();
   }
   tagControls.forEach(

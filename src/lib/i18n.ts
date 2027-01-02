@@ -117,6 +117,8 @@ export const ui = {
   resizeTree: pair("Resize knowledge tree", "调整知识目录宽度"),
   collapseTree: pair("Collapse knowledge tree", "收起知识目录"),
   collapseAll: pair("Collapse all folders", "收起全部文件夹"),
+  treeLocateHidden: pair("Active filters hide the current page.", "当前筛选条件隐藏了此页。"),
+  treeLocateClear: pair("Clear filters & locate", "清除筛选并定位"),
   revealCurrent: pair("Reveal current article", "定位当前文章"),
   filterTree: pair("Filter tree", "筛选目录"),
   treePlaceholder: pair("Filter tree…", "筛选目录…"),
