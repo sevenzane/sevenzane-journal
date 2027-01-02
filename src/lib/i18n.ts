@@ -9,6 +9,64 @@ export const pair = (en: string, zh: string): Copy => ({ en, zh });
 // Only the server-rendered development badge needs this label.
 export const draftLabel = pair("Draft", "草稿");
 
+// Only the development route calls this factory. Keep the specimens out of
+// the shared client dictionary and the production bundles that consume it.
+export const designLabCopy = () => ({
+  material: pair("Color & Material", "色彩与材质"),
+  paper: pair("Paper", "纸面"),
+  soft: pair("Soft Surface", "柔和表面"),
+  glass: pair("Translucent Glass", "半透明玻璃"),
+  typography: pair("Typography (EN/ZH)", "中英文排版"),
+  icons: pair("Icon System", "图标系统"),
+  states: pair("Interactive States", "交互状态"),
+  normal: pair("Normal", "默认"),
+  hover: pair("Hover", "悬停"),
+  current: pair("Current", "当前"),
+  pressed: pair("Pressed", "按下"),
+  disabled: pair("Disabled", "禁用"),
+  focus: pair("Focus Visible", "焦点可见"),
+  tree: pair("Navigation Tree Lab", "导航树实验室"),
+  width: pair("Preview width", "预览宽度"),
+  treeHint: pair(
+    "Resize the tree and fold a branch. The same article appears under its topic and series.",
+    "调整树宽，试着折叠分支。同一篇文章会同时出现在所属主题和系列中。",
+  ),
+  palette: pair("Search Palette Preview", "搜索面板预览"),
+  searchHint: pair(
+    "Move the pointer or use ↑ ↓, Home and End. Press Enter to choose a title.",
+    "移动指针或使用 ↑ ↓、Home 和 End 键切换结果。按回车键选择标题。",
+  ),
+  curves: pair("Motion Curves Playground", "动效曲线试验场"),
+  linear: pair("Linear", "线性"),
+  easeOut: pair("Ease-out", "缓出"),
+  settle: pair("Settle", "平稳收尾"),
+  spring: pair("Spring", "弹簧"),
+  duration: pair("Duration", "时长"),
+  progress: pair("Progress", "进度"),
+  replay: pair("Replay", "重播"),
+  scrubHint: pair(
+    "Scrub to 25% to see the spring pass the finish line while ease-out is still approaching it.",
+    "将进度拖到 25%，观察弹簧曲线越过终点时，缓出曲线还在接近终点。",
+  ),
+  floating: pair("Floating Surfaces", "浮层"),
+  popover: pair("Popover", "弹出层"),
+  dialog: pair("Dialog", "对话框"),
+  drawer: pair("Drawer", "抽屉"),
+  scroll: pair("Scroll Motion & Edge Fade", "滚动动效与边缘渐隐"),
+  scrollHint: pair(
+    "Scroll within the excerpt to check the edges. The card fades in and rises 10 px once, with no 3D distortion of the prose.",
+    "在摘录内滚动，观察边缘渐隐。卡片仅淡入并上移 10 像素一次，正文没有三维变形。",
+  ),
+  reveal: pair("Replay scroll reveal", "重播滚动显现动效"),
+  accessibility: pair("Accessibility Lab", "无障碍实验室"),
+  reduced: pair("Reduced Motion", "减少动态效果"),
+  targets: pair("44 × 44 px touch targets", "44 × 44 像素触控区域"),
+  accessibilityHint: pair(
+    "Simulate reduced motion or outline actual hit areas in this lab. System preferences still apply.",
+    "在实验室中模拟减少动态效果，或查看实际点击范围。系统偏好设置仍然生效。",
+  ),
+});
+
 export const ui = {
   breadcrumb: pair("Breadcrumb", "面包屑导航"),
   footerNav: pair("Footer navigation", "页脚导航"),
@@ -17,6 +75,9 @@ export const ui = {
   studioDrafts: pair("Local Drafts", "本地草稿"),
   studioWorkflow: pair("Workflow", "写作流程"),
   studioComponents: pair("Components", "组件"),
+  studioDesignLab: import.meta.env?.PROD
+    ? pair("", "")
+    : pair("Design Lab & Motion Playground", "设计实验室与动效试验场"),
   studioChecklist: pair("Publishing checklist", "发布检查清单"),
   studioSnippet: pair("Code snippet", "代码片段"),
   backToTop: pair("Back to top", "返回顶部"),

@@ -1,7 +1,9 @@
 ---
 import Ui from "../components/Ui.astro";
-import { aria } from "../lib/i18n";
-import { journal, minutes, url } from "../lib/content";
+import Icon from "../components/Icon.astro";
+import TreeBranch from "../components/TreeBranch.astro";
+import { aria, designLabCopy } from "../lib/i18n";
+import { journal, minutes, url, type Post } from "../lib/content";
 import Layout from "../layouts/Layout.astro";
 import References from "../components/References.astro";
 import Callout from "../components/content/Callout.astro";
@@ -16,12 +18,74 @@ import { renderInlineMath } from "../lib/inline-math";
 import "katex/dist/katex.min.css";
 import "../styles/prose.css";
 
-const { posts } = await journal();
+const { posts, categories, series } = await journal();
 const drafts = posts.filter((post) => post.data.draft);
+const lab = designLabCopy();
+// Keep the lab usable in a fresh journal. These entries never enter the catalog.
+const specimens: Post[] = [
+  ["Reading a loss curve one step at a time", "Compare consecutive values to see where progress slows down."],
+  ["Choosing a learning rate", "Follow a single update from the slope of the curve to the next point."],
+  ["How momentum changes direction", "Trace the influence of earlier gradients on the next step."],
+  ["Recognizing a plateau", "Compare training and validation loss over the same interval."],
+].map(([title, description], index) => ({
+  id: `lab-specimen-${index}`,
+  collection: "articles",
+  data: {
+    title, description, lang: "en", category: "Machine Learning", subcategory: "Optimization",
+    series: "lab-optimization", seriesOrder: index + 1, publishedAt: new Date("2026-01-01"),
+    tags: [], references: [], sample: true, draft: false, featured: false,
+  },
+}));
+const published = posts.filter(({ data }) => !data.draft);
+const candidates = published.length ? published : posts;
+const chapters = series.flatMap((item) => item.chapters).filter(({ data }) => !published.length || !data.draft);
+const chapter =
+  chapters.find(({ data }) => data.sample && data.subcategory) ??
+  chapters.find(({ data }) => data.subcategory) ??
+  candidates.find(({ data }) => data.subcategory) ??
+  chapters[0] ??
+  categories.flatMap((item) => item.posts).find(({ data }) => !published.length || !data.draft) ??
+  candidates[0] ??
+  specimens[0];
+const category = categories.find(({ name }) => name === chapter.data.category);
+const branchPosts = category?.posts ?? specimens;
+// Supply just the missing level when a real post has no subcategory or series.
+const topic = category && chapter.data.subcategory ? category : {
+  name: chapter.data.category, path: category?.path ?? "#lab-navigation",
+  posts: branchPosts, directPosts: [],
+  subcategories: [{
+    name: chapter.data.subcategory ?? "Reading list", path: "#lab-scroller", posts: branchPosts,
+  }],
+};
+const labSeries = series.find(({ id }) => id === chapter.data.series) ?? {
+  title: "Reading order", path: "#lab-reveal",
+  chapters: branchPosts.map((post, i) => ({
+    ...post, data: { ...post.data, seriesOrder: i + 1 },
+  })),
+};
+// Four entries keep both edge fades testable even with a single short article.
+const samples = candidates.filter(({ data }) => data.sample);
+const excerpts = [...samples, ...candidates.filter(({ data }) => !data.sample), ...specimens]
+  .slice(0, Math.max(4, samples.length));
+const materials = [
+  [lab.paper, ["paper"]],
+  [lab.soft, ["surface-sidebar", "surface-subtle", "surface-elevated"]],
+  [lab.glass, ["surface-glass", "surface-floating-glass"]],
+] as const;
+const curves = [
+  ["linear", lab.linear], ["ease-out", lab.easeOut],
+  ["ease-settle", lab.settle], ["ease-spring-subtle", lab.spring],
+] as const;
+const matches = [
+  ["Inside LLM Inference", "Reuse the keys and values in the KV ", " during decoding."],
+  ["Memory per token", "Each token adds two vectors per layer to the ", "."],
+  ["Context length", "Twice the context needs twice the dense ", " memory."],
+];
 const sections = [
   ["studio-drafts", "studioDrafts"],
   ["studio-workflow", "studioWorkflow"],
   ["studio-components", "studioComponents"],
+  ["studio-design-lab", "studioDesignLab"],
   ["studio-checklist", "studioChecklist"],
 ] as const;
 const command = `pnpm new:article --slug cache-budget --title "KV cache budget" --category "LLM Systems" --tags Inference`;
@@ -264,6 +328,184 @@ const references = [
 
     <References references={references} />
 
+    <section id="studio-design-lab" data-pagefind-ignore>
+      <h2><Ui text="studioDesignLab" /></h2>
+
+      <section id="lab-material">
+        <h3><Ui text={lab.material} /></h3>
+        <div class="lab-strip lab-grid">
+          <div class="lab-backdrop" aria-hidden="true" lang="en">Notes on learning · 01</div>
+          {materials.map(([title, tokens]) => (
+            <div class="lab-stack">
+              <strong><Ui text={title} /></strong>
+              {tokens.map((token) => (
+                <div class="lab-sample" data-material={token} style={`--sample: var(--${token})`}>
+                  --{token}
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="lab-typography">
+        <h3><Ui text={lab.typography} /></h3>
+        {(["serif", "sans"] as const).map((face) => (
+          <div class="lab-specimen" style={`font-family: var(--${face})`}>
+            <small>--{face}</small>
+            <div lang="en">A single gradient step can change the direction of a whole training run.</div>
+            <div lang="zh-CN">一次梯度更新，就可能改变整个训练过程的方向。</div>
+          </div>
+        ))}
+        <div class="lab-specimen">
+          <small>--mono</small>
+          <div style="font-family: var(--mono)">step = rate * gradient</div>
+          <small>tabular-nums</small>
+          <div>010.82 · 111.11 · 288.98</div>
+        </div>
+      </section>
+
+      <section id="lab-icons">
+        <h3><Ui text={lab.icons} /></h3>
+        {["xs", "sm", "md", "lg"].map((size, index) => (
+          <div class="lab-icon-row" style={`--size: var(--icon-${size})`}>
+            <small>--icon-{size} · {14 + index * 2}px</small>
+            {(["folder", "doc", "search", "book-open", "tag", "bookmark"] as const).map((name) =>
+              <Icon name={name} />
+            )}
+          </div>
+        ))}
+      </section>
+
+      <section id="lab-states">
+        <h3><Ui text={lab.states} /></h3>
+        <div class="lab-grid">
+          {(["normal", "hover", "current", "pressed", "disabled", "focus"] as const).map((state) => (
+            <div class="lab-state" data-state={state}>
+              <button type="button" class="lab-control lab-glyph" {...aria("save")}
+                aria-pressed="false" disabled={state === "disabled"}>
+                <Icon name="bookmark" />
+              </button>
+              <div class="lab-row"><Icon name="doc" /><Ui text={lab[state]} /></div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="lab-navigation">
+        <h3><Ui text={lab.tree} /></h3>
+        <p><Ui text={lab.treeHint} /></p>
+        <div class="lab-tools" role="group" aria-labelledby="lab-width-label">
+          <span id="lab-width-label"><Ui text={lab.width} /></span>
+          {[220, 268, 320, 420].map((width) => (
+            <button type="button" class="lab-control" data-width={width} aria-pressed={width === 268 ? "true" : "false"}
+              aria-controls="lab-tree">{width}px</button>
+          ))}
+        </div>
+        <div id="lab-tree" data-chapter={chapter.id} inert={!posts.length}>
+          <TreeBranch id="lab-topic" folder={topic} />
+          <TreeBranch id="lab-series" series folder={{
+            name: labSeries.title, path: labSeries.path, posts: labSeries.chapters,
+          }} />
+        </div>
+      </section>
+
+      <section id="lab-search">
+        <h3><Ui text={lab.palette} /></h3>
+        <p id="lab-search-hint"><Ui text={lab.searchHint} /></p>
+        <div class="lab-palette">
+          <label class="lab-row">
+            <Icon name="search" />
+            <input id="lab-search-input" role="combobox" readonly value="cache"
+              {...aria("search")} aria-expanded="true" aria-controls="lab-search-results"
+              aria-activedescendant="lab-result-0" aria-describedby="lab-search-hint" />
+          </label>
+          <div id="lab-search-results" role="listbox" {...aria("searchArticles")}>
+            {matches.map(([title, before, after], i) => (
+              <div id={`lab-result-${i}`} role="option" lang="en" aria-selected={i === 0 ? "true" : "false"}>
+                <Icon name="doc" />
+                <strong>{title}</strong>
+                <kbd aria-hidden="true">↵ Enter</kbd>
+                <span>{before}<mark>cache</mark>{after}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="lab-motion">
+        <h3><Ui text={lab.curves} /></h3>
+        <p><Ui text={lab.scrubHint} /></p>
+        <div class="lab-tracks">
+          {curves.map(([curve, name]) => (
+            <div class="lab-track" data-curve={curve}>
+              <Ui text={name} />
+              <div class="lab-rail"><div class="lab-runner"></div></div>
+              <span class="lab-position">0.0%</span>
+            </div>
+          ))}
+        </div>
+        <div class="lab-sliders">
+          <label for="lab-duration"><Ui text={lab.duration} /></label>
+          <input id="lab-duration" type="range" min="140" max="420" step="20" value="280" />
+          <output for="lab-duration">280 ms</output>
+          <label for="lab-progress"><Ui text={lab.progress} /></label>
+          <input id="lab-progress" type="range" min="0" max="100" value="0" />
+          <span id="lab-percent">0%</span>
+        </div>
+        <button type="button" class="lab-control" id="lab-play">
+          <span><Ui text="play" /></span>
+          <span hidden><Ui text={lab.replay} /></span>
+          <Icon name="arrow" />
+        </button>
+      </section>
+
+      <section id="lab-floating">
+        <h3><Ui text={lab.floating} /></h3>
+        <div class="lab-strip lab-grid">
+          <div class="lab-backdrop" aria-hidden="true" lang="en">The shape of a gradient</div>
+          {(["popover", "dialog", "drawer"] as const).map((kind) => (
+            <div class="lab-float" data-surface={kind}>
+              <strong><Ui text={lab[kind]} /></strong>
+              <small>--shadow-{kind === "popover" ? "popover" : "dialog"}</small>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section id="lab-scroll">
+        <h3 id="lab-scroll-title"><Ui text={lab.scroll} /></h3>
+        <p><Ui text={lab.scrollHint} /></p>
+        <div class="lab-edges">
+          <div id="lab-scroller" role="region" aria-labelledby="lab-scroll-title" tabindex="0">
+            <div>
+              {excerpts.map(({ id, data }) => (
+                <p id={posts.length ? undefined : id} lang={data.lang}><strong>{data.title}</strong><br />{data.description}</p>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div id="lab-reveal" lang={chapter?.data.lang ?? "en"}>
+          <Icon name="book-open" />
+          <strong>{chapter.data.title}</strong>
+        </div>
+        <button id="lab-replay" type="button" class="lab-control"><Ui text={lab.reveal} /></button>
+      </section>
+
+      <section id="lab-accessibility">
+        <h3><Ui text={lab.accessibility} /></h3>
+        <p><Ui text={lab.accessibilityHint} /></p>
+        <div class="lab-tools">
+          <button type="button" class="lab-control" id="lab-reduced-motion" aria-pressed="false">
+            <Icon name="minus" /><Ui text={lab.reduced} />
+          </button>
+          <button type="button" class="lab-control" id="lab-touch-targets" aria-pressed="false">
+            <Icon name="focus" /><Ui text={lab.targets} />
+          </button>
+        </div>
+      </section>
+    </section>
+
     <section id="studio-checklist">
       <h2><Ui text="studioChecklist" /></h2>
       <ul>
@@ -280,12 +522,261 @@ const references = [
 <script>
   import { currentLocale, translate } from "../lib/i18n";
 
+  import { iconPaths } from "../lib/icons";
+
+  // These are real TreeBranch instances, isolated from the rail's persisted filters and paths.
+  function bindTree(root: HTMLElement, signal: AbortSignal, reduced: () => boolean) {
+    const tree = root.querySelector<HTMLElement>("#lab-tree")!;
+    const moving = new Map<HTMLElement, () => void>();
+    function settle(except?: HTMLElement) {
+      for (const [panel, finish] of moving) {
+        if (panel !== except) finish();
+      }
+    }
+    const widths = root.querySelectorAll<HTMLButtonElement>("[data-width]");
+    for (const button of widths) {
+      button.addEventListener("click", () => {
+        settle();
+        tree.style.width = button.dataset.width + "px";
+        for (const choice of widths) choice.setAttribute("aria-pressed", String(choice === button));
+      }, { signal });
+    }
+
+    // Synthetic leaves point to their local excerpts, never to nonexistent articles.
+    for (const post of tree.querySelectorAll<HTMLAnchorElement>("[data-post]")) {
+      if (tree.inert) post.href = "#" + post.dataset.post;
+      if (post.dataset.post === tree.dataset.chapter) post.setAttribute("aria-current", "page");
+    }
+    tree.inert = false;
+    for (const toggle of tree.querySelectorAll<HTMLButtonElement>(".twisty")) {
+      const row = toggle.parentElement!;
+      const folder = row.parentElement!;
+      const panel = row.nextElementSibling as HTMLElement;
+      if (panel.querySelector('[aria-current="page"]')) row.dataset.ancestor = "true";
+      toggle.addEventListener("click", () => {
+        // Complete nested disclosures before measuring. Reverse this one from its live frame.
+        settle(panel);
+        const open = toggle.getAttribute("aria-expanded") !== "true";
+        const style = getComputedStyle(panel);
+        const collapsed = { height: "0px", marginBottom: "0px", opacity: 0, transform: "translateY(-3px)" };
+        const from = panel.hidden ? collapsed : {
+          height: panel.getBoundingClientRect().height + "px", marginBottom: style.marginBottom,
+          opacity: style.opacity, transform: style.transform,
+        };
+        moving.get(panel)?.();
+        if (!open && panel.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+        toggle.setAttribute("aria-expanded", String(open));
+        folder.dataset.open = String(open);
+        if (!folder.dataset.series) {
+          row.querySelector(".branch-link path")!.setAttribute("d", iconPaths[open ? "folder-open" : "folder"]);
+        }
+        panel.inert = !open;
+        panel.hidden = !open;
+        if (reduced() || !panel.animate) return;
+        panel.hidden = false;
+        panel.style.overflow = "clip";
+        const to = open ? {
+          height: panel.getBoundingClientRect().height + "px", marginBottom: style.marginBottom,
+          opacity: 1, transform: "translateY(0)",
+        } : { ...collapsed, transform: "translateY(-2px)" };
+        const animation = panel.animate([from, to], {
+          duration: open ? 180 : 140, easing: style.getPropertyValue("--ease-out").trim(), fill: "both",
+        });
+        function finish() {
+          if (moving.get(panel) !== finish) return;
+          moving.delete(panel);
+          animation.cancel();
+          panel.style.overflow = "";
+          panel.hidden = !open;
+        }
+        moving.set(panel, finish);
+        animation.onfinish = animation.oncancel = finish;
+      }, { signal });
+    }
+    return settle;
+  }
+
+  function bindPalette(root: HTMLElement, signal: AbortSignal) {
+    const input = root.querySelector<HTMLInputElement>("#lab-search-input")!;
+    const options = [...root.querySelectorAll<HTMLElement>('#lab-search-results [role="option"]')];
+    let current = 0;
+    function select(index: number, choose = false) {
+      if (!options[index] || (index === current && !choose)) return;
+      options[current].setAttribute("aria-selected", "false");
+      current = index;
+      const option = options[index];
+      option.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", option.id);
+      input.value = choose ? option.querySelector("strong")!.textContent! : input.defaultValue;
+    }
+    options.forEach((option, i) => {
+      option.addEventListener("pointermove", (event) => {
+        if (event.pointerType !== "touch") select(i);
+      }, { signal });
+      option.addEventListener("click", () => {
+        select(i, true);
+        input.focus({ preventScroll: true });
+      }, { signal });
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.metaKey || event.altKey || event.ctrlKey || event.isComposing) return;
+      const next: Record<string, number> = {
+        ArrowUp: current - 1, ArrowDown: current + 1, Home: 0, End: options.length - 1, Enter: current,
+      };
+      if (!Object.hasOwn(next, event.key)) return;
+      event.preventDefault();
+      select(next[event.key], event.key === "Enter");
+      options[current].scrollIntoView({ block: "nearest", behavior: "instant" });
+    }, { signal });
+  }
+
+  function bindMotion(root: HTMLElement, signal: AbortSignal, reduced: () => boolean) {
+    const duration = root.querySelector<HTMLInputElement>("#lab-duration")!;
+    const progress = root.querySelector<HTMLInputElement>("#lab-progress")!;
+    const percent = root.querySelector<HTMLElement>("#lab-percent")!;
+    const play = root.querySelector<HTMLButtonElement>("#lab-play")!;
+    const style = getComputedStyle(root);
+    const tracks = [...root.querySelectorAll<HTMLElement>("[data-curve]")].map((track) => {
+      const curve = track.dataset.curve!;
+      const easing = curve === "linear" ? curve : style.getPropertyValue("--" + curve).trim();
+      const runner = track.querySelector<HTMLElement>(".lab-runner")!;
+      const position = track.querySelector<HTMLElement>(".lab-position")!;
+      const motion = runner.animate([{ transform: "translateX(0)" }, { transform: "translateX(100%)" }], {
+        duration: duration.valueAsNumber, fill: "both",
+        easing: CSS.supports("animation-timing-function", easing) ? easing : style.getPropertyValue("--ease-settle").trim(),
+      });
+      motion.pause();
+      return { motion, position };
+    });
+    let frame = 0;
+    // WAAPI's transformed progress samples the actual token, including values above one.
+    function read() {
+      for (const { motion, position } of tracks) {
+        position.textContent = ((motion.effect!.getComputedTiming().progress ?? 0) * 100).toFixed(1) + "%";
+      }
+      percent.textContent = progress.value + "%";
+    }
+    function seek(value: number) {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      progress.valueAsNumber = value;
+      for (const { motion } of tracks) {
+        motion.pause();
+        motion.effect!.updateTiming({ duration: duration.valueAsNumber });
+        motion.currentTime = duration.valueAsNumber * value / 100;
+      }
+      read();
+    }
+    function tick() {
+      const time = Number(tracks[0].motion.currentTime);
+      progress.valueAsNumber = time / duration.valueAsNumber * 100;
+      read();
+      frame = time < duration.valueAsNumber ? requestAnimationFrame(tick) : 0;
+    }
+    duration.addEventListener("input", () => {
+      root.querySelector("output")!.value = duration.value + " ms";
+      seek(progress.valueAsNumber);
+    }, { signal });
+    progress.addEventListener("input", () => seek(progress.valueAsNumber), { signal });
+    play.addEventListener("click", () => {
+      (play.firstElementChild as HTMLElement).hidden = true;
+      (play.children[1] as HTMLElement).hidden = false;
+      seek(reduced() ? 100 : 0);
+      if (reduced()) return;
+      for (const { motion } of tracks) motion.play();
+      frame = requestAnimationFrame(tick);
+    }, { signal });
+    signal.addEventListener("abort", () => {
+      cancelAnimationFrame(frame);
+      for (const { motion } of tracks) motion.cancel();
+    }, { once: true });
+    seek(progress.valueAsNumber);
+    return () => { if (frame) seek(100); };
+  }
+
+  const simulations = new Set<string>();
+  function bindLab(root: HTMLElement, signal: AbortSignal) {
+    const preference = matchMedia("(prefers-reduced-motion: reduce)");
+    const reduced = () => preference.matches || root.dataset.labReducedMotion === "true";
+    const settle = bindTree(root, signal, reduced);
+    const stop = bindMotion(root, signal, reduced);
+    bindPalette(root, signal);
+    const locale = () => { root.lang = currentLocale(); };
+    locale();
+    document.addEventListener("localechange", locale, { signal });
+
+    const scroller = root.querySelector<HTMLElement>("#lab-scroller")!;
+    function fade() {
+      if (scroller.scrollTop > 2) scroller.dataset.fadeTop = "true";
+      else delete scroller.dataset.fadeTop;
+      if (scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 2)
+        scroller.dataset.fadeBottom = "true";
+      else delete scroller.dataset.fadeBottom;
+    }
+    const observer = new ResizeObserver(fade);
+    observer.observe(scroller);
+    observer.observe(scroller.firstElementChild!);
+    scroller.addEventListener("scroll", fade, { passive: true, signal });
+    fade();
+
+    const card = root.querySelector<HTMLElement>("#lab-reveal")!;
+    let reveal: Animation | undefined;
+    function showCard() {
+      reveal?.cancel();
+      if (reduced()) return;
+      reveal = card.animate([{ opacity: 0.01, translate: "0 10px" }, { opacity: 1, translate: "0 0" }], {
+        duration: parseFloat(getComputedStyle(card).getPropertyValue("--dur-slow")), easing: "linear",
+      });
+    }
+    const once = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || signal.aborted) return;
+      once.disconnect();
+      showCard();
+    });
+    once.observe(card);
+    root.querySelector("#lab-replay")!.addEventListener("click", showCard, { signal });
+
+    function finishMotion() {
+      settle();
+      stop();
+      reveal?.cancel();
+    }
+    preference.addEventListener("change", finishMotion, { signal });
+    for (const id of ["lab-reduced-motion", "lab-touch-targets"]) {
+      const toggle = root.querySelector<HTMLButtonElement>("#" + id)!;
+      const sync = () => {
+        root.setAttribute("data-" + id, String(simulations.has(id)));
+        const enabled = root.getAttribute("data-" + id) === "true";
+        toggle.setAttribute("aria-pressed", String(enabled));
+        if (enabled && id === "lab-reduced-motion") finishMotion();
+      };
+      toggle.addEventListener("click", () => {
+        if (simulations.has(id)) simulations.delete(id);
+        else simulations.add(id);
+        sync();
+      }, { signal });
+      sync();
+    }
+    for (const button of root.querySelectorAll<HTMLButtonElement>(".lab-glyph")) {
+      button.addEventListener("click", () => {
+        button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true"));
+      }, { signal });
+    }
+    signal.addEventListener("abort", () => {
+      observer.disconnect();
+      once.disconnect();
+      settle();
+      reveal?.cancel();
+    }, { once: true });
+  }
+
   let controller: AbortController | undefined;
-  function bindSnippets() {
+  function bindStudio() {
     const studio = document.querySelector(".showcase");
     if (!studio || controller) return;
     controller = new AbortController();
     const { signal } = controller;
+    bindLab(studio.querySelector<HTMLElement>("#studio-design-lab")!, signal);
     for (const button of studio.querySelectorAll<HTMLButtonElement>("[data-copy-snippet]")) {
       const code = button.nextElementSibling!.querySelector("code")!;
       let state: "copy" | "copied" | "manual" = "copy";
@@ -317,9 +808,9 @@ const references = [
       }, { signal });
     }
   }
-  bindSnippets();
-  document.addEventListener("astro:after-swap", bindSnippets);
-  document.addEventListener("astro:page-load", bindSnippets);
+  bindStudio();
+  document.addEventListener("astro:after-swap", bindStudio);
+  document.addEventListener("astro:page-load", bindStudio);
   document.addEventListener("astro:before-swap", () => {
     controller?.abort();
     controller = undefined;
@@ -419,6 +910,381 @@ const references = [
   @media print {
     .studio-jump,
     .studio-copy {
+      display: none;
+    }
+  }
+  #studio-design-lab {
+    font: 0.94rem/1.55 var(--sans);
+    font-variant-numeric: tabular-nums;
+  }
+  #studio-design-lab > section {
+    border-top: 1px solid var(--line);
+    margin-top: 2rem;
+    scroll-margin-top: var(--mast-h);
+  }
+  #studio-design-lab h3 {
+    margin-top: 1.25rem;
+  }
+  #studio-design-lab small,
+  .lab-sample {
+    font: 0.81rem/1.5 var(--mono);
+  }
+  #studio-design-lab small {
+    display: block;
+    color: var(--muted);
+    border: 0;
+    padding: 0;
+  }
+  .lab-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 1rem;
+  }
+  .lab-strip {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    padding: 2.5rem 1rem;
+    border-radius: var(--radius-card);
+    background: linear-gradient(115deg, var(--soft) 35%, var(--nav-selected) 35% 65%, var(--surface-subtle) 65%);
+  }
+  .lab-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: grid;
+    align-content: center;
+    font: 600 clamp(3rem, 9vw, 7rem)/0.95 var(--serif);
+    color: var(--accent);
+    text-align: center;
+    user-select: none;
+  }
+  /* Keep a visible contrast edge under every swatch, including stacked glass. */
+  #lab-material .lab-backdrop {
+    align-content: end;
+    text-align: end;
+    padding: 0 1rem 2rem;
+    background: repeating-linear-gradient(115deg, transparent 0 6rem, var(--accent) 6rem 9rem);
+    color: var(--ink);
+  }
+  .lab-stack, .lab-float {
+    display: grid;
+    gap: 0.4rem;
+  }
+  .lab-stack {
+    grid-template-rows: auto;
+    grid-auto-rows: 1fr;
+  }
+  .lab-stack strong {
+    justify-self: start;
+    padding-inline: 0.4rem;
+    background: var(--paper);
+    border-radius: var(--radius-control);
+  }
+  .lab-sample, .lab-float {
+    padding: 0.9rem;
+    display: grid;
+    align-content: center;
+    background: var(--sample, var(--surface-elevated));
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+  }
+  .lab-float {
+    min-height: 7rem;
+    box-shadow: var(--shadow-dialog);
+    border-radius: var(--radius-dialog);
+  }
+  [data-surface="popover"] {
+    box-shadow: var(--shadow-popover);
+    border-radius: var(--radius-control);
+  }
+  [data-surface="drawer"] {
+    background: var(--surface-sidebar);
+    border-radius: var(--radius-dialog) 0 0 var(--radius-dialog);
+  }
+  [data-material$="glass"] {
+    background: var(--surface-elevated);
+  }
+  @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+    [data-material$="glass"], .lab-float:not([data-surface="drawer"]) {
+      background: var(--sample, var(--surface-floating-glass));
+      -webkit-backdrop-filter: blur(12px) saturate(1.12);
+      backdrop-filter: blur(12px) saturate(1.12);
+    }
+  }
+  .lab-specimen {
+    margin-block: 1rem;
+    font-size: calc(1.12rem * var(--font-scale));
+    line-height: var(--reading-leading);
+  }
+  .lab-icon-row, .lab-tools, .lab-control, .lab-state, .lab-row, #lab-reveal {
+    display: flex;
+    gap: 0.6rem;
+    align-items: center;
+  }
+  .lab-icon-row, .lab-tools {
+    flex-wrap: wrap;
+    margin-block: 1rem;
+  }
+  .lab-icon-row small {
+    min-width: 10rem;
+  }
+  .lab-icon-row :global(svg) {
+    width: var(--size);
+    height: var(--size);
+  }
+  .lab-icon-row :global(svg:nth-of-type(-n+2)), .lab-row :global(svg),
+  #lab-search-results :global(svg) {
+    color: var(--muted);
+  }
+  .lab-icon-row :global(svg:nth-of-type(n+5)) {
+    color: var(--accent);
+  }
+  .lab-control, .lab-row {
+    min-height: 44px;
+    min-width: 44px;
+    padding: 0.5rem 0.8rem;
+    font-weight: 550;
+    border-radius: var(--radius-control);
+  }
+  .lab-control {
+    justify-content: center;
+    border: 1px solid var(--border-control);
+    background: var(--surface-subtle);
+  }
+  .lab-control :global(svg), #lab-reveal :global(svg) {
+    flex: none;
+    width: var(--icon-md);
+    height: var(--icon-md);
+    transition: transform var(--dur-press) var(--ease-out);
+  }
+  .lab-glyph {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+  }
+  .lab-glyph[aria-pressed="true"] :global(svg) {
+    fill: currentColor;
+  }
+  .lab-row {
+    flex: 1;
+  }
+  [data-state="hover"] > * {
+    background: var(--nav-hover);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .lab-control:not(:disabled, [aria-pressed="true"]):hover {
+      background: var(--nav-hover);
+    }
+  }
+  [data-state="current"] > *, .lab-control[aria-pressed="true"] {
+    background: var(--nav-selected);
+    color: var(--accent);
+  }
+  [data-state="current"] :global(svg), [data-state="hover"] :global(svg) {
+    color: inherit;
+  }
+  [data-state="pressed"] > *, .lab-control:not(:disabled):active {
+    background: var(--nav-pressed);
+  }
+  [data-state="disabled"] > * {
+    color: var(--muted);
+    opacity: 1;
+  }
+  [data-state="disabled"] button {
+    border-color: var(--border-subtle);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #studio-design-lab:not([data-lab-reduced-motion="true"]) .lab-control:not(:disabled):active :global(svg),
+    [data-state="pressed"] button :global(svg) {
+      transform: scale(var(--press-scale-compact, 0.95));
+    }
+  }
+  [data-state="focus"] > *, #lab-tree :global(a:focus-visible),
+  .lab-palette:has(input:focus-visible) [aria-selected="true"] {
+    outline: var(--interactive-focus-outline);
+    outline-offset: -2px;
+  }
+
+  #lab-tree {
+    container: tree / inline-size;
+    width: 268px;
+    max-width: 100%;
+    padding: 0.5rem;
+    background: var(--surface-sidebar);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-card);
+  }
+  #lab-tree :global(a) {
+    text-decoration: none;
+  }
+  #lab-tree :global(a:not([aria-current])) {
+    color: var(--ink);
+  }
+  #lab-tree :global(a[aria-current]) {
+    color: var(--accent);
+  }
+  .lab-palette, .lab-tracks, #lab-reveal, .lab-edges {
+    padding: 0.75rem;
+    background: var(--surface-elevated);
+    border-radius: var(--radius-card);
+    border: 1px solid var(--border-subtle);
+  }
+  .lab-palette .lab-row {
+    margin-bottom: 0.5rem;
+    border: 1px solid var(--border-control);
+    padding-block: 0;
+  }
+  #lab-search-input {
+    min-width: 0;
+    width: 100%;
+    height: 44px;
+  }
+  #lab-search-results [role="option"] {
+    display: grid;
+    grid-template-columns: var(--icon-sm) minmax(0, 1fr) auto;
+    gap: 0.15rem 0.55rem;
+    padding: 0.6rem;
+    border-radius: var(--radius-control);
+    cursor: pointer;
+    transition: none;
+  }
+  #lab-search-results :global(svg) {
+    margin-top: 0.2rem;
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+  }
+  #lab-search-results [aria-selected="true"] {
+    background: var(--nav-selected);
+  }
+  #lab-search-results [aria-selected="true"] :global(svg) {
+    color: var(--accent);
+  }
+  #lab-search-results kbd {
+    display: none;
+  }
+  @media (min-width: 701px) and (pointer: fine) {
+    #lab-search-results [aria-selected="true"] kbd {
+      display: inline-flex;
+    }
+  }
+  #lab-search-results [role="option"] > span {
+    grid-column: 2 / -1;
+    font-size: 0.88rem;
+  }
+  #lab-search-results mark {
+    background: var(--soft);
+    color: var(--accent);
+    font-weight: 650;
+  }
+
+  /* Each runner is a rail-wide translation reference. Only its leading dot paints. */
+  .lab-tracks {
+    overflow: clip;
+  }
+  .lab-track, .lab-sliders {
+    display: grid;
+    grid-template-columns: 5.25rem minmax(0, 1fr) 4.5rem;
+    gap: 0.25rem 0.8rem;
+    align-items: center;
+    min-height: 44px;
+  }
+  .lab-position, .lab-sliders :is(output, span:last-child) {
+    justify-self: end;
+  }
+  .lab-rail {
+    margin-inline-end: 5%;
+    height: 2px;
+    background: var(--line);
+    position: relative;
+  }
+  .lab-rail::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    top: -0.5rem;
+    height: 1rem;
+    width: 1px;
+    background: var(--border-control);
+  }
+  .lab-runner {
+    position: relative;
+    z-index: 1;
+  }
+  .lab-runner::before {
+    content: "";
+    position: absolute;
+    left: -6px;
+    top: -5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  [data-curve="ease-spring-subtle"] .lab-runner::before {
+    background: var(--cue);
+  }
+  .lab-sliders {
+    margin-block: 0.75rem;
+  }
+  .lab-sliders input {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    accent-color: var(--accent);
+  }
+
+  .lab-edges {
+    position: relative;
+    padding: 0;
+  }
+  #lab-scroller {
+    max-height: 180px;
+    overflow-y: auto;
+    padding-inline: 1rem;
+    border-radius: inherit;
+    font: 1.08rem/1.6 var(--serif);
+  }
+  .lab-edges::before, .lab-edges::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    inset-inline: 0.5rem 1rem;
+    height: 1.8rem;
+    background: linear-gradient(var(--surface-elevated), transparent);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .lab-edges::before {
+    top: 0;
+  }
+  .lab-edges::after {
+    bottom: 0;
+    transform: rotate(180deg);
+  }
+  .lab-edges:has([data-fade-top])::before, .lab-edges:has([data-fade-bottom])::after {
+    opacity: 1;
+  }
+  #lab-reveal {
+    margin-block: 1rem;
+    background: var(--surface-subtle);
+  }
+  [data-lab-touch-targets="true"] :global(:is(button, input, a, [role="option"])) {
+    outline: 1px dashed var(--cue);
+    outline-offset: -1px;
+  }
+  [data-lab-touch-targets="true"] :global(:focus-visible) {
+    outline: var(--interactive-focus-outline);
+    outline-offset: -2px;
+  }
+  [data-lab-reduced-motion="true"] :global(*),
+  [data-lab-reduced-motion="true"] :global(*::before),
+  [data-lab-reduced-motion="true"] :global(*::after) {
+    transition: none !important;
+    animation: none !important;
+  }
+  @media print {
+    #studio-design-lab {
       display: none;
     }
   }

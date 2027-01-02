@@ -709,3 +709,191 @@ test.describe("Authoring Studio", () => {
     await expect(page.locator("[data-dev-studio-link]")).toHaveCount(0);
   });
 });
+
+test.describe("Design Lab & Motion Playground", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto(`${DEV_ORIGIN}/dev/components/`);
+    await expect(page.locator("#studio-design-lab")).toHaveAttribute("data-lab-reduced-motion", "false");
+  });
+
+  test("localizes all ten panels and keeps the real icon and material specimens", async ({ page }) => {
+    const jump = page.locator('nav.studio-jump a[href="#studio-design-lab"]');
+    const lab = page.locator("#studio-design-lab");
+    const headings = lab.locator(":scope > section > h3");
+    const en = [
+      "Color & Material", "Typography (EN/ZH)", "Icon System", "Interactive States",
+      "Navigation Tree Lab", "Search Palette Preview", "Motion Curves Playground",
+      "Floating Surfaces", "Scroll Motion & Edge Fade", "Accessibility Lab",
+    ];
+    await expect(jump).toHaveText("Design Lab & Motion Playground");
+    await expect(headings).toHaveText(en);
+    await expect(lab.locator("[data-material]")).toHaveCount(6);
+    await expect(lab.locator("[data-surface]")).toHaveCount(3);
+    await expect(lab.locator("[data-state]")).toHaveCount(6);
+    await expect(lab.locator('[data-state="disabled"] button')).toBeDisabled();
+    expect(await lab.locator(".lab-icon-row svg:first-of-type").evaluateAll((icons) =>
+      icons.map((icon) => [icon.getBoundingClientRect().width, icon.getAttribute("stroke-width")]),
+    )).toEqual([14, 16, 18, 20].map((size) => [size, "1.7"]));
+    for (const id of ["knowledge-sidebar", "site-search", "results"]) {
+      await expect(page.locator("#" + id)).toHaveCount(1);
+    }
+    expect(await lab.locator("[id]").evaluateAll((nodes) => {
+      const ids = nodes.map((node) => node.id);
+      return ids.every((id) => id.startsWith("lab-")) && ids.length === new Set(ids).size;
+    })).toBe(true);
+    await switchLanguage(page);
+    await expect(jump).toHaveText("设计实验室与动效试验场");
+    await expect(lab).toHaveAttribute("lang", "zh-CN");
+    await expect(headings).toHaveText([
+      "色彩与材质", "中英文排版", "图标系统", "交互状态", "导航树实验室",
+      "搜索面板预览", "动效曲线试验场", "浮层", "滚动动效与边缘渐隐", "无障碍实验室",
+    ]);
+    await expect(lab.locator("#lab-play")).toHaveAccessibleName("播放");
+    await switchLanguage(page);
+    await expect(headings).toHaveText(en);
+    await expect(lab.locator("#lab-play")).toHaveAccessibleName("Play");
+  });
+
+  test("sizes the live tree, preserves both current paths and reverses disclosures safely", async ({ page }) => {
+    const tree = page.locator("#lab-tree");
+    await expect(tree.locator('[data-ancestor="true"]')).toHaveCount(3);
+    await expect(tree.locator('[data-post][aria-current="page"]')).toHaveCount(2);
+    await expect(tree.locator('.series-leaf[aria-current="page"]')).toHaveCSS("width", "6px", { pseudo: "before" });
+    for (const width of [220, 268, 320, 420]) {
+      const button = page.locator(`#lab-navigation [data-width="${width}"]`);
+      await button.click();
+      await expect(button).toHaveAttribute("aria-pressed", "true");
+      const metrics = await tree.evaluate((el) => ({
+        target: el.style.width,
+        actual: el.getBoundingClientRect().width,
+        available: el.parentElement!.clientWidth,
+        overflow: Math.max(el.scrollWidth - el.clientWidth, document.documentElement.scrollWidth - innerWidth),
+      }));
+      expect(metrics.target).toBe(width + "px");
+      expect(metrics.actual).toBeCloseTo(Math.min(width, metrics.available), 0);
+      expect(metrics.overflow).toBeLessThanOrEqual(0);
+    }
+    const toggle = tree.locator('[aria-controls="lab-topic"]');
+    const branch = tree.locator("#lab-topic");
+    await branch.locator(".twisty").focus();
+    const closing = await toggle.evaluate((button: HTMLButtonElement) => {
+      button.click();
+      const group = document.getElementById("lab-topic")!;
+      return [document.activeElement === button, group.inert, group.getAnimations()[0]?.effect?.getTiming().duration];
+    });
+    expect(closing).toEqual([true, true, 140]);
+    await expect(branch).toBeHidden();
+    await toggle.click();
+    await expect(branch).toBeVisible();
+    await toggle.evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    await expect.poll(() => branch.evaluate((el) => el.getAnimations().length)).toBe(0);
+    await expect(branch).toHaveJSProperty("inert", false);
+    await expect(branch.locator("[data-post]").first()).toBeVisible();
+  });
+
+  test("keeps one selected search option when keyboard and pointer alternate", async ({ page }) => {
+    const input = page.locator("#lab-search-input");
+    const options = page.locator('#lab-search-results [role="option"]');
+    const selected = page.locator('#lab-search-results [aria-selected="true"]');
+    await input.focus();
+    await options.first().hover();
+    for (const [key, index] of [["ArrowDown", 1], ["End", 2], ["ArrowUp", 1], ["Home", 0]] as const) {
+      await input.press(key);
+      await expect(input).toHaveAttribute("aria-activedescendant", "lab-result-" + index);
+      await expect(selected).toHaveCount(1);
+      await expect(selected).toHaveId("lab-result-" + index);
+      await expect(selected).toHaveCSS("outline-offset", "-2px");
+      expect(await options.evaluateAll((rows) =>
+        rows.map((el) => getComputedStyle(el).backgroundColor !== "rgba(0, 0, 0, 0)"),
+      )).toEqual([0, 1, 2].map((i) => i === index));
+    }
+    await options.last().hover();
+    await expect(input).toHaveAttribute("aria-activedescendant", "lab-result-2");
+    await expect(selected).toHaveCount(1);
+    await expect(selected.locator("mark")).toHaveText("cache");
+    await input.press("Enter");
+    await expect(input).toHaveValue("Context length");
+  });
+
+  test("samples real curve overshoot and plays all four tracks at the selected duration", async ({ page }) => {
+    const duration = page.locator("#lab-duration");
+    const progress = page.locator("#lab-progress");
+    const play = page.locator("#lab-play");
+    await expect(duration).toHaveValue("280");
+    await expect(duration).toHaveAttribute("min", "140");
+    await expect(duration).toHaveAttribute("max", "420");
+    await expect(duration).toHaveAttribute("step", "20");
+    await duration.fill("420");
+    await expect(page.locator('#lab-motion output')).toHaveText("420 ms");
+    await progress.fill("25");
+    const positions = page.locator(".lab-position");
+    await expect(positions.first()).toHaveText("25.0%");
+    expect(parseFloat(await positions.nth(1).innerText())).toBeLessThan(100);
+    expect(parseFloat(await positions.last().innerText())).toBeGreaterThan(100);
+    await play.click();
+    await expect(play).toHaveAccessibleName("Replay");
+    expect(await page.locator(".lab-runner").evaluateAll((tracks) =>
+      tracks.map((el) => el.getAnimations()[0].effect!.getTiming().duration),
+    )).toEqual([420, 420, 420, 420]);
+    await expect(positions).toHaveText(Array(4).fill("100.0%"));
+    await expect(progress).toHaveValue("100");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await play.click();
+    await progress.fill("30");
+    await expect(positions.first()).toHaveText("30.0%");
+  });
+
+  test("updates both edge fades and replays a flat reveal", async ({ page }) => {
+    const scroller = page.locator("#lab-scroller");
+    await expect(scroller).toHaveAttribute("data-fade-bottom", "true");
+    await expect(scroller).not.toHaveAttribute("data-fade-top");
+    await scroller.evaluate((el) => { el.scrollTop = 50; });
+    await expect(scroller).toHaveAttribute("data-fade-top", "true");
+    await expect(scroller).toHaveAttribute("data-fade-bottom", "true");
+    await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await expect(scroller).not.toHaveAttribute("data-fade-bottom");
+    await expect(scroller).toHaveAttribute("data-fade-top", "true");
+    const reveal = page.locator("#lab-reveal");
+    const first = await page.locator("#lab-replay").evaluate((button: HTMLButtonElement) => {
+      button.click();
+      const effect = document.getElementById("lab-reveal")!.getAnimations()[0].effect as KeyframeEffect;
+      return effect.getKeyframes()[0].translate;
+    });
+    expect(first).toBe("0px 10px");
+    await expect(reveal).toHaveCSS("opacity", "1");
+    await expect(reveal).toHaveCSS("transform", "none");
+  });
+
+  test("keeps simulations local and rebinds exactly once after a draft round trip", async ({ page }) => {
+    const lab = page.locator("#studio-design-lab");
+    const reduced = page.locator("#lab-reduced-motion");
+    const targets = page.locator("#lab-touch-targets");
+    await reduced.click();
+    await targets.click();
+    await expect(lab).toHaveAttribute("data-lab-reduced-motion", "true");
+    await expect(lab).toHaveAttribute("data-lab-touch-targets", "true");
+    await expect(page.locator("#lab-play")).toHaveCSS("outline-style", "dashed");
+    await expect(page.locator("#lab-play")).toHaveCSS("transition-duration", "0s");
+    expect(await page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(false);
+    await page.locator("#lab-play").click();
+    await expect(page.locator("#lab-progress")).toHaveValue("100");
+    await page.locator(".studio-drafts a").first().click();
+    await expect(lab).toHaveCount(0);
+    // The floating Astro toolbar can cover this link on a short mobile draft.
+    await page.locator("footer [data-dev-studio-link]").press("Enter");
+    await expect(reduced).toHaveAttribute("aria-pressed", "true");
+    await expect(targets).toHaveAttribute("aria-pressed", "true");
+    await reduced.click();
+    await targets.click();
+    await expect(lab).toHaveAttribute("data-lab-touch-targets", "false");
+    await expect(lab).toHaveAttribute("data-lab-reduced-motion", "false");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.locator("#lab-tree .twisty").first().click();
+    await expect(page.locator("#lab-topic")).toHaveJSProperty("hidden", true);
+    await expect(page.locator("#lab-topic")).toHaveJSProperty("inert", true);
+  });
+});

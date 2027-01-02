@@ -13,6 +13,23 @@ Run `pnpm new:article` for an MDX starter with depth-aware imports. Start `pnpm 
 - The page sets `noindex` on `Layout` (rendering `<meta name="robots" content="noindex, nofollow">`) and `data-pagefind-ignore` on its content root.
 - It renders Callout (all four types), ConceptCard, ComparisonTable, ArchitectureDiagram, MermaidDiagram, Chart, GradientDescentSimulator, two independent KnowledgeCheck instances and sample References.
 
+### Design Lab & Motion Playground
+
+Follow **Design Lab & Motion Playground** in the Studio jump links or open `/dev/components/#studio-design-lab` locally. The masthead language and theme controls apply to the lab. Article titles and bilingual type specimens keep their original languages.
+
+| Panel | What to try |
+| --- | --- |
+| Color & Material | Compare paper, sidebar, subtle and elevated surfaces against two glass treatments over the same type. Switch themes to inspect the blur and contrast. |
+| Typography (EN/ZH) | Adjust the font size in **Aa**. Compare English and Chinese serif and sans specimens, monospace code and tabular figures. The specimens follow the saved reading line height. |
+| Icon System | Compare the same 1.7-stroke glyphs at 14, 16, 18 and 20 px in muted, ink and accent colors. |
+| Interactive States | Compare normal, hover, current, pressed, disabled and focus-visible rows. Press a bookmark to feel the glyph move inside its fixed 44 px button. |
+| Navigation Tree Lab | Choose 220, 268, 320 or 420 px. The frame fits the available column. Fold the sample category and subcategory and compare the current article with its dotted series entry. The disclosures leave the main tree unchanged. |
+| Search Palette Preview | Focus the fixed sample query. Use ↑, ↓, Home, End or pointer movement to select a single result. Enter or a click copies its title into the preview field. |
+| Motion Curves Playground | Set a duration from 140 to 420 ms in 20 ms steps (default 280 ms). Play or replay the four tracks together. Drag progress to 25% to compare the spring overshoot with linear, ease-out and settle. |
+| Floating Surfaces | Compare the popover and dialog shadows on glass with the drawer's opaque sidebar surface. |
+| Scroll Motion & Edge Fade | Scroll the excerpt with a pointer or keyboard. A fade marks each edge with more text. The card below reveals once on entry. Replay it to inspect the flat 10 px rise and fade. |
+| Accessibility Lab | Toggle reduced motion for instant transitions or inspect the actual control bounds against the 44 × 44 px target. Both toggles stay local to the lab across client-side navigation and reset on reload. System reduced motion takes precedence. |
+
 ## Shared contracts
 
 ### Accessibility and print
