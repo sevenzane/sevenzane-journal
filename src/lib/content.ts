@@ -1,6 +1,6 @@
 import type { CatalogItem } from "./catalog";
 import { pair, type Copy } from "./i18n";
-import { getCollection, type CollectionEntry } from "astro:content";
+import type { CollectionEntry } from "astro:content";
 export type Post = CollectionEntry<"articles">;
 export const url = (post: Post) => `/articles/${post.id}/`;
 export const sourceUrl = (post: Post) => `/articles/${post.id}.md`;
@@ -106,6 +106,15 @@ export function relatedPosts(
   limit = 2,
   exclude: Iterable<string> = [],
 ): Post[] {
+  return relatedPostsWithReasons(post, posts, limit, exclude).map((match) => match.post);
+}
+
+export function relatedPostsWithReasons(
+  post: Post,
+  posts: Post[],
+  limit = 2,
+  exclude: Iterable<string> = [],
+) {
   const tags = new Set(post.data.tags);
   const skip = new Set(exclude);
   return posts
@@ -113,22 +122,23 @@ export function relatedPosts(
       (other) =>
         other.id !== post.id && !other.data.draft && !skip.has(other.id),
     )
-    .map((other) => ({
-      other,
-      score:
-        2 * other.data.tags.filter((tag) => tags.has(tag)).length +
-        Number(other.data.category === post.data.category),
-    }))
+    .map((other) => {
+      const sharedTags = other.data.tags.filter((tag) => tags.has(tag));
+      const sameCategory = other.data.category === post.data.category;
+      const score = 2 * sharedTags.length + Number(sameCategory);
+      return { post: other, score, sharedTags, sameCategory };
+    })
+    .filter(({ score }) => score > 0)
     .sort(
       (a, b) =>
         b.score - a.score ||
-        +b.other.data.publishedAt - +a.other.data.publishedAt,
+        +b.post.data.publishedAt - +a.post.data.publishedAt,
     )
-    .slice(0, limit)
-    .map(({ other }) => other);
+    .slice(0, limit);
 }
 
 export async function journal() {
+  const { getCollection } = await import("astro:content");
   const posts = (
     await getCollection(
       "articles",

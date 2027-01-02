@@ -14,7 +14,7 @@ import {
   url,
   topicUrl,
   categoryUrl,
-  relatedPosts,
+  relatedPostsWithReasons,
   minutes,
 } from "../../lib/content";
 import "katex/dist/katex.min.css";
@@ -31,7 +31,7 @@ export async function getStaticPaths() {
       .map((chapter) => chapter.id);
     return {
       params: { slug: post.id },
-      props: { post, group, related: relatedPosts(post, posts, 2, neighbours) },
+      props: { post, group, related: relatedPostsWithReasons(post, posts, 2, neighbours) },
     };
   });
 }
@@ -56,7 +56,11 @@ const previous = group?.chapters[i - 1],
     data-pagefind-ignore
   ></div>
   <div class="reader">
-    <article data-post-id={post.id} data-pagefind-body>
+    <article
+      data-post-id={post.id}
+      data-article-revision={(post.data.updatedAt ?? post.data.publishedAt).toISOString().slice(0, 10)}
+      data-pagefind-body
+    >
       <div
         class="reader-edge"
         data-reader-edge="left"
@@ -164,8 +168,11 @@ const previous = group?.chapters[i - 1],
               <Ui text="allArticles" />
             </a>
           </div>
-          {related.map((other) => (
+          {related.map(({ post: other, sharedTags }) => (
             <a href={url(other)} draggable="false" data-navigable-card data-card-primary>
+              <span class="related-reason">
+                <Ui text={sharedTags.length ? "sharedTag" : "sameTopic"} /> · <span lang="en">{sharedTags[0] ?? other.data.category}</span>
+              </span>
               <strong lang={other.data.lang}>{other.data.title}</strong>
               <span class="related-meta"><span><span lang="en">{other.data.category}</span> · <Ui text="reading" count={minutes(other)} /></span><Icon name="arrow" /></span>
             </a>
@@ -185,7 +192,7 @@ const previous = group?.chapters[i - 1],
   <script>
     import { currentLocale, translate } from "../../lib/i18n";
     import { iconPaths } from "../../lib/icons";
-    import { initReaderActions, readingGeometry } from "../../lib/reader-actions";
+    import { initReaderActions, readingGeometry, readingOffset } from "../../lib/reader-actions";
     import { initReaderResize } from "../../lib/reader-resize";
 
     const SVG_NS = "http://www.w3.org/2000/svg";
@@ -260,10 +267,7 @@ const previous = group?.chapters[i - 1],
         const { ratio } = geometry;
         progress.style.transform = "scaleX(" + ratio + ")";
         progress.setAttribute("aria-valuenow", String(Math.round(100 * ratio)));
-        const offset =
-          (parseFloat(
-            getComputedStyle(document.documentElement).getPropertyValue("--mast-h"),
-          ) || 76) + 32;
+        const offset = readingOffset();
         let current = anchors[0]?.hash;
         for (const [hash, heading] of headings)
           if (heading && heading.getBoundingClientRect().top <= offset)

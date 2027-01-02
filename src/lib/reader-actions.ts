@@ -150,6 +150,35 @@ export function readingGeometry(article: HTMLElement) {
   return { top: scrollY + top, distance, ratio, position: Math.max(0, scrollY) };
 }
 
+export function readingOffset() {
+  const mast = getComputedStyle(document.documentElement).getPropertyValue("--mast-h");
+  return (parseFloat(mast) || 76) + 32;
+}
+
+// Measure at save and resume time so reflow never leaves stale section bounds.
+function readingSection(article: HTMLElement, headingId?: string) {
+  const headings = [...article.querySelectorAll<HTMLElement>(".prose :is(h2, h3)[id]")];
+  const offset = readingOffset();
+  const index = headingId === undefined
+    ? headings.findLastIndex((heading) => heading.getBoundingClientRect().top <= offset)
+    : headings.findIndex((heading) => heading.id === headingId);
+  if (index < 0) return;
+  const heading = headings[index];
+  const top = heading.getBoundingClientRect().top;
+  const bottom = headings[index + 1]?.getBoundingClientRect().top ??
+    (article.querySelector<HTMLElement>(".prose") ?? article).getBoundingClientRect().bottom;
+  const span = Math.max(1, bottom - top);
+  return { heading, start: scrollY + top - offset, span };
+}
+
+function headingTitle(heading: HTMLElement) {
+  const label = heading.getAttribute("aria-label")?.trim();
+  if (label) return label;
+  const clone = heading.cloneNode(true) as HTMLElement;
+  clone.querySelector(".heading-anchor")?.remove();
+  return clone.textContent?.trim();
+}
+
 export function initReaderActions(article: HTMLElement, signal: AbortSignal) {
   const id = article.dataset.postId;
   if (!validPostId(id)) return;
@@ -162,28 +191,56 @@ export function initReaderActions(article: HTMLElement, signal: AbortSignal) {
   const banner = article.querySelector<HTMLElement>(".resume-banner")!;
   const saved = readPosition(id);
   const start = scrollY;
+  let last = start;
+  let timer = 0;
+  function cancelSave() {
+    clearTimeout(timer);
+    timer = 0;
+  }
   if (saved && saved.ratio > 0.10 && saved.ratio < 0.92 && !location.hash) {
+    const savedSection = () => saved.headingId ? readingSection(article, saved.headingId) : undefined;
+    const message = banner.querySelector(":scope > span")!;
+    const articleLang = article.querySelector(".prose")?.getAttribute("lang") || "en";
     const label = () => {
-      banner.querySelector("span")!.textContent = translate(
-        currentLocale(), "resumeReading", Math.round(saved.ratio * 100),
-      );
+      const section = savedSection();
+      const title = section && headingTitle(section.heading);
+      const percent = Math.round(saved.ratio * 100);
+      if (!title) {
+        message.textContent = translate(currentLocale(), "resumeReading", percent);
+        return;
+      }
+      const [before, after] = translate(currentLocale(), "resumeAtHeading", percent).split("{heading}");
+      const heading = document.createElement("span");
+      heading.lang = articleLang;
+      heading.textContent = title;
+      message.replaceChildren(before, heading, after);
     };
     label();
     document.addEventListener("localechange", label, { signal });
     banner.hidden = false;
     banner.querySelector<HTMLButtonElement>("[data-resume]")!.onclick = () => {
+      cancelSave();
       banner.hidden = true;
-      // Removing the prompt itself changes the distance.
+      if (location.hash) return;
+      // Removing the prompt itself changes both section and article bounds.
+      const section = savedSection();
+      const revision = article.dataset.articleRevision;
+      const changed = revision && saved.articleRevision !== revision;
       const { top, distance } = readingGeometry(article);
+      const target = section
+        ? section.start + (changed ? 0 : saved.sectionOffset ?? 0) * section.span
+        : top + saved.ratio * distance;
+      const maxScroll = document.documentElement.scrollHeight - innerHeight;
       window.scrollTo({
-        top: top + saved.ratio * distance,
+        top: Math.max(0, Math.min(maxScroll, target)),
         behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
       });
     };
     banner.querySelector<HTMLButtonElement>("[data-dismiss]")!.onclick = () => {
+      cancelSave();
       banner.hidden = true;
       clearPosition(id);
-      schedule(readingGeometry(article));
+      last = scrollY;
     };
     window.addEventListener("hashchange", () => {
       if (location.hash) banner.hidden = true;
@@ -191,37 +248,34 @@ export function initReaderActions(article: HTMLElement, signal: AbortSignal) {
   }
 
   // Layout and initial progress frames alone must never replace a stored position.
-  let last = start;
-  let timer = 0;
-  function persist({ ratio, position }: ReturnType<typeof readingGeometry>) {
-    if (ratio >= 0.96) clearPosition(id!);
-    else savePosition(id!, ratio, position);
-  }
-  function schedule(geometry: ReturnType<typeof readingGeometry>) {
-    last = geometry.position;
-    clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      timer = 0;
-      persist(geometry);
-    }, 500);
+  function persist() {
+    timer = 0;
+    const { ratio, position } = readingGeometry(article);
+    if (ratio >= 0.96) return clearPosition(id!);
+    const section = readingSection(article);
+    savePosition(id!, ratio, position, {
+      headingId: section?.heading.id,
+      sectionOffset: section && Math.max(0, Math.min(1, (scrollY - section.start) / section.span)),
+      articleRevision: article.dataset.articleRevision,
+    });
   }
   function update(geometry: ReturnType<typeof readingGeometry>) {
     if (geometry.position === last) return;
     if (!banner.hidden) {
       if (!location.hash && Math.abs(geometry.position - start) < 64) return;
       banner.hidden = true;
-      geometry = readingGeometry(article);
     }
-    schedule(geometry);
+    last = geometry.position;
+    cancelSave();
+    timer = window.setTimeout(persist, 500);
   }
   function flush() {
     // A navigation may beat the next animation frame.
     const geometry = readingGeometry(article);
     update(geometry);
     if (!timer) return;
-    clearTimeout(timer);
-    timer = 0;
-    persist(readingGeometry(article));
+    cancelSave();
+    persist();
   }
   window.addEventListener("pagehide", flush, { signal });
   document.addEventListener("visibilitychange", () => {

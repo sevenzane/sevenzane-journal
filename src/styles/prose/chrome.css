@@ -99,6 +99,9 @@
 .citation-label strong {
   margin-right: auto;
 }
+.resume-banner > span {
+  overflow-wrap: anywhere;
+}
 .resume-banner [data-resume],
 .citation-label button,
 .manual-copy a {
@@ -421,6 +424,11 @@ details.toc a {
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
+}
+.related-reason {
+  color: var(--muted);
+  font: 500 0.8rem/1.4 var(--sans);
+  overflow-wrap: anywhere;
 }
 .related > a > strong {
   font-weight: 600;

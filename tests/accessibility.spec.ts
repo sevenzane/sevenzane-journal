@@ -780,6 +780,10 @@ for (const { preferences, label } of stateCombos) {
     page,
   }) => {
     await prepare(page, preferences);
+    await page.goto("/articles/reliable-agents/");
+    const related = page.locator("section.related > a");
+    await expect(related).toHaveCount(1);
+    await expect(related).toHaveCSS("backdrop-filter", "none");
     await page.goto("/articles/gradient-descent/");
     const colors = await page.evaluate(() => {
       const probe = document.createElement("span");
@@ -811,7 +815,7 @@ for (const { preferences, label } of stateCombos) {
     }
     for (const selector of [
       "main", ".prose", ".prose pre", ".katex-display", ".toc",
-      "section.related > a", "#knowledge-sidebar", ".branch-row",
+      "#knowledge-sidebar", ".branch-row",
     ]) {
       const nodes = page.locator(selector);
       expect(await nodes.count(), selector).toBeGreaterThan(0);

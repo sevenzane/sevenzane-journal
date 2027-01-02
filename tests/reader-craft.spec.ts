@@ -1840,7 +1840,9 @@ test(".related keeps <a> as direct grid children with related-meta and a trailin
       info.tracks.reduce((sum, t) => sum + t, 0) +
       (info.tracks.length - 1) * info.gap;
     expect(info.headWidth).toBeCloseTo(expectedSpan, 0);
-    expect(info.cards).toHaveLength(2);
+    expect(info.cards).toHaveLength(1);
+    await expect(section.locator(":scope > a > .related-reason + strong")).toHaveText("Inside LLM Inference");
+    await expect(section.locator(".related-reason")).toHaveText("Shared tag · LLMs");
     for (const card of info.cards) {
       expect(card.strongLang).toBe("en");
       expect(card.strongText.length).toBeGreaterThan(0);
@@ -1893,7 +1895,8 @@ test("chapter and related hover lift and arrow nudge run only under no-preferenc
   await expect.poll(async () => (await transformOf(nextCard)).raw).toBe("none");
 
   // Related card lift (translateY(-2px)) and trailing arrow nudge (translateX(3px)).
-  const relatedCard = page.locator(".related > a").first();
+  await page.goto(agents);
+  const relatedCard = page.locator(".related > a");
   const relatedArrow = relatedCard.locator(":scope > .related-meta svg");
   await expect(relatedArrow).toHaveCount(1);
   await relatedCard.scrollIntoViewIfNeeded();
@@ -1957,7 +1960,8 @@ test("chapter and related hover lift and arrow nudge run only under no-preferenc
   await expect.poll(async () => (await transformOf(nextCardReduced)).raw).toBe("none");
   await expect.poll(async () => (await transformOf(nextCardReduced.locator(".chapter-kicker svg"))).raw).toBe("none");
 
-  const relatedReduced = page.locator(".related > a").first();
+  await page.goto(agents);
+  const relatedReduced = page.locator(".related > a");
   await relatedReduced.hover();
   await expect.poll(async () => (await transformOf(relatedReduced)).raw).toBe("none");
   await expect.poll(async () => (await transformOf(relatedReduced.locator(":scope > .related-meta svg"))).raw).toBe("none");
@@ -2270,7 +2274,8 @@ test(".related cards clamp titles to two lines and lift border and title to acce
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await page.goto(agents);
       const cards = page.locator("section.related > a");
-      await expect(cards).toHaveCount(2);
+      await expect(cards).toHaveCount(1);
+      await expect(cards.locator(".related-reason")).toHaveText("Shared tag · LLMs");
       await page.evaluate(() => document.fonts.ready);
 
       for (const card of await cards.all()) {
@@ -2421,7 +2426,7 @@ test(".related same-element primary cards handle click, title drag selection, mo
   }
 
   // 1. Direct click on the title navigates exactly once via ClientRouter.
-  await gotoRelatedReady(page, gradient);
+  await gotoRelatedReady(page, agents);
   const firstCard = page.locator("section.related > a").first();
   const firstHref = (await firstCard.getAttribute("href"))!;
   await expectSingleRelatedSwap(
@@ -2430,7 +2435,7 @@ test(".related same-element primary cards handle click, title drag selection, mo
   );
 
   // 2. Real mouse drags across the title select text and never navigate.
-  await gotoRelatedReady(page, gradient);
+  await gotoRelatedReady(page, agents);
   const title = page.locator("section.related > a strong").first();
   await title.evaluate((el) =>
     el.scrollIntoView({ block: "center", behavior: "instant" }),
@@ -2502,7 +2507,7 @@ test(".related same-element primary cards handle click, title drag selection, mo
   }
 
   // 3. Modifier click keeps native new-tab behavior without swapping this tab.
-  await gotoRelatedReady(page, gradient);
+  await gotoRelatedReady(page, agents);
   const modifierCard = page.locator("section.related > a").first();
   await modifierCard.evaluate((el) =>
     el.scrollIntoView({ block: "center", behavior: "instant" }),
@@ -2520,7 +2525,7 @@ test(".related same-element primary cards handle click, title drag selection, mo
     await expect.poll(() => tabs.length).toBe(1);
     await expect(tabs[0]).toHaveURL(new URL(modifierHref, origin).href);
     await page.waitForTimeout(250);
-    expect(new URL(page.url()).pathname).toBe(gradient);
+    expect(new URL(page.url()).pathname).toBe(agents);
     const afterModifier = await relatedNavState(page);
     expect(afterModifier.loads - beforeModifier.loads).toBe(0);
     expect(afterModifier.swaps - beforeModifier.swaps).toBe(0);
@@ -2531,7 +2536,7 @@ test(".related same-element primary cards handle click, title drag selection, mo
   }
 
   // 4. Keyboard focus + Enter navigates cleanly once.
-  await gotoRelatedReady(page, gradient);
+  await gotoRelatedReady(page, agents);
   const keyboardCard = page.locator("section.related > a").first();
   const keyboardHref = (await keyboardCard.getAttribute("href"))!;
   await keyboardCard.focus();

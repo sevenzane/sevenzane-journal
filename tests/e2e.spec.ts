@@ -5,6 +5,7 @@ import {
   type Page,
 } from "@playwright/test";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { relatedPosts, relatedPostsWithReasons, type Post } from "../src/lib/content";
 import {
   DEFAULT_FILTER,
   filterCatalog,
@@ -2754,7 +2755,31 @@ test("article progress and global return to top respect both motion modes", asyn
   await expect(control).toHaveAccessibleName("返回顶部");
 });
 
-test("continue reading ranks shared tags before newer unrelated articles", async ({
+base("related posts rank only eligible matches and explain the exact score", () => {
+  const post = (id: string, category: string, tags: string[], date = 1, draft = false) =>
+    ({ id, data: { category, tags, publishedAt: new Date(date), draft } }) as Post;
+  const current = post("current", "AI", ["Agents", "LLMs"]);
+  const category = post("topic", "AI", ["Planning"], 10);
+  const tag = post("tag", "Systems", ["Inference", "LLMs"]);
+  const both = post("both", "AI", ["LLMs", "Agents", "Training"]);
+  const unrelated = post("none", "News", ["Events"], 20);
+  const posts = [
+    unrelated, current, category, tag, both,
+    post("prev", "AI", current.data.tags),
+    post("next", "AI", current.data.tags),
+    post("draft", "AI", current.data.tags, 30, true),
+  ];
+  const exclude = new Set(["prev", "next"]);
+  expect(relatedPostsWithReasons(current, posts, 10, exclude)).toEqual([
+    { post: both, score: 5, sharedTags: ["LLMs", "Agents"], sameCategory: true },
+    { post: tag, score: 2, sharedTags: ["LLMs"], sameCategory: false },
+    { post: category, score: 1, sharedTags: [], sameCategory: true },
+  ]);
+  expect(relatedPosts(current, posts, 2, exclude)).toEqual([both, tag]);
+  expect(relatedPosts(current, [current, unrelated])).toEqual([]);
+});
+
+test("continue reading only offers the article sharing the LLMs tag", async ({
   page,
 }) => {
   const agents = "/articles/reliable-agents/";
@@ -2770,14 +2795,15 @@ test("continue reading ranks shared tags before newer unrelated articles", async
       section.getByRole("link", { name: "← All articles" }),
     ).toHaveAttribute("href", "/articles/");
     const links = section.locator(":scope > a");
-    expect(
-      await links.evaluateAll((nodes) =>
-        nodes.map((node) => node.getAttribute("href")),
-      ),
-    ).toEqual([match, training]);
+    await expect(links).toHaveCount(1);
+    await expect(links).toHaveAttribute("href", match);
+    const reason = links.locator(":scope > .related-reason");
+    await expect(reason).toHaveText("Shared tag · LLMs");
+    await expect(reason.locator('[lang="en"]')).toHaveText("LLMs");
     await switchLanguage(page);
     await expect(section.locator("h2")).toHaveText("延伸阅读");
-    await expect(links.first()).toContainText("分钟阅读");
+    await expect(reason).toHaveText("共同标签 · LLMs");
+    await expect(links).toContainText("分钟阅读");
     await switchLanguage(page);
   }
 });
@@ -2820,7 +2846,6 @@ test("print keeps the article and removes screen controls in either theme", asyn
       ".codebar",
       ".heading-anchor",
       ".chapters",
-      ".related",
       ".simulator .controls",
       ".simulator .actions",
     ]) {
@@ -2842,6 +2867,14 @@ test("print keeps the article and removes screen controls in either theme", asyn
       page.locator('.simulator svg[role="img"]').first(),
     ).toBeVisible();
     await fits(page);
+  }
+  await page.goto("/articles/reliable-agents/");
+  for (const theme of ["dark", "light"]) {
+    await page.emulateMedia({ media: "screen" });
+    await choose(page.locator("#theme"), theme);
+    await expect(page.locator("section.related")).toBeVisible();
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator("section.related")).toHaveCSS("display", "none");
   }
 });
 
@@ -3613,12 +3646,8 @@ test("chapter navigation and continue reading never repeat an article", async ({
     const chapters = await page
       .locator(".chapters a")
       .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-    const related = await page
-      .locator(".related > a")
-      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
-    expect(chapters.length).toBeGreaterThan(0);
-    expect(related).toHaveLength(2);
-    for (const href of related) expect(chapters).not.toContain(href);
+    expect(chapters).toEqual([path === gradient ? training : gradient]);
+    await expect(page.locator("section.related")).toHaveCount(0);
   }
 });
 

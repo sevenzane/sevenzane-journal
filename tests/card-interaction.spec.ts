@@ -1792,7 +1792,7 @@ const scrollRevealRoutes = [
   "/",
   "/topics/",
   "/series/",
-  "/articles/gradient-descent/",
+  reliable,
 ] as const;
 const scrollRevealViewports = [
   { width: 1440, height: 900 },
@@ -2071,19 +2071,22 @@ test("hash targets, live reduced motion and print clear pending reveals", async 
 
 test("ClientRouter restores viewed cards at full opacity on Back and Forward", async ({ page }) => {
   await installNavTracker(page);
-  const first = await openRevealPage(page);
-  await first.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-  await expectRevealed(first);
-  const primary = first.locator("[data-card-primary]");
-  const path = (await primary.getAttribute("href"))!;
-  await clickAndSwap(page, () => primary.click(), path);
-  const related = page.locator("section.related > a").first();
+  await openRevealPage(page);
+  const row = page.locator('main .row[data-article-id="llm-inference"]');
+  await expect(row).toHaveAttribute("data-scroll-reveal", "pending");
+  await row.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expectRevealed(row);
+  const primary = row.locator("[data-card-primary]");
+  await expect(primary).toHaveAttribute("href", llm);
+  await clickAndSwap(page, () => primary.click(), llm);
+  const related = page.locator("section.related > a");
+  await expect(related).toHaveAttribute("href", reliable);
   await related.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await expectRevealed(related);
   await clickAndSwap(page, async () => { await page.goBack(); }, "/");
-  await expect(first).toBeInViewport();
-  await expectRevealed(first);
-  await clickAndSwap(page, async () => { await page.goForward(); }, path);
+  await expect(row).toBeInViewport();
+  await expectRevealed(row);
+  await clickAndSwap(page, async () => { await page.goForward(); }, llm);
   await expect(related).toBeInViewport();
   await expectRevealed(related);
 });

@@ -3,6 +3,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { sep } from "node:path";
 import { parse } from "yaml";
 import { citations, escapeBibTeX } from "../src/lib/reader-actions";
+import type { ReadingPosition } from "../src/lib/reader-store";
 import { DEFAULT_FILTER, hasActiveFilters, parseFilterParams, toFilterSearch } from "../src/lib/catalog";
 
 const id = "reliable-agents";
@@ -27,14 +28,30 @@ async function switchLanguage(page: Page) {
     .click();
 }
 
-async function seedPosition(page: Page, ratio = 0.47) {
-  await page.addInitScript(({ key, id, ratio }) => {
+const headingId = "give-uncertainty-a-type";
+const articleRevision = "2026-12-19";
+
+async function seedPosition(
+  page: Page, ratio = 0.47,
+  anchor?: Pick<ReadingPosition, "headingId" | "sectionOffset" | "articleRevision">,
+) {
+  await page.addInitScript(({ key, id, ratio, anchor }) => {
     if (sessionStorage.getItem("seeded")) return;
     sessionStorage.setItem("seeded", "1");
     localStorage.setItem(key, JSON.stringify({
-      [id]: { ratio, position: 17, updatedAt: 123 },
+      [id]: { ratio, position: 17, updatedAt: 123, ...anchor },
     }));
-  }, { key: positions, id, ratio });
+  }, { key: positions, id, ratio, anchor });
+}
+
+function sectionMetrics(page: Page) {
+  return page.evaluate((headingId) => {
+    const top = document.getElementById(headingId)!.getBoundingClientRect().top;
+    const end = document.getElementById("recover-without-duplicating-work")!.getBoundingClientRect().top;
+    const offset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mast-h")) + 32;
+    const { top: articleTop, height } = document.querySelector(".reader article")!.getBoundingClientRect();
+    return { start: scrollY + top - offset, span: end - top, y: scrollY, ratio: -articleTop / (height - innerHeight) };
+  }, headingId);
 }
 
 async function openFilters(page: Page) {
@@ -88,6 +105,33 @@ test("reader stores bound IDs, strip metadata and retain the newest positions", 
   expect(result.positions["p-48"]).toBeDefined();
   expect(result.positions["p-49"]).toBeUndefined();
   expect(result.positions.new.ratio).toBe(0.2);
+});
+
+test("position anchors are independently bounded and legacy records keep exactly three keys", async ({ page }) => {
+  await page.goto("http://127.0.0.1:4438/articles/");
+  const records = await page.evaluate(async (path) => {
+    const store: typeof import("../src/lib/reader-store") = await import(path);
+    const malformed = [
+      ["", -0.01, ""], ["a\nb", 1.1, "1\u0000"], ["x".repeat(161), NaN, "a".repeat(65)],
+      [123, Infinity, false], [null, "0.5", {}],
+    ];
+    store.savePosition("legacy", 0.4, 10);
+    malformed.forEach(([headingId, sectionOffset, articleRevision], i) =>
+      store.savePosition("invalid-" + i, 0.4, 10, { headingId, sectionOffset, articleRevision } as ReadingPosition));
+    store.savePosition("valid", 0.4, 10, {
+      headingId: "x".repeat(160), sectionOffset: 1, articleRevision: "y".repeat(64),
+    });
+    store.savePosition("partial", 0.4, 10, { headingId: "\t", sectionOffset: 0, articleRevision: "rev" });
+    return {
+      keys: ["legacy", ...malformed.map((_, i) => "invalid-" + i)].map((id) =>
+        Object.keys(store.readPosition(id)!).sort()),
+      valid: store.readPosition("valid"),
+      partial: store.readPosition("partial"),
+    };
+  }, "/src/lib/reader-store.ts");
+  for (const keys of records.keys) expect(keys).toEqual(["position", "ratio", "updatedAt"]);
+  expect(records.valid).toMatchObject({ headingId: "x".repeat(160), sectionOffset: 1, articleRevision: "y".repeat(64) });
+  expect(records.partial).toEqual({ ratio: 0.4, position: 10, updatedAt: expect.any(Number), sectionOffset: 0, articleRevision: "rev" });
 });
 
 test("visits and bookmark results only surface current published articles", async ({ page }) => {
@@ -215,6 +259,121 @@ test("resume waits through layout changes and seeks against live geometry", asyn
   })).toBeLessThan(0.005);
   await expect.poll(async () => (await stored(page, positions))[id]?.position).toBeGreaterThan(100);
 });
+
+test("resume retains the section fraction after changing font size and reading width", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(article);
+  await expect(page.locator(".reader article")).toHaveAttribute("data-article-revision", articleRevision);
+  await page.evaluate(() => document.fonts.ready);
+  const before = await sectionMetrics(page);
+  await page.evaluate((top) => window.scrollTo({ top, behavior: "instant" }), before.start + 0.35 * before.span);
+  await expect.poll(async () => (await stored(page, positions))?.[id]?.headingId).toBe(headingId);
+  const saved = (await stored(page, positions))[id];
+  expect(saved.sectionOffset).toBeCloseTo(0.35, 2);
+  expect(saved.articleRevision).toBe(articleRevision);
+  await page.goto("/");
+  await page.goto(article);
+  const label = page.locator(".resume-banner > span");
+  const percent = Math.round(saved.ratio * 100);
+  await expect(label).toHaveText("Resume reading at “Give uncertainty a type” (" + percent + "%)?");
+  const authoredHeading = label.locator(':scope > span[lang="en"]');
+  await expect(authoredHeading).toHaveText("Give uncertainty a type");
+  await switchLanguage(page);
+  await expect(label).toHaveText("继续阅读至“Give uncertainty a type”（" + percent + "%）？");
+  await expect(authoredHeading).toHaveText("Give uncertainty a type");
+  await page.locator("#reading-toggle").click();
+  await page.locator('[data-mode-width="narrow"]').click();
+  await page.locator("#fontScale").press("End");
+  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await sectionMetrics(page)).span).toBeGreaterThan(before.span);
+  await page.locator("[data-resume]").click();
+  const after = await sectionMetrics(page);
+  expect(Math.abs(after.y - after.start - saved.sectionOffset * after.span)).toBeLessThan(1);
+  expect(Math.abs(after.ratio - saved.ratio)).toBeGreaterThan(0.005);
+});
+
+for (const revision of ["2026-12-16", undefined]) {
+  test("resume ignores an unverified offset when the saved revision is " + (revision ?? "missing"), async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await seedPosition(page, 0.3, { headingId, sectionOffset: 0.7, articleRevision: revision });
+    await page.goto(article);
+    await expect(page.locator(".resume-banner > span")).toContainText("Give uncertainty a type");
+    await page.locator("[data-resume]").click();
+    const { start, y } = await sectionMetrics(page);
+    expect(Math.abs(y - start)).toBeLessThan(1);
+  });
+}
+
+test("the final section ends at the bottom of the prose when resuming and saving", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const finalId = "test-the-failure-boundary";
+  await seedPosition(page, 0.7, { headingId: finalId, sectionOffset: 0.4, articleRevision });
+  await page.goto(article);
+  // Leave enough scroll room to reach the final heading without clamping.
+  await page.locator("section.related").evaluate((el) => { el.style.minHeight = "1200px"; });
+  await page.locator("[data-resume]").click();
+  const delta = await page.evaluate((finalId) => {
+    const top = document.getElementById(finalId)!.getBoundingClientRect().top;
+    const bottom = document.querySelector(".prose")!.getBoundingClientRect().bottom;
+    const offset = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--mast-h")) + 32;
+    window.dispatchEvent(new Event("pagehide"));
+    return top + 0.4 * (bottom - top) - offset;
+  }, finalId);
+  expect(Math.abs(delta)).toBeLessThan(1);
+  const saved = (await stored(page, positions))[id];
+  expect(saved.headingId).toBe(finalId);
+  expect(saved.sectionOffset).toBeCloseTo(0.4, 2);
+  expect(saved.position).toBeGreaterThan(17);
+});
+
+for (const revision of [articleRevision, "2026-12-16"]) {
+  test("a missing heading falls back to live ratio for revision " + revision, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await seedPosition(page, 0.47, { headingId: "removed-heading", sectionOffset: 0.5, articleRevision: revision });
+    await page.goto(article);
+    const label = page.locator(".resume-banner > span");
+    await expect(label).toHaveText("Resume reading at 47%?");
+    await switchLanguage(page);
+    await expect(label).toHaveText("继续上次的阅读进度（47%）？");
+    await page.locator("[data-resume]").click();
+    expect((await sectionMetrics(page)).ratio).toBeCloseTo(0.47, 3);
+  });
+}
+
+test("a hash on arrival or added while the resume banner is open wins over a saved heading", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await seedPosition(page, 0.47, { headingId, sectionOffset: 0.4, articleRevision });
+  await page.goto(article);
+  const banner = page.locator(".resume-banner");
+  await expect(banner).toBeVisible();
+  await page.evaluate(() => { location.hash = "unresolved-fragment"; });
+  await expect(banner).toBeHidden();
+  await page.goto("/");
+  await page.goto(article + "#budget-for-the-next-decision");
+  await expect(page.locator(".article-toolbar")).toBeVisible();
+  await expect(banner).toBeHidden();
+  await expect(page.locator("#budget-for-the-next-decision")).toBeInViewport();
+});
+
+for (const action of ["resume", "dismiss"]) {
+  test(action + " cancels a queued scroll save before it can overwrite the decision", async ({ page }) => {
+    await seedPosition(page, 0.47, { headingId, sectionOffset: 0.4, articleRevision });
+    await page.goto(article);
+    await expect(page.locator(".resume-banner")).toBeVisible();
+    const original = (await stored(page, positions))[id];
+    await page.evaluate(async (action) => {
+      // A scroll frame can hide the prompt just before its queued click runs.
+      window.scrollTo({ top: 200, behavior: "instant" });
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (!document.querySelector<HTMLElement>(".resume-banner")!.hidden) throw Error("Scroll did not take over");
+      // Hold the scroll animation so it cannot schedule a replacement save.
+      window.scrollTo = () => {};
+      document.querySelector<HTMLButtonElement>("[data-" + action + "]")!.click();
+    }, action);
+    await page.waitForTimeout(650);
+    expect((await stored(page, positions))[id]).toEqual(action === "resume" ? original : undefined);
+  });
+}
 
 test("dismissal releases saving, scroll takes over and completion clears progress", async ({ page }) => {
   await seedPosition(page);

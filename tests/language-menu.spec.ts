@@ -350,9 +350,8 @@ test("interface language leaves authored article language metadata untouched", a
   const heading = page.locator("article h1");
   const summary = page.locator("article .summary");
   const chapterTitle = page.locator(".chapters a[rel=next] span").last();
-  const relatedTitle = page.locator(".related strong").first();
 
-  for (const element of [prose, heading, summary, chapterTitle, relatedTitle])
+  for (const element of [prose, heading, summary, chapterTitle])
     await expect(element).toHaveAttribute("lang", "en");
 
   await trigger.click();
@@ -360,9 +359,8 @@ test("interface language leaves authored article language metadata untouched", a
   await panel.locator('[data-value="zh-CN"]').click();
   await expect(page.locator("html")).toHaveAttribute("lang", "zh-CN");
 
-  for (const element of [prose, heading, summary, chapterTitle, relatedTitle])
+  for (const element of [prose, heading, summary, chapterTitle])
     await expect(element).toHaveAttribute("lang", "en");
-  await expect(page.locator(".related h2")).toHaveText("延伸阅读");
   await expect(page.locator("article .prose h2").first()).toContainText(
     "The update rule",
   );
@@ -371,9 +369,17 @@ test("interface language leaves authored article language metadata untouched", a
   await expect(panel).toBeVisible();
   await panel.locator('[data-value="en"]').click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  for (const element of [prose, heading, summary, chapterTitle, relatedTitle])
+  for (const element of [prose, heading, summary, chapterTitle])
     await expect(element).toHaveAttribute("lang", "en");
-  await expect(page.locator(".related h2")).toHaveText("Continue reading");
+  await page.goto("/articles/reliable-agents/");
+  const relatedTitle = page.locator("section.related > a strong");
+  await expect(relatedTitle).toHaveAttribute("lang", "en");
+  for (const [locale, text] of [["zh-CN", "延伸阅读"], ["en", "Continue reading"]]) {
+    await trigger.click();
+    await panel.locator(`[data-value="${locale}"]`).click();
+    await expect(page.locator(".related h2")).toHaveText(text);
+    await expect(relatedTitle).toHaveAttribute("lang", "en");
+  }
 });
 
 test("mobile masthead has no horizontal overflow at 320px and 390px", async ({

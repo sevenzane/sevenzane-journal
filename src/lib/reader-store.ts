@@ -140,10 +140,20 @@ export function onSeriesProgressChange(
   );
 }
 
-interface ReadingPosition {
+export interface ReadingPosition {
   ratio: number;
   position: number;
   updatedAt: number;
+  headingId?: string;
+  sectionOffset?: number;
+  articleRevision?: string;
+}
+
+type ReadingAnchor = Pick<ReadingPosition, "headingId" | "sectionOffset" | "articleRevision">;
+
+function validText(value: unknown, limit: number): value is string {
+  return typeof value === "string" && value.length <= limit &&
+    value.trim().length > 0 && !/[\u0000-\u001f]/.test(value);
 }
 
 function validNumber(value: unknown): value is number {
@@ -157,9 +167,13 @@ const positions = createStore<Record<string, ReadingPosition>>(
     const entries: [string, ReadingPosition][] = [];
     for (const [id, entry] of Object.entries(value)) {
       if (!validPostId(id) || !entry || typeof entry !== "object") continue;
-      const { ratio, position, updatedAt } = entry;
-      if (validNumber(ratio) && ratio <= 1 && validNumber(position) && validNumber(updatedAt))
-        entries.push([id, { ratio, position, updatedAt }]);
+      const { ratio, position, updatedAt, headingId, sectionOffset, articleRevision } = entry;
+      if (!validNumber(ratio) || ratio > 1 || !validNumber(position) || !validNumber(updatedAt)) continue;
+      const clean: ReadingPosition = { ratio, position, updatedAt };
+      if (validText(headingId, 160)) clean.headingId = headingId;
+      if (validNumber(sectionOffset) && sectionOffset <= 1) clean.sectionOffset = sectionOffset;
+      if (validText(articleRevision, 64)) clean.articleRevision = articleRevision;
+      entries.push([id, clean]);
     }
     entries.sort((a, b) => b[1].updatedAt - a[1].updatedAt);
     return Object.fromEntries(entries.slice(0, 50));
@@ -171,11 +185,11 @@ export function readPosition(id: string): ReadingPosition | undefined {
   if (current && validPostId(id) && Object.hasOwn(current, id)) return current[id];
 }
 
-export function savePosition(id: string, ratio: number, position: number) {
+export function savePosition(id: string, ratio: number, position: number, anchor?: ReadingAnchor) {
   if (!validPostId(id) || !validNumber(ratio) || ratio > 1 || !validNumber(position)) return;
   const current = positions.read() ?? {};
   delete current[id];
-  positions.write({ [id]: { ratio, position, updatedAt: Date.now() }, ...current });
+  positions.write({ [id]: { ...anchor, ratio, position, updatedAt: Date.now() }, ...current });
 }
 
 export function clearPosition(id: string) {
