@@ -479,7 +479,7 @@ test("the Enter keycap stays on one line without moving title or badge columns",
   }
 });
 
-test("rapid palette navigation moves one straight highlight without reflow or fading", async ({
+test("rapid palette navigation moves one highlight without reflow or fading", async ({
   page,
 }) => {
   await page.goto("/");
@@ -490,11 +490,16 @@ test("rapid palette navigation moves one straight highlight without reflow or fa
   await expect(first.locator("strong")).toHaveCSS("font-weight", "550");
 
   // Sample synchronously after each event so a trailing fade cannot settle first.
-  const painted = await input(page).evaluate((field) => {
+  const sample = () => input(page).evaluate((field) => {
     const rows = Array.from(document.querySelectorAll("#results a"));
-    const highlights = () => rows.flatMap((row, i) =>
-      getComputedStyle(row).backgroundColor === "rgba(0, 0, 0, 0)" ? [] : [i],
-    );
+    const iconColor = (row: Element) => getComputedStyle(row.querySelector(".result-icon")!).color;
+    const accent = iconColor(rows[0]);
+    const highlights = () => ({
+      fills: rows.flatMap((row, i) =>
+        getComputedStyle(row).backgroundColor === "rgba(0, 0, 0, 0)" ? [] : [i],
+      ),
+      icons: rows.flatMap((row, i) => iconColor(row) === accent ? [i] : []),
+    });
     const samples = [highlights()];
     for (const target of [2, 0]) {
       field.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
@@ -506,8 +511,35 @@ test("rapid palette navigation moves one straight highlight without reflow or fa
     }
     return samples;
   });
-  expect(painted).toEqual([[0], [1], [2], [3], [0]]);
+  for (const reducedMotion of ["no-preference", "reduce"] as const) {
+    await page.emulateMedia({ reducedMotion });
+    expect(await sample()).toEqual([0, 1, 2, 3, 0].map((i) => ({ fills: [i], icons: [i] })));
+  }
   await expect(kind(page, "quick").nth(1).locator("strong")).toHaveCSS("font-weight", "550");
+});
+
+test("palette focus follows the active descendant without adding Tab stops", async ({ page }) => {
+  await page.goto("/");
+  await open(page);
+  const options = page.locator('#results a[role="option"]');
+  const first = options.first();
+  const second = options.nth(1);
+  await input(page).press("ArrowDown");
+  await expect(input(page)).toBeFocused();
+  expect(await input(page).evaluate((field) => field.matches(":focus-visible"))).toBe(true);
+  expect(await options.evaluateAll((rows) => rows.every((row) => row.tabIndex === -1))).toBe(true);
+  await expect(second).toHaveAttribute("aria-selected", "true");
+  await expect(input(page)).toHaveAttribute("aria-activedescendant", (await second.getAttribute("id"))!);
+  const expectRing = async (row: Locator) => {
+    await expect(row).toHaveCSS("outline-style", "solid");
+    await expect(row).toHaveCSS("outline-width", "2px");
+    await expect(row).toHaveCSS("outline-offset", "-2px");
+  };
+  await expectRing(second);
+  await expect(first).toHaveCSS("outline-style", "none");
+  await first.focus();
+  await expectRing(first);
+  await expect(second).toHaveCSS("outline-style", "none");
 });
 
 test("pointer and keyboard share one selection through article navigation and scrolling", async ({
@@ -739,8 +771,8 @@ for (const theme of ["light", "dark"]) {
       await open(page);
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const dialog = palette(page);
-      const [surface, line, accent] = await dialog.evaluate((element) =>
-        ["--surface-elevated", "--line", "--nav-selected-bar"].map((name) => {
+      const [surface, line, accent, selected, ink] = await dialog.evaluate((element) =>
+        ["--surface-elevated", "--line", "--accent", "--nav-selected", "--ink"].map((name) => {
           const probe = document.createElement("span");
           probe.style.color = "var(" + name + ")";
           element.append(probe);
@@ -754,18 +786,16 @@ for (const theme of ["light", "dark"]) {
         "border-top-color",
         line,
       );
-      const bar = await dialog.locator("#results a.active").evaluate((row) => {
-        const { position, width, top, bottom, borderRadius, backgroundColor } = getComputedStyle(row, "::before");
-        return { position, width, top, bottom, borderRadius, backgroundColor };
-      });
-      expect(bar).toEqual({
-        position: "absolute",
-        width: "3px",
-        top: "5px",
-        bottom: "5px",
-        borderRadius: "0px",
-        backgroundColor: accent,
-      });
+      const active = dialog.locator("#results a.active");
+      await expect(active).toHaveCSS("background-color", selected);
+      await expect(active).toHaveCSS("border-radius", "8px");
+      await expect(active).toHaveCSS("box-shadow", "none");
+      await expect(active).toHaveCSS("transition-property", "none");
+      await expect(active).toHaveCSS("color", ink);
+      await expect(active.locator("strong")).toHaveCSS("color", ink);
+      await expect(active.locator(".result-icon")).toHaveCSS("color", accent);
+      expect(await active.evaluate((row) => getComputedStyle(row, "::before").content))
+        .toBe("none");
       for (const width of [320, 390, 1280, 1440]) {
         await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
         await expect(dialog.locator(".search-scopes button").first()).toHaveCSS(
@@ -796,16 +826,20 @@ for (const theme of ["light", "dark"]) {
             await document.fonts.ready;
             return nodes.map((row) => {
               const title = row.querySelector("strong")!;
-              const icon = row.querySelector(".result-icon")!.getBoundingClientRect();
+              const svg = row.querySelector(".result-icon")!;
+              const icon = svg.getBoundingClientRect();
+              const size = getComputedStyle(svg);
               const line = parseFloat(getComputedStyle(title).lineHeight);
               return {
                 article: row.getAttribute("data-kind") === "article",
                 height: row.getBoundingClientRect().height,
+                iconSize: [size.width, size.height],
                 offset: icon.top + icon.height / 2 - title.getBoundingClientRect().top - line / 2,
               };
             });
           });
-          for (const { article, height, offset } of dimensions) {
+          for (const { article, height, iconSize, offset } of dimensions) {
+            expect(iconSize).toEqual(["16px", "16px"]);
             expect(Math.abs(offset)).toBeLessThan(0.1);
             if (width < 701) expect(height).toBeGreaterThanOrEqual(44);
             else if (!article) {

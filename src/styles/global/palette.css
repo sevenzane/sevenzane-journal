@@ -315,9 +315,8 @@ dialog[open]::backdrop {
   scroll-margin-block-start: 2.25rem;
 }
 #results a {
-  position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-columns: var(--icon-sm) minmax(0, 1fr);
   grid-auto-columns: max-content;
   align-content: center;
   align-items: center;
@@ -332,10 +331,16 @@ dialog[open]::backdrop {
 #results :is(.result-icon, strong, .result-kind, .result-enter) {
   grid-row: 1;
 }
+/* Keep selection cues synchronous even under the global reduced-motion duration. */
+#results :is(.result-icon, .result-icon path, .result-enter) {
+  transition: none;
+}
 .result-icon {
   color: var(--muted);
   align-self: start;
-  margin-top: calc((var(--palette-line) - 16px) / 2);
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  margin-top: calc((var(--palette-line) - var(--icon-sm)) / 2);
 }
 #results strong {
   align-self: start;
@@ -350,19 +355,13 @@ dialog[open]::backdrop {
   box-shadow: none;
   color: var(--ink);
 }
-#results a.active::before {
-  content: "";
-  position: absolute;
-  inset-inline-start: 0;
-  top: 5px;
-  bottom: 5px;
-  width: 3px;
-  border-radius: 0;
-  background: var(--nav-selected-bar);
-  pointer-events: none;
-}
 #results a.active .result-icon {
-  color: var(--nav-selected-bar);
+  color: var(--accent);
+}
+#results a:focus-visible,
+#site-search:has(input:focus-visible) #results a.active {
+  outline: var(--interactive-focus-outline);
+  outline-offset: -2px;
 }
 #results [data-level="3"] {
   padding-left: 1.55rem;
@@ -374,7 +373,7 @@ dialog[open]::backdrop {
 }
 @media (min-width: 701px) and (pointer: fine) {
   #results a {
-    grid-template-columns: 16px minmax(0, 1fr) max-content;
+    grid-template-columns: var(--icon-sm) minmax(0, 1fr) max-content;
     min-height: 36px;
     padding: 0.36rem 0.65rem;
   }

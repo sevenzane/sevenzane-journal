@@ -17,7 +17,7 @@
   --sidebar-min: 220px;
   --sidebar-max: 420px;
   --mast-h: 76px;
-  --tree-indent: 1rem;
+  --tree-indent: 0.85rem;
   /* Icon size scale shared by Icon.astro, client helpers and components. */
   --icon-xs: 0.875rem;
   --icon-sm: 1rem;
@@ -82,7 +82,6 @@
   --nav-hover: rgb(36 35 48 / 0.055);
   --nav-pressed: color-mix(in srgb, var(--ink) 10%, transparent);
   --nav-selected: var(--surface-selected);
-  --nav-selected-bar: var(--accent);
   --nav-ancestor-guide: color-mix(in srgb, var(--accent) 18%, var(--line));
   /* Whisper boundary for resting controls; --border-control stays for
      hover, focus and any boundary that has to read as an edge. */

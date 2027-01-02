@@ -546,6 +546,15 @@ test("tree surfaces share column edges and keep guides clear of icons and dots",
     });
     expect(metrics.depths).toEqual([0, 1, 2]);
     expect(metrics.errors, `${width}px tree geometry`).toEqual([]);
+    const nested = tree.locator(".nested > .branch-row").first();
+    const indent = mobile(page) ? "18.4px" : width < 320 ? "11.52px" : "13.6px";
+    await expect(nested).toHaveCSS("padding-inline-start", indent);
+  }
+  if (!mobile(page)) {
+    // A local desktop redeclaration would mask changes to the root token.
+    await page.evaluate(() => document.documentElement.style.setProperty("--tree-indent", "1rem"));
+    await expect(tree.locator(".nested > .branch-row").first())
+      .toHaveCSS("padding-inline-start", "16px");
   }
 });
 
@@ -862,6 +871,46 @@ test("reveal current after collapse all triggers branch-reveal motion", async ({
   ).toBeInViewport({ ratio: 1 });
 });
 
+test("tree icons use the shared scale and rows retain their type hierarchy", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const folder = treeBranch(tree, machineLearning).locator(":scope > .branch-row");
+  const nested = treeBranch(tree, optimizationPath).locator(":scope > .branch-row");
+  const leaf = tree.locator("[data-post]").first();
+  const count = folder.locator(".number");
+  await expect(folder.locator(".branch-link")).toHaveCSS("font-weight", "600");
+  await expect(nested.locator(".branch-link")).toHaveCSS("font-weight", "550");
+  await expect(leaf).toHaveCSS("font-weight", "500");
+  await expect(count).toHaveCSS("color", await tokenColor(page, "muted"));
+  await expect(count).toHaveCSS("font-variant-numeric", "tabular-nums");
+  for (const row of [folder, nested, leaf]) {
+    await expect(row).toHaveCSS("border-radius", "8px");
+  }
+  const sizes = async (xs: number, sm: number, md: number) => {
+    for (const [selector, size] of [
+      [".twisty svg", xs],
+      ['[data-group="categories"] .branch-link > svg', sm],
+      ['[data-series="true"] .branch-link > svg', sm],
+      ["[data-post] > svg", 15],
+      [".tree-head button svg", md],
+    ] as const) {
+      const icon = tree.locator(selector).first();
+      await expect(icon).toHaveCSS("width", size + "px");
+      await expect(icon).toHaveCSS("height", size + "px");
+    }
+  };
+  await sizes(14, 16, 18);
+  await tree.evaluate((rail) => {
+    rail.style.setProperty("--icon-xs", "13px");
+    rail.style.setProperty("--icon-sm", "17px");
+    rail.style.setProperty("--icon-md", "19px");
+  });
+  await sizes(13, 17, 19);
+});
+
 test("tree rows use compact desktop density, first-line alignment and 44px mobile targets", async ({
   page,
 }) => {
@@ -872,7 +921,7 @@ test("tree rows use compact desktop density, first-line alignment and 44px mobil
   const agents = treeBranch(tree, "/topics/categories/ai-agents/");
   const row = agents.locator(":scope > .branch-row");
   const rowBox = (await row.boundingBox())!;
-  expect(rowBox.height).toBeGreaterThanOrEqual(31.5);
+  expect(rowBox.height).toBeGreaterThanOrEqual(32);
   expect(rowBox.height).toBeLessThanOrEqual(36);
   await expect(agents.locator(":scope > .branches")).toHaveCSS(
     "margin-bottom",

@@ -1553,7 +1553,9 @@ async function navigationTokens(page: Page) {
       hover: read("background-color", "var(--nav-hover)"),
       pressed: read("background-color", "var(--nav-pressed)"),
       selected: read("background-color", "var(--nav-selected)"),
-      selectedBar: read("background-color", "var(--nav-selected-bar)"),
+      selectedBar: getComputedStyle(document.documentElement)
+        .getPropertyValue("--nav-selected-bar"),
+      treeIndent: read("padding-left", "var(--tree-indent)"),
       ancestorGuide: read(
         "border",
         "1px solid var(--nav-ancestor-guide)",
@@ -1566,7 +1568,6 @@ async function navigationTokens(page: Page) {
       ),
       surfaceHover: read("background-color", "var(--surface-hover)"),
       surfaceSelected: read("background-color", "var(--surface-selected)"),
-      accent: read("background-color", "var(--accent)"),
       ink: read("color", "var(--ink)"),
       sidebar: read("background-color", "var(--surface-sidebar)"),
       elevated: read("background-color", "var(--surface-elevated)"),
@@ -1619,7 +1620,8 @@ test("F1 nav hover/selected tokens, non-wrapping keycaps and vertical collapse i
     expect(tokens.hover).not.toBe(tokens.selected);
     expect(tokens.hover).not.toBe(tokens.surfaceSelected);
     expect(tokens.selected).toBe(tokens.surfaceSelected);
-    expect(tokens.selectedBar).toBe(tokens.accent);
+    expect(tokens.selectedBar).toBe("");
+    expect(tokens.treeIndent).toBe("13.6px");
     expect(tokens.ancestorGuide).toBe(tokens.guideMix);
 
     // Hovered ink keeps >= 4.5:1 on both navigation surfaces after compositing.

@@ -83,7 +83,6 @@ const ancestor =
 
 <style>
   .tree-branch {
-    --tree-indent: 0.85rem;
     --tree-twisty-w: 1.35rem;
     --tree-line: 1.25rem;
     --tree-pad-y: 0.24rem;
@@ -131,9 +130,9 @@ const ancestor =
     }
   }
   .twisty :global(svg) {
-    width: 14px;
-    height: 14px;
-    margin-top: calc((var(--tree-line) - 14px) / 2);
+    width: var(--icon-xs);
+    height: var(--icon-xs);
+    margin-top: calc((var(--tree-line) - var(--icon-xs)) / 2);
     transition: transform var(--dur-fast) var(--ease-out);
   }
   .twisty[aria-expanded="true"] :global(svg) {
@@ -154,9 +153,9 @@ const ancestor =
   }
   .branch-link > :global(svg) {
     flex: none;
-    width: 16px;
-    height: 16px;
-    margin-top: calc((var(--tree-line) - 16px) / 2);
+    width: var(--icon-sm);
+    height: var(--icon-sm);
+    margin-top: calc((var(--tree-line) - var(--icon-sm)) / 2);
     color: var(--tree-icon-color, var(--muted));
     transition: color var(--dur-fast) var(--ease-out);
   }
@@ -225,9 +224,11 @@ const ancestor =
   }
   [data-post] > :global(svg) {
     flex: none;
-    width: 15px;
-    height: 15px;
-    margin-top: calc((var(--tree-line) - 15px) / 2);
+    /* The document sits optically between the chevron and folder sizes. */
+    --doc-size: 0.9375rem;
+    width: var(--doc-size);
+    height: var(--doc-size);
+    margin-top: calc((var(--tree-line) - var(--doc-size)) / 2);
     color: var(--tree-icon-color, var(--muted));
     transition: color var(--dur-fast) var(--ease-out);
   }
