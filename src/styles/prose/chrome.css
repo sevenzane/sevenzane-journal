@@ -70,7 +70,7 @@
 [data-copy][data-state="copied"] .copy-icons svg:last-child {
   opacity: 1;
 }
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
   .article-toolbar button:hover,
   .resume-banner button:hover {
     background: var(--surface-hover);
@@ -188,7 +188,6 @@
   }
   .citation-label [data-copy] {
     min-width: 5.4rem;
-    min-height: 36px;
     padding-inline: 0.65rem;
     background: var(--surface-elevated);
   }
@@ -317,6 +316,8 @@ details.toc .toc-chevron {
   justify-content: center;
   flex: none;
   transform: rotate(90deg);
+  /* The global reduced duration can still defer a transition by a frame. */
+  transition-property: none;
 }
 @media (prefers-reduced-motion: no-preference) {
   details.toc .toc-chevron {
@@ -654,8 +655,6 @@ section.references li::before {
   .resume-banner {
     --panel-rise: 0px;
   }
-  .article-toolbar button,
-  .resume-banner button,
   .chapters a,
   .related > a {
     transition-property: color, background-color, border-color, box-shadow,
@@ -665,9 +664,13 @@ section.references li::before {
   .related .related-meta svg {
     transition: transform var(--dur-fast) var(--ease-out);
   }
-  .article-toolbar button:active,
-  .resume-banner button:active {
-    transform: scale(0.975);
+  .article-toolbar button > *,
+  .resume-banner button > * {
+    transition: transform var(--dur-press) var(--ease-out);
+  }
+  .article-toolbar button:not(:disabled):active > *,
+  .resume-banner button:not(:disabled):active > * {
+    transform: scale(var(--press-scale-wide, 0.975));
   }
   .chapters a:active,
   .related > a:active {

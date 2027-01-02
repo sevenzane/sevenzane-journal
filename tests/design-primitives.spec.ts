@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test as base, expect, type Locator, type Page } from "@playwright/test";
 import { iconPaths } from "../src/lib/icons";
 
@@ -1703,4 +1704,154 @@ test("F1 nav hover/selected tokens, non-wrapping keycaps and vertical collapse i
     await page.mouse.move(2, 2);
   }
   await fits(page);
+});
+
+test("tree and palette control timings use the shared press token", () => {
+  for (const file of ["src/components/KnowledgeSidebar.astro", "src/styles/global/palette.css"]) {
+    const source = readFileSync(file, "utf8");
+    expect(source, file).not.toMatch(/\b(?:100|120)ms\b/);
+    expect(source, file).toContain("transform var(--dur-press)");
+  }
+});
+
+for (const coarse of [false, true]) {
+  test.describe(coarse ? "coarse pointer" : "fine pointer", () => {
+    test.use({ hasTouch: coarse });
+
+    test("press scales only inner controls and respects reduced motion", async ({ page }) => {
+      await page.addInitScript(() => {
+        localStorage.setItem("sz:reading-positions:v1", JSON.stringify({
+          "gradient-descent": { ratio: 0.47, position: 17, updatedAt: 123 },
+        }));
+      });
+      await page.goto(gradient);
+      expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(coarse);
+      const compact = coarse ? 0.92 : 0.96;
+      const glyph = coarse ? 0.92 : 0.95;
+      const toolbar = coarse ? 0.95 : 0.975;
+      const wide = coarse ? 0.95 : 0.985;
+
+      // Hold the mouse down even in a touch context so :active can be sampled
+      // before release. Release over panel padding to avoid invoking the action.
+      async function press(selector: string, scale: number, rotated = false) {
+        const button = page.locator(selector).first();
+        await button.hover();
+        const rest = (await button.boundingBox())!;
+        await page.mouse.down();
+        const state = await button.evaluate(async (el) => {
+          await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished));
+          const box = el.getBoundingClientRect();
+          const panel = el.closest("#reading-panel, #site-search, #tree-drawer")?.getBoundingClientRect();
+          const children = [...el.children].filter((child) =>
+            child.getClientRects().length && !child.matches(".select-chevron, #back-to-top-footer > span"),
+          );
+          return {
+            active: el.matches(":active"),
+            width: box.width,
+            height: box.height,
+            outer: getComputedStyle(el).transform,
+            transforms: children.map((child) => getComputedStyle(child).transform),
+            durations: children.map((child) => getComputedStyle(child).transitionDuration),
+            release: { x: (panel?.left ?? 0) + 3, y: (panel?.top ?? 0) + 24 },
+          };
+        });
+        await page.mouse.move(state.release.x, state.release.y);
+        await page.mouse.up();
+        expect(state.active, selector).toBe(true);
+        expect(state.outer, selector).toBe("none");
+        expect(state.width, selector).toBe(rest.width);
+        expect(state.height, selector).toBe(rest.height);
+        // Fine-pointer twisties tile the compact tree column with their link.
+        if (coarse || !rotated) {
+          expect(state.width, selector).toBeGreaterThanOrEqual(44);
+          expect(state.height, selector).toBeGreaterThanOrEqual(44);
+        }
+        expect(state.transforms.length, selector).toBeGreaterThan(0);
+        const expected = rotated
+          ? `matrix(0, ${scale}, -${scale}, 0, 0, 0)`
+          : scale === 1 ? "none" : `matrix(${scale}, 0, 0, ${scale}, 0, 0)`;
+        for (const transform of state.transforms) expect(transform, selector).toBe(expected);
+        if (scale !== 1)
+          for (const duration of state.durations) expect(duration, selector).toBe("0.11s");
+      }
+
+      await press("#sidebar-toggle", compact);
+      for (const selector of [
+        "[data-bookmark]", '[data-copy="markdown"]', "[data-cite]",
+        "[data-print]", "[data-resume]", "[data-dismiss]",
+      ]) await press(selector, toolbar);
+
+      await page.click("#reading-toggle");
+      await expect(page.locator("#reading-toggle")).toHaveCSS("color", await tokenColor(page, "accent"));
+      const settings = page.locator("#reading-panel button");
+      expect(await settings.evaluateAll((buttons) => buttons.every((button) =>
+        button.children.length > 0 && ![...button.childNodes].some(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent?.trim(),
+        ),
+      ))).toBe(true);
+      for (const selector of ["#reading-close", ".segments button", ".stepper button:enabled"])
+        await press(selector, compact);
+      for (const selector of ["#reading-focus", "#reading-reset-scope", "#reading-reset"])
+        await press(selector, wide);
+      await page.keyboard.press("Escape");
+
+      if (mobile(page)) await page.click("#sidebar-toggle");
+      await expect(page.locator(".tree-tags button").first()).toHaveCSS(
+        "transition-duration", "0.11s, 0.11s, 0.11s, 0.11s",
+      );
+      await press("#tree-collapse-all", glyph);
+      await press('.twisty[aria-expanded="true"]', glyph, true);
+      if (mobile(page)) await page.keyboard.press("Escape");
+
+      await press("#open", coarse ? (mobile(page) ? compact : 0.95) : 0.97);
+      await page.click("#open");
+      await page.fill("#site-search input", "optimization");
+      await press("#site-search button.search-clear", glyph);
+      await press("#site-search button.close", glyph);
+      await page.keyboard.press("Escape");
+
+      const back = mobile(page) ? "#back-to-top-footer" : "#back-to-top";
+      await page.evaluate(() => scrollTo({ top: 600, behavior: "instant" }));
+      await press(back, compact);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await press(back, 1);
+      await press("[data-bookmark]", 1);
+      await page.click("#reading-toggle");
+      await press("#reading-close", 1);
+      await press("#reading-reset", 1);
+      await page.keyboard.press("Escape");
+      if (mobile(page)) await page.click("#sidebar-toggle");
+      await press('.twisty[aria-expanded="true"]', 1, true);
+
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await page.goto("/articles/");
+      const sort = page.locator("#article-sort");
+      await sort.hover();
+      await expect(sort).toHaveCSS("background-color", await tokenColor(page, coarse ? "surface-subtle" : "surface-hover"));
+      await press("#article-sort", coarse ? 0.95 : 0.97);
+      await sort.click();
+      await expect(sort).toHaveCSS("background-color", await tokenColor(page, "surface-hover"));
+    });
+  });
+}
+
+test("pressing navigation rows and article content never transforms them", async ({ page }) => {
+  const press = async (selector: string) => {
+    const row = page.locator(selector).first();
+    await row.hover();
+    await page.mouse.down();
+    expect(await row.evaluate((el) => el.matches(":active")), selector).toBe(true);
+    await expect(row).toHaveCSS("transform", "none");
+    await page.mouse.move(3, 24);
+    await page.mouse.up();
+  };
+  await page.goto("/articles/");
+  await press(".article-list .row");
+  await page.goto(gradient);
+  if (mobile(page)) await page.click("details.toc summary");
+  await press(".toc:visible a");
+  for (const selector of [".prose > p", ".prose .katex-display", ".prose pre"])
+    await press(selector);
+  if (mobile(page)) await page.click("#sidebar-toggle");
+  await press("#knowledge-sidebar [data-post]");
 });

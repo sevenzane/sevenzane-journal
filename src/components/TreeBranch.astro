@@ -123,10 +123,11 @@ const ancestor =
   }
   @media (prefers-reduced-motion: no-preference) {
     .twisty:not(:disabled):active :global(svg) {
-      transform: scale(0.95);
+      transform: scale(var(--press-scale-compact, 0.95));
+      transition-duration: var(--dur-press);
     }
     .twisty[aria-expanded="true"]:not(:disabled):active :global(svg) {
-      transform: rotate(90deg) scale(0.95);
+      transform: rotate(90deg) scale(var(--press-scale-compact, 0.95));
     }
   }
   .twisty :global(svg) {
@@ -294,6 +295,16 @@ const ancestor =
     .twisty,
     .branch-link,
     [data-post]:not([hidden]) {
+      min-height: 44px;
+    }
+  }
+  @media (pointer: coarse) {
+    .tree-branch {
+      /* Keep the parent guide outside the child's enlarged chevron target. */
+      --tree-twisty-w: 44px;
+      --tree-indent: 24px;
+    }
+    .twisty {
       min-height: 44px;
     }
   }

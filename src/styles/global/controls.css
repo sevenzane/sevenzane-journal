@@ -16,6 +16,13 @@ kbd {
   border: 1px solid var(--border-subtle);
   border-radius: 5px;
 }
+/* Preserve each control's fine-pointer scale unless the primary pointer is coarse. */
+@media (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  :root {
+    --press-scale-compact: 0.92;
+    --press-scale-wide: 0.95;
+  }
+}
 .select-trigger {
   display: flex;
   align-items: center;
@@ -42,10 +49,12 @@ kbd {
   color: var(--ink);
   border-color: var(--border-control);
 }
-.select-trigger:hover {
-  background: var(--surface-hover);
-  color: var(--ink);
-  border-color: var(--border-control);
+@media (hover: hover) and (pointer: fine) {
+  .select-trigger:hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+    border-color: var(--border-control);
+  }
 }
 .select-trigger[aria-expanded="true"] > .select-chevron {
   color: var(--accent);
@@ -63,8 +72,8 @@ kbd {
   transition: transform var(--dur-press) var(--ease-out);
 }
 @media (prefers-reduced-motion: no-preference) {
-  .select-trigger:not(.theme):not(.language):not(:disabled):active > :not(.select-chevron) {
-    transform: scale(0.97);
+  .select-trigger:not(.theme):not(:disabled):active > :not(.select-chevron) {
+    transform: scale(var(--press-scale-wide, 0.97));
   }
 }
 .select-chevron,
@@ -143,8 +152,10 @@ kbd {
     background-color var(--dur-press) var(--ease-out),
     color var(--dur-press) var(--ease-out);
 }
-.select-panel [role="option"]:hover {
-  background: var(--surface-hover);
+@media (hover: hover) and (pointer: fine) {
+  .select-panel [role="option"]:hover {
+    background: var(--surface-hover);
+  }
 }
 .select-panel [role="option"]:active {
   color: var(--accent-hover);

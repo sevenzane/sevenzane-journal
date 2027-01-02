@@ -908,6 +908,7 @@ test("palette press scales inner glyphs only, keeps rows steady and stops under 
     ["#site-search button.close", "kbd"],
   ] as const) {
     const release = await press(selector);
+    await expect(page.locator(selector).locator(glyph)).toHaveCSS("transition-duration", "0.11s");
     await expect
       .poll(async () => (await snapshot(selector, glyph)).glyph)
       .toBe("matrix(0.95, 0, 0, 0.95, 0, 0)");

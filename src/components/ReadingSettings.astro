@@ -343,19 +343,21 @@ const adjustments = [
       color var(--dur-fast) var(--ease-out),
       background-color var(--dur-fast) var(--ease-out),
       border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out),
-      transform var(--dur-press) var(--ease-out);
+      box-shadow var(--dur-fast) var(--ease-out);
+  }
+  #reading-panel button > :global(*) {
+    transition: transform var(--dur-press) var(--ease-out);
   }
   @media (prefers-reduced-motion: no-preference) {
-    #reading-panel .segments button:not(:disabled):active,
-    #reading-panel .stepper button:not(:disabled):active,
-    #reading-panel #reading-close:not(:disabled):active {
-      transform: scale(0.96);
+    #reading-panel .segments button:not(:disabled):active > :global(*),
+    #reading-panel .stepper button:not(:disabled):active > :global(*),
+    #reading-panel #reading-close:not(:disabled):active > :global(*) {
+      transform: scale(var(--press-scale-compact, 0.96));
     }
-    #reading-panel #reading-focus:not(:disabled):active,
-    #reading-panel #reading-reset-scope:not(:disabled):active,
-    #reading-panel #reading-reset:not(:disabled):active {
-      transform: scale(0.985);
+    #reading-panel #reading-focus:not(:disabled):active > :global(*),
+    #reading-panel #reading-reset-scope:not(:disabled):active > :global(*),
+    #reading-panel #reading-reset:not(:disabled):active > :global(*) {
+      transform: scale(var(--press-scale-wide, 0.985));
     }
   }
   #reading-toggle {
@@ -363,9 +365,11 @@ const adjustments = [
     font: 600 1.18rem var(--serif);
     letter-spacing: -0.04em;
   }
-  #reading-panel button:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--accent);
+  @media (hover: hover) and (pointer: fine) {
+    #reading-panel button:hover:not(:disabled) {
+      background: var(--surface-hover);
+      color: var(--accent);
+    }
   }
   #reading-panel {
     position: absolute;
@@ -388,7 +392,14 @@ const adjustments = [
     display: none !important;
   }
   #reading-panel:not([hidden]) {
-    animation: reading-reveal var(--dur-fast) var(--ease-settle);
+    animation: reading-reveal var(--dur-slow) var(--ease-settle);
+  }
+  @supports (animation-timing-function: linear(0, 1)) {
+    @media (prefers-reduced-motion: no-preference) {
+      #reading-panel:not([hidden]) {
+        animation-timing-function: var(--ease-spring-subtle);
+      }
+    }
   }
   @keyframes reading-reveal {
     from {
@@ -499,9 +510,11 @@ const adjustments = [
     font-weight: 600;
     box-shadow: var(--shadow-card);
   }
-  #reading-panel .segments button[aria-pressed="true"]:hover:not(:disabled) {
-    background: var(--accent-hover);
-    color: var(--paper);
+  @media (hover: hover) and (pointer: fine) {
+    #reading-panel .segments button[aria-pressed="true"]:hover:not(:disabled) {
+      background: var(--accent-hover);
+      color: var(--paper);
+    }
   }
   output,
   .measure-value {
@@ -581,11 +594,13 @@ const adjustments = [
       box-shadow var(--dur-fast) var(--ease-out),
       transform var(--dur-fast) var(--ease-out);
   }
-  .range input:hover::-webkit-slider-thumb {
-    background: var(--accent-hover);
-  }
-  .range input:hover::-moz-range-thumb {
-    background: var(--accent-hover);
+  @media (hover: hover) and (pointer: fine) {
+    .range input:hover::-webkit-slider-thumb {
+      background: var(--accent-hover);
+    }
+    .range input:hover::-moz-range-thumb {
+      background: var(--accent-hover);
+    }
   }
   .range input:active::-webkit-slider-thumb {
     box-shadow: var(--shadow-card), 0 0 0 5px var(--focus-ring);
@@ -636,8 +651,10 @@ const adjustments = [
     justify-content: flex-start;
     border: 1px solid transparent;
   }
-  #reading-panel #reading-focus:hover {
-    border-color: var(--border-subtle);
+  @media (hover: hover) and (pointer: fine) {
+    #reading-panel #reading-focus:hover {
+      border-color: var(--border-subtle);
+    }
   }
   #reading-panel #reading-focus[aria-pressed="true"] {
     color: var(--accent);

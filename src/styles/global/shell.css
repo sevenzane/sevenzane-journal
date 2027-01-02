@@ -142,7 +142,11 @@
 #open kbd {
   margin-left: auto;
 }
-#open:hover,
+@media (hover: hover) and (pointer: fine) {
+  #open:hover {
+    border-color: var(--border-control);
+  }
+}
 #open[aria-expanded="true"] {
   border-color: var(--border-control);
 }
@@ -317,13 +321,11 @@ footer {
 .mast :is(.theme, #menu) {
   border-radius: var(--radius-control);
 }
-.mast
-  :is(#sidebar-toggle, #open, #reading-toggle, .language, .theme, #menu):is(
-    :hover,
-    [aria-expanded="true"]
-  ) {
-  background: var(--surface-hover);
-  color: var(--ink);
+@media (hover: hover) and (pointer: fine) {
+  .mast :is(#sidebar-toggle, #open, #reading-toggle, .language, .theme, #menu):hover {
+    background: var(--surface-hover);
+    color: var(--ink);
+  }
 }
 .mast
   :is(
@@ -361,10 +363,16 @@ footer {
 }
 @media (prefers-reduced-motion: no-preference) {
   .mast :is(#sidebar-toggle, #reading-toggle, .theme, #menu):not(:disabled):active > :not(.select-chevron) {
-    transform: scale(0.96);
+    transform: scale(var(--press-scale-compact, 0.96));
   }
   .mast :is(#open, .language):not(:disabled):active > :not(.select-chevron) {
-    transform: scale(0.97);
+    transform: scale(var(--press-scale-wide, 0.97));
+  }
+}
+@media (max-width: 930px) and (pointer: coarse) and (prefers-reduced-motion: no-preference) {
+  /* At this breakpoint search is an icon-only control. */
+  #open {
+    --press-scale-wide: var(--press-scale-compact);
   }
 }
 @media (min-width: 1280px) {
@@ -437,11 +445,13 @@ html:has(#tree-drawer[open]) {
 #back-to-top svg {
   margin: auto;
 }
-#back-to-top:hover {
-  color: var(--accent-hover);
-  background: var(--surface-hover);
-  border-color: var(--accent);
-  box-shadow: var(--shadow-card-hover);
+@media (hover: hover) and (pointer: fine) {
+  #back-to-top:hover {
+    color: var(--accent-hover);
+    background: var(--surface-hover);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-card-hover);
+  }
 }
 #back-to-top:focus-visible {
   box-shadow: var(--shadow-card), 0 0 0 4px var(--focus-ring);
@@ -457,7 +467,13 @@ html:has(#tree-drawer[open]) {
 }
 @media (prefers-reduced-motion: no-preference) {
   #back-to-top:active {
-    transform: translateY(0) scale(0.96);
+    /* Cancel the hover lift without leaving a transform on the hit target. */
+    transform: none;
+    transition-duration: var(--dur-press);
+  }
+  #back-to-top:not(:disabled):active svg,
+  #back-to-top-footer:not(:disabled):active svg {
+    transform: scale(var(--press-scale-compact, 0.96));
     transition-duration: var(--dur-press);
   }
 }
@@ -478,6 +494,8 @@ html:has(#tree-drawer[open]) {
   width: 16px;
   height: 16px;
 }
-#back-to-top-footer:hover {
-  color: var(--accent-hover);
+@media (hover: hover) and (pointer: fine) {
+  #back-to-top-footer:hover {
+    color: var(--accent-hover);
+  }
 }

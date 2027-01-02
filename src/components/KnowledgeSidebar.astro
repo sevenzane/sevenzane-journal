@@ -229,8 +229,10 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     background: var(--border-subtle);
     border-radius: 999px;
   }
-  #knowledge-sidebar::-webkit-scrollbar-thumb:hover {
-    background: var(--border-control);
+  @media (hover: hover) and (pointer: fine) {
+    #knowledge-sidebar::-webkit-scrollbar-thumb:hover {
+      background: var(--border-control);
+    }
   }
   #tree-drawer {
     position: fixed;
@@ -248,7 +250,14 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     color: var(--ink);
   }
   #tree-drawer[open] {
-    animation: drawer-enter var(--dur-base) var(--ease-settle);
+    animation: drawer-enter var(--dur-slow) var(--ease-settle);
+  }
+  @supports (animation-timing-function: linear(0, 1)) {
+    @media (prefers-reduced-motion: no-preference) {
+      #tree-drawer[open] {
+        animation-timing-function: var(--ease-spring-subtle);
+      }
+    }
   }
   @keyframes drawer-enter {
     from {
@@ -320,7 +329,7 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     width: var(--icon-md);
     height: var(--icon-md);
     stroke-width: 1.7;
-    transition: transform 100ms var(--ease-out);
+    transition: transform var(--dur-press) var(--ease-out);
   }
   label {
     display: block;
@@ -347,7 +356,13 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     font-size: 0.8rem;
     font-weight: 500;
   }
-  .sort-line :global(.select-trigger:hover),
+  @media (hover: hover) and (pointer: fine) {
+    .sort-line :global(.select-trigger:hover) {
+      background: var(--nav-hover);
+      border-color: var(--border-subtle);
+      color: var(--ink);
+    }
+  }
   .sort-line :global(.select-trigger[aria-expanded="true"]) {
     background: var(--nav-hover);
     border-color: var(--border-subtle);
@@ -369,8 +384,10 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
   input:focus-visible {
     box-shadow: 0 0 0 3px var(--focus-ring);
   }
-  input:hover {
-    border-color: var(--border-control);
+  @media (hover: hover) and (pointer: fine) {
+    input:hover {
+      border-color: var(--border-control);
+    }
   }
   input {
     padding-left: 2.1rem;
@@ -423,19 +440,21 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     padding: 0.26rem 0.55rem;
     -webkit-tap-highlight-color: transparent;
     transition:
-      color 120ms var(--ease-out),
-      background-color 120ms var(--ease-out),
-      border-color 120ms var(--ease-out),
-      box-shadow 120ms var(--ease-out);
+      color var(--dur-press) var(--ease-out),
+      background-color var(--dur-press) var(--ease-out),
+      border-color var(--dur-press) var(--ease-out),
+      box-shadow var(--dur-press) var(--ease-out);
   }
   @media (prefers-reduced-motion: no-preference) {
     .tree-head button:not(:disabled):active :global(svg) {
-      transform: scale(0.95);
+      transform: scale(var(--press-scale-compact, 0.95));
     }
   }
-  .tree-tags button:hover {
-    background: var(--surface-hover);
-    color: var(--ink);
+  @media (hover: hover) and (pointer: fine) {
+    .tree-tags button:hover {
+      background: var(--surface-hover);
+      color: var(--ink);
+    }
   }
   .tree-tags button[aria-pressed="true"] {
     border-color: var(--accent);
@@ -448,10 +467,12 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     color: var(--muted);
     font-weight: 500;
   }
-  .tree-tags button.tree-tags-more:hover {
-    background: var(--nav-hover);
-    border-color: var(--border-subtle);
-    color: var(--accent);
+  @media (hover: hover) and (pointer: fine) {
+    .tree-tags button.tree-tags-more:hover {
+      background: var(--nav-hover);
+      border-color: var(--border-subtle);
+      color: var(--accent);
+    }
   }
   .tree-tags button.tree-tags-more[aria-expanded="true"] {
     color: var(--accent);
@@ -498,8 +519,10 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     font-size: 0.72rem;
     font-weight: 500;
   }
-  .tree-match:hover > [lang] {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .tree-match:hover > [lang] {
+      text-decoration: underline;
+    }
   }
   .tree-group {
     font: 600 0.72rem/1.5 var(--sans);
@@ -514,23 +537,27 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
     letter-spacing: 0.04em;
     font-size: 0.82rem;
   }
-  .tree-head button:hover {
-    background: var(--surface-hover);
-    color: var(--ink);
-  }
-  #tree-clear:hover,
-  #tree-empty button:hover {
-    text-decoration: underline;
+  @media (hover: hover) and (pointer: fine) {
+    .tree-head button:hover {
+      background: var(--surface-hover);
+      color: var(--ink);
+    }
+    #tree-clear:hover,
+    #tree-empty button:hover {
+      text-decoration: underline;
+    }
   }
   #tree-empty {
     padding: 1.5rem 0;
   }
-  @media (min-width: 1280px) {
+  @media (min-width: 1280px) and (pointer: fine) {
     .sort-line :global(.select-trigger) {
       min-height: 32px;
       height: 32px;
       padding-block: 0;
     }
+  }
+  @media (min-width: 1280px) {
     /* Use the rail padding for the outer edges of the 44px controls. */
     .tree-head {
       margin-inline: -0.25rem -0.75rem;
@@ -602,7 +629,12 @@ const discovery: DiscoveryItem[] = directMatches.map(({ item, kind, label }) => 
       opacity: 0;
       transition: opacity var(--dur-fast) var(--ease-out);
     }
-    #sidebar-resize:is(:hover, :focus-visible)::after,
+    @media (hover: hover) and (pointer: fine) {
+      #sidebar-resize:hover::after {
+        opacity: 1;
+      }
+    }
+    #sidebar-resize:focus-visible::after,
     :global(html[data-resizing]) #sidebar-resize::after {
       opacity: 1;
     }

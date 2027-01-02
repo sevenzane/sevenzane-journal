@@ -13,7 +13,14 @@
 #site-search[open] {
   display: flex;
   flex-direction: column;
-  animation: search-lift var(--dur-base) var(--ease-settle);
+  animation: search-lift var(--dur-slow) var(--ease-settle);
+}
+@supports (animation-timing-function: linear(0, 1)) {
+  @media (prefers-reduced-motion: no-preference) {
+    #site-search[open] {
+      animation-timing-function: var(--ease-spring-subtle);
+    }
+  }
 }
 @keyframes search-lift {
   from {
@@ -111,7 +118,7 @@ dialog[open]::backdrop {
 #site-search button.search-clear svg {
   width: 15px;
   height: 15px;
-  transition: transform 100ms var(--ease-out);
+  transition: transform var(--dur-press) var(--ease-out);
 }
 #site-search button.close {
   min-width: 44px;
@@ -120,19 +127,18 @@ dialog[open]::backdrop {
   border-radius: var(--radius-control);
 }
 #site-search button.close kbd {
-  transition: transform 100ms var(--ease-out);
+  transition: transform var(--dur-press) var(--ease-out);
 }
 #site-search button.search-esc kbd {
   background: var(--surface-subtle);
 }
-#site-search button.search-clear:hover,
-#site-search button.close:hover {
-  background: var(--surface-hover);
-  color: var(--accent);
-}
-#site-search button.close:hover kbd {
-  background: var(--surface-hover);
-  color: var(--accent);
+@media (hover: hover) and (pointer: fine) {
+  #site-search button.search-clear:hover,
+  #site-search button.close:hover,
+  #site-search button.close:hover kbd {
+    background: var(--surface-hover);
+    color: var(--accent);
+  }
 }
 #site-search button.search-clear,
 #site-search button.close,
@@ -147,7 +153,7 @@ dialog[open]::backdrop {
 @media (prefers-reduced-motion: no-preference) {
   #site-search button.search-clear:not(:disabled):active svg,
   #site-search button.close:not(:disabled):active kbd {
-    transform: scale(0.95);
+    transform: scale(var(--press-scale-compact, 0.95));
   }
 }
 .search-scopes,
@@ -188,14 +194,16 @@ dialog[open]::backdrop {
   background: var(--surface-subtle);
   border: 1px solid var(--border-subtle);
 }
-.query-suggestions button:hover,
-.search-scopes button:hover,
-.search-language button:hover {
-  color: var(--ink);
-  background: var(--surface-hover);
-}
-.query-suggestions button:hover {
-  border-color: var(--border-control);
+@media (hover: hover) and (pointer: fine) {
+  .query-suggestions button:hover,
+  .search-scopes button:hover,
+  .search-language button:hover {
+    color: var(--ink);
+    background: var(--surface-hover);
+  }
+  .query-suggestions button:hover {
+    border-color: var(--border-control);
+  }
 }
 .search-scopes button[aria-pressed="true"] {
   color: var(--accent);
@@ -235,6 +243,8 @@ dialog[open]::backdrop {
     background: transparent;
     border-color: var(--border-hairline);
   }
+}
+@media (min-width: 701px) and (hover: hover) and (pointer: fine) {
   .search-footer .language:hover {
     background: var(--nav-hover);
     border-color: var(--border-subtle);
@@ -287,8 +297,10 @@ dialog[open]::backdrop {
   background: var(--border-subtle);
   border-radius: 999px;
 }
-#results::-webkit-scrollbar-thumb:hover {
-  background: var(--border-control);
+@media (hover: hover) and (pointer: fine) {
+  #results::-webkit-scrollbar-thumb:hover {
+    background: var(--border-control);
+  }
 }
 #results:empty {
   display: none;

@@ -2556,11 +2556,11 @@ test("motion preferences govern controls, anchor scrolling and overlays", async 
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/articles/");
   const overlays = [
-    ["#reading-toggle", "#reading-panel", 140],
+    ["#reading-toggle", "#reading-panel", 280],
     ["#theme", ".select-panel:popover-open", 140],
-    ["#open", "#site-search", 200],
+    ["#open", "#site-search", 280],
     ...(mobile(page)
-      ? [["#sidebar-toggle", "#tree-drawer", 200] as const]
+      ? [["#sidebar-toggle", "#tree-drawer", 280] as const]
       : []),
   ] as const;
   const chevron = page.locator("#knowledge-sidebar .twisty svg").first();
@@ -2601,10 +2601,23 @@ test("motion preferences govern controls, anchor scrolling and overlays", async 
       const panel = page.locator(selector);
       await expect(panel).toBeVisible();
       await expect(panel).not.toHaveCSS("animation-name", "none");
-      const seconds = await panel.evaluate((el) =>
-        parseFloat(getComputedStyle(el).animationDuration),
-      );
+      const { seconds, easing, supportsSpring } = await panel.evaluate((el) => {
+        const style = getComputedStyle(el);
+        return {
+          seconds: parseFloat(style.animationDuration),
+          easing: style.animationTimingFunction,
+          supportsSpring: CSS.supports("animation-timing-function", "linear(0, 1)"),
+        };
+      });
       expect(seconds).toBeCloseTo(reduced ? 0 : duration / 1000, 4);
+      if (selector.startsWith(".select-panel")) {
+        expect(easing).toBe("cubic-bezier(0.22, 1, 0.36, 1)");
+      } else if (!reduced && supportsSpring) {
+        expect(easing).toMatch(/^linear\(/);
+        expect(easing).toContain("1.031");
+      } else {
+        expect(easing).toBe("cubic-bezier(0.22, 0.8, 0.2, 1)");
+      }
       await page.keyboard.press("Escape");
       await expect(panel).toBeHidden();
       await expect(page.locator(trigger)).toBeFocused();

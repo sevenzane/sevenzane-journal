@@ -577,7 +577,7 @@ test("reader toolbar copy and bookmark states never jitter at 1440px or 390px", 
             rootFont: parseFloat(getComputedStyle(document.documentElement).fontSize),
           };
         });
-        expect(citationBox.minHeight).toBeCloseTo(36, 1);
+        expect(citationBox.minHeight).toBeCloseTo(44, 1);
         expect(citationBox.minWidth).toBeCloseTo(5.4 * citationBox.rootFont, 0);
       }
       await plainCopy.click();
@@ -1937,7 +1937,7 @@ test("chapter and related hover lift and arrow nudge run only under no-preferenc
     })
     .toBeLessThan(0.01);
 
-  // Toolbar/resume press scale is also motion-gated (0.975 without motion).
+  // Reduced motion leaves both the hit target and its content still.
   await page.goto(gradient);
   const printButton = page.locator("[data-print]");
   await expect(printButton).toBeVisible();
@@ -1945,6 +1945,7 @@ test("chapter and related hover lift and arrow nudge run only under no-preferenc
   const printBox = (await printButton.boundingBox())!;
   await page.mouse.move(printBox.x + printBox.width / 2, printBox.y + printBox.height / 2);
   await page.mouse.down();
+  await expect(printButton.locator("span")).toHaveCSS("transform", "none");
   const reducedPressRatio = (await printButton.boundingBox())!.width / printBox.width;
   await page.mouse.move(2, 2);
   await page.mouse.up();
@@ -1961,7 +1962,7 @@ test("chapter and related hover lift and arrow nudge run only under no-preferenc
   await expect.poll(async () => (await transformOf(relatedReduced)).raw).toBe("none");
   await expect.poll(async () => (await transformOf(relatedReduced.locator(":scope > .related-meta svg"))).raw).toBe("none");
 
-  // Positive-motion press locks: 0.975 on toolbar buttons and 0.99 on related cards.
+  // Only the toolbar content scales. Related cards still press as a unit.
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.mouse.move(2, 2);
   await settle(page);
@@ -1969,12 +1970,11 @@ test("chapter and related hover lift and arrow nudge run only under no-preferenc
   const printRestBox = (await printButton.boundingBox())!;
   await page.mouse.move(printRestBox.x + printRestBox.width / 2, printRestBox.y + printRestBox.height / 2);
   await page.mouse.down();
-  await expect
-    .poll(async () => {
-      const b = await printButton.boundingBox();
-      return Math.abs((b ? b.width / printRestBox.width : 1) - 0.975);
-    })
-    .toBeLessThan(0.005);
+  await expect(printButton.locator("span")).toHaveCSS(
+    "transform", "matrix(0.975, 0, 0, 0.975, 0, 0)",
+  );
+  await expect(printButton).toHaveCSS("transform", "none");
+  expect(await printButton.boundingBox()).toEqual(printRestBox);
   await page.mouse.move(2, 2);
   await page.mouse.up();
 
@@ -2290,7 +2290,6 @@ test(".related cards clamp titles to two lines and lift border and title to acce
           overflow: cs.overflow,
           userSelect: cs.userSelect,
           userDrag: cardCs.getPropertyValue("-webkit-user-drag"),
-          restingColor: cs.color,
         };
       });
       // Chromium's modern line-clamp computes legacy -webkit-box to flow-root.
@@ -2300,7 +2299,7 @@ test(".related cards clamp titles to two lines and lift border and title to acce
       expect(titleStyle.overflow).toBe("hidden");
       expect(titleStyle.userSelect).toBe("text");
       expect(titleStyle.userDrag).toBe("none");
-      expect(titleStyle.restingColor).toBe(await tokenColor(page, "ink"));
+      await expect(strong).toHaveCSS("color", await tokenColor(page, "ink"));
 
       await cards.first().evaluate((el) =>
         el.scrollIntoView({ block: "center", behavior: "instant" }),
