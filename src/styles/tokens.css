@@ -101,6 +101,7 @@
   --status-info-border: #64748a;
   /* Refined surface, chrome, shadow & decorative focus halo for F10–F14 */
   --surface-glass: rgb(252 251 248 / 0.84);
+  --surface-floating-glass: color-mix(in srgb, var(--surface-elevated) 50%, var(--surface-glass));
   --accent-wash: rgb(104 80 152 / 0.09);
   --border-hairline: rgb(36 35 48 / 0.08);
   /* Decorative soft halo ONLY — always pair with 2px solid var(--accent) outline;
@@ -124,7 +125,8 @@
   --accent: #c1abf2;
   --soft: #2a2639;
   --line: #403d4b;
-  --border-control: #7d7990;
+  /* Retain 3:1 on floating glass even over white content. */
+  --border-control: #7f7b92;
   --surface-elevated: #22212d;
   --accent-hover: #d2c2f7;
   --shadow-popover: 0 14px 36px rgb(0 0 0 / 0.45);

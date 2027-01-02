@@ -1889,3 +1889,201 @@ test("scroll reveal never runs under reduced motion", async ({ page }) => {
     }
   }
 });
+
+async function openRevealPage(page: Page, height = 520) {
+  await page.setViewportSize({ width: 1440, height });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await gotoReady(page, "/");
+  await page.evaluate(() => document.fonts.ready);
+  const first = page.locator("main .row").first();
+  await expect(first).toHaveAttribute("data-scroll-reveal", "pending");
+  return first;
+}
+
+async function expectRevealed(card: Locator) {
+  await expect(card).not.toHaveAttribute("data-scroll-reveal");
+  await expect(card).toHaveCSS("opacity", "1");
+  await expect(card).toHaveCSS("animation-name", "none");
+}
+
+test("a fully visible short card keeps fading until cover 22%", async ({ page }) => {
+  const card = await openRevealPage(page, 680);
+  await card.evaluate(async (el) => {
+    // Correct for the animation's live translate and integer scroll positions.
+    for (let i = 0; i < 2; i++) {
+      window.scrollBy({
+        top: Math.ceil(el.getBoundingClientRect().bottom - innerHeight),
+        behavior: "instant",
+      });
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      );
+    }
+  });
+  const entry = await card.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return {
+      bottomGap: innerHeight - rect.bottom,
+      cover: (innerHeight - rect.top) / (innerHeight + rect.height),
+      remaining: document.documentElement.scrollHeight - scrollY - innerHeight,
+      opacity: Number(getComputedStyle(el).opacity),
+    };
+  });
+  expect(entry.bottomGap).toBeGreaterThanOrEqual(0);
+  expect(entry.bottomGap).toBeLessThan(1.1);
+  expect(entry.cover).toBeLessThan(0.22);
+  expect(entry.remaining).toBeGreaterThan(2);
+  await expect(card).toHaveAttribute("data-scroll-reveal", "pending");
+  expect(entry.opacity).toBeGreaterThan(0.01);
+  expect(entry.opacity).toBeLessThan(1);
+  await card.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    const end = innerHeight - 0.22 * (innerHeight + rect.height);
+    window.scrollBy({ top: rect.top - end + 1, behavior: "instant" });
+  });
+  await expectRevealed(card);
+});
+
+test("a last card that cannot reach cover 22% settles at the page end", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 1900 });
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await gotoReady(page, "/");
+  await page.evaluate(() => document.fonts.ready);
+  const last = page.locator("main .row").last();
+  await expect(last).toHaveAttribute("data-scroll-reveal", "pending");
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  await expectRevealed(last);
+  await expect(last).toBeInViewport();
+  expect(await last.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return (innerHeight - rect.top) / (innerHeight + rect.height);
+  })).toBeLessThan(0.22);
+});
+
+test("selecting text during entry settles the pending card without scrolling", async ({ page }) => {
+  const card = await openRevealPage(page);
+  await card.evaluate((el) => window.scrollBy({
+    top: el.getBoundingClientRect().top - innerHeight + 128,
+    behavior: "instant",
+  }));
+  await expect.poll(() => card.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(1);
+  await expect(card).toHaveAttribute("data-scroll-reveal", "pending");
+  const before = await page.evaluate(() => scrollY);
+  // Only the first line is in view. Avoid locator auto-scrolling the rest into view.
+  const line = (await card.locator("p").boundingBox())!;
+  await page.mouse.move(line.x + 3, line.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(line.x + 110, line.y + 12, { steps: 8 });
+  await page.mouse.up();
+  expect(await card.evaluate((el) => {
+    const selection = document.getSelection();
+    return selection?.containsNode(el, true) && !!selection.toString().trim();
+  })).toBe(true);
+  expect(await page.evaluate(() => scrollY)).toBe(before);
+  await expectRevealed(card);
+});
+
+test("scroll reveal settles permanently after viewing and jumping past cards", async ({ page }) => {
+  const first = await openRevealPage(page);
+  await expect(first).toHaveCSS("animation-name", "journal-scroll-reveal");
+  await expect(first).toHaveCSS("animation-timeline", "view()");
+  await expect(first).toHaveCSS("opacity", "1");
+  await first.evaluate((el) => window.scrollBy({
+    top: el.getBoundingClientRect().top - innerHeight * 0.9,
+    behavior: "instant",
+  }));
+  await expect.poll(() => first.evaluate((el) => {
+    const opacity = Number(getComputedStyle(el).opacity);
+    return opacity > 0.01 && opacity < 1;
+  })).toBe(true);
+  await first.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expectRevealed(first);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await page.evaluate(() => document.dispatchEvent(new Event("astro:page-load")));
+  await expectRevealed(first);
+  await expect(page.locator("main .row").last()).toHaveAttribute("data-scroll-reveal", "pending");
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  await expect(page.locator("[data-scroll-reveal]")).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(page.locator("[data-scroll-reveal]")).toHaveCount(0);
+  await expectRevealed(first);
+});
+
+test("Tab into an offscreen card exposes it synchronously and settles the reveal", async ({ page }) => {
+  const first = await openRevealPage(page);
+  await first.evaluate((el) => {
+    const previous = document.createElement("button");
+    previous.textContent = "Before card";
+    el.before(previous);
+    previous.focus({ preventScroll: true });
+    el.addEventListener("focusin", () => {
+      el.dataset.opacityAtFocus = getComputedStyle(el).opacity;
+    }, { once: true });
+  });
+  await expect(first).toHaveAttribute("data-scroll-reveal", "pending");
+  await page.keyboard.press("Tab");
+  await expect(first.locator("a").first()).toBeFocused();
+  await expect(first).toHaveAttribute("data-opacity-at-focus", "1");
+  await expectRevealed(first);
+});
+
+test("hash targets, live reduced motion and print clear pending reveals", async ({ page }) => {
+  const first = await openRevealPage(page);
+  await first.evaluate((el) => window.scrollBy({
+    top: el.getBoundingClientRect().top - innerHeight + 90,
+    behavior: "instant",
+  }));
+  await expect.poll(() => first.evaluate((el) => Number(getComputedStyle(el).opacity))).toBeLessThan(1);
+  // Sample in the same task, before hashchange removes the pending marker.
+  const targeted = await first.evaluate((el) => {
+    const heading = el.querySelector("h3")!;
+    heading.id = "reveal-heading";
+    location.hash = heading.id;
+    const css = getComputedStyle(el);
+    return {
+      targeted: heading.matches(":target"),
+      focused: el.matches(":focus-within"),
+      pending: el.dataset.scrollReveal,
+      opacity: css.opacity,
+      animation: css.animationName,
+      translate: css.translate,
+    };
+  });
+  expect(targeted).toEqual({
+    targeted: true,
+    focused: false,
+    pending: "pending",
+    opacity: "1",
+    animation: "none",
+    translate: "none",
+  });
+  await expectRevealed(first);
+  await openRevealPage(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(page.locator("[data-scroll-reveal]")).toHaveCount(0);
+  await openRevealPage(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("beforeprint")));
+  await expect(page.locator("[data-scroll-reveal]")).toHaveCount(0);
+  await openRevealPage(page);
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("[data-scroll-reveal]")).toHaveCount(0);
+});
+
+test("ClientRouter restores viewed cards at full opacity on Back and Forward", async ({ page }) => {
+  await installNavTracker(page);
+  const first = await openRevealPage(page);
+  await first.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expectRevealed(first);
+  const primary = first.locator("[data-card-primary]");
+  const path = (await primary.getAttribute("href"))!;
+  await clickAndSwap(page, () => primary.click(), path);
+  const related = page.locator("section.related > a").first();
+  await related.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expectRevealed(related);
+  await clickAndSwap(page, async () => { await page.goBack(); }, "/");
+  await expect(first).toBeInViewport();
+  await expectRevealed(first);
+  await clickAndSwap(page, async () => { await page.goForward(); }, path);
+  await expect(related).toBeInViewport();
+  await expectRevealed(related);
+});

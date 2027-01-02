@@ -774,3 +774,108 @@ for (const { theme, locale, label, worstBackdrop } of [
     }
   });
 }
+
+for (const { preferences, label } of stateCombos) {
+  test(`floating glass preserves contrast, opaque fallback and print paper in ${label}`, async ({
+    page,
+  }) => {
+    await prepare(page, preferences);
+    await page.goto("/articles/gradient-descent/");
+    const colors = await page.evaluate(() => {
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      const read = (name: string) => {
+        probe.style.color = `var(--${name})`;
+        return getComputedStyle(probe).color;
+      };
+      const result = {
+        glass: read("surface-floating-glass"),
+        opaque: read("surface-elevated"),
+        border: read("border-subtle"),
+        foregrounds: ["ink", "muted", "accent", "border-control"].map(
+          (name) => [name, read(name)] as const,
+        ),
+      };
+      probe.remove();
+      return result;
+    });
+    const light = preferences.theme === "light";
+    expect(parseRgb(colors.glass)[3]).toBeCloseTo(light ? 0.92 : 0.91, 2);
+    const background = compositeOver(
+      colors.glass,
+      light ? "rgb(0, 0, 0)" : "rgb(255, 255, 255)",
+    );
+    for (const [name, color] of colors.foregrounds) {
+      expect(contrastRatio(color, background), `${label} --${name} on ${background}`)
+        .toBeGreaterThanOrEqual(name === "border-control" ? 3 : 4.5);
+    }
+    for (const selector of [
+      "main", ".prose", ".prose pre", ".katex-display", ".toc",
+      "section.related > a", "#knowledge-sidebar", ".branch-row",
+    ]) {
+      const nodes = page.locator(selector);
+      expect(await nodes.count(), selector).toBeGreaterThan(0);
+      expect(await nodes.evaluateAll((els) =>
+        els.every((el) => getComputedStyle(el).backdropFilter === "none"),
+      ), selector).toBe(true);
+    }
+
+    const panels = [
+      ["#open", "#site-search"],
+      ["#theme", "#theme-options"],
+      ["#reading-toggle", "#reading-panel"],
+    ];
+    if (mobile(page)) panels.push(["#menu", ".mast nav.expanded"]);
+    for (const [trigger, selector] of panels) {
+      await page.locator(trigger).click();
+      const panel = page.locator(selector);
+      await expect(panel).toBeVisible();
+      await expect(panel).toHaveCSS("background-color", colors.glass);
+      await expect(panel).toHaveCSS("border-top-color", colors.border);
+      await expect(panel).toHaveCSS("backdrop-filter", "blur(12px) saturate(1.12)");
+      await expect.poll(() => panel.evaluate((el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect();
+        return left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight &&
+          el.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+      })).toBe(true);
+      if (selector === "#reading-panel" || selector === ".mast nav.expanded") {
+        const mast = page.locator(".mast");
+        await expect(mast).toHaveCSS("backdrop-filter", "none");
+        expect(await mast.evaluate((el) => getComputedStyle(el, "::before").backdropFilter))
+          .toBe("blur(10px) saturate(1.15)");
+      }
+      if (selector !== ".mast nav.expanded") await page.keyboard.press("Escape");
+    }
+
+    await page.emulateMedia({ media: "print" });
+    await expect(page.locator(".mast")).toHaveCSS("backdrop-filter", "none");
+    expect(parseRgb(await page.locator(".mast").evaluate((el) =>
+      getComputedStyle(el).backgroundColor,
+    ))).toEqual([255, 255, 255, 1]);
+    for (const [, selector] of panels) {
+      await expect(page.locator(selector)).toHaveCSS("backdrop-filter", "none");
+      await expect(page.locator(selector)).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    }
+    expect(await page.locator("#site-search").evaluate((el) =>
+      getComputedStyle(el, "::backdrop").backdropFilter,
+    )).toBe("none");
+
+    // Simulate an engine ignoring only the progressive enhancement blocks.
+    await page.emulateMedia({ media: "screen" });
+    await page.evaluate(() => {
+      function removeGlass(group: CSSStyleSheet | CSSGroupingRule) {
+        for (let i = group.cssRules.length - 1; i >= 0; --i) {
+          const rule = group.cssRules[i];
+          if (rule instanceof CSSSupportsRule && rule.conditionText.includes("blur(12px)"))
+            group.deleteRule(i);
+          else if (rule instanceof CSSGroupingRule) removeGlass(rule);
+        }
+      }
+      for (const sheet of document.styleSheets) removeGlass(sheet);
+    });
+    for (const [, selector] of panels) {
+      await expect(page.locator(selector)).toHaveCSS("background-color", colors.opaque);
+      await expect(page.locator(selector)).toHaveCSS("backdrop-filter", "none");
+    }
+  });
+}

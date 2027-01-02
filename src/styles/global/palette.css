@@ -10,6 +10,13 @@
   box-shadow: var(--shadow-popover);
   overflow: hidden;
 }
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  #site-search {
+    background: var(--surface-floating-glass);
+    -webkit-backdrop-filter: blur(12px) saturate(1.12);
+    backdrop-filter: blur(12px) saturate(1.12);
+  }
+}
 #site-search[open] {
   display: flex;
   flex-direction: column;

@@ -2094,3 +2094,78 @@ test("ClientRouter Back and Forward retain unscoped filters across a category vi
   await expect(page).toHaveURL(topic);
   expect(await articleIds(page)).toEqual(["reliable-agents"]);
 });
+
+test("knowledge tree fades follow real overflow without covering controls or extending the rail", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 });
+  await page.goto("/");
+  await openTree(page);
+  const rail = page.locator("#knowledge-sidebar");
+  const fade = rail.locator(".tree-fade-bottom");
+  await expect(rail).toHaveAttribute("data-fade-bottom", "true");
+  await expect(rail).not.toHaveAttribute("data-fade-top");
+  await expect(fade).toHaveCSS("opacity", "1");
+  await expect(fade).toHaveCSS("pointer-events", "none");
+  await expect(fade).toHaveAttribute("aria-hidden", "true");
+  const dimensions = await rail.evaluate((el) => {
+    const bottom = el.querySelector<HTMLElement>(".tree-fade-bottom")!;
+    const rect = bottom.getBoundingClientRect();
+    const bounds = el.getBoundingClientRect();
+    const height = el.scrollHeight;
+    bottom.style.display = "none";
+    const natural = el.scrollHeight;
+    bottom.style.removeProperty("display");
+    return {
+      extra: height - natural,
+      overflow: el.scrollWidth - el.clientWidth,
+      offset: Math.abs(rect.bottom - bounds.bottom),
+      inside: rect.right <= bounds.left + el.clientWidth,
+    };
+  });
+  expect(dimensions.extra).toBe(0);
+  expect(dimensions.overflow).toBe(0);
+  expect(dimensions.offset).toBeLessThan(1);
+  expect(dimensions.inside).toBe(true);
+
+  await rail.evaluate((el) => { el.scrollTop = 80; });
+  await expect(rail).toHaveAttribute("data-fade-top", "true");
+  await expect(rail).toHaveAttribute("data-fade-bottom", "true");
+  const head = rail.locator(".tree-head");
+  const topFade = () => head.evaluate((el) => {
+    const css = getComputedStyle(el, "::after");
+    return [css.opacity, css.pointerEvents];
+  });
+  await expect.poll(topFade).toEqual(["1", "none"]);
+  await rail.locator(".twisty").first().focus();
+  await page.keyboard.press("Tab");
+  await expect(rail.locator(".branch-link:focus-visible")).toBeFocused();
+  await expect(rail).toHaveAttribute("data-fade-top", "true");
+  await expect(rail).toHaveAttribute("data-fade-bottom", "true");
+  expect(await topFade()).toEqual(["0", "none"]);
+  await expect(fade).toHaveCSS("opacity", "0");
+  await head.locator("#tree-collapse-all").evaluate((button) => button.focus({ preventScroll: true }));
+  await expect.poll(topFade).toEqual(["1", "none"]);
+  await expect(fade).toHaveCSS("opacity", "1");
+  await rail.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+  await expect(rail).not.toHaveAttribute("data-fade-bottom");
+  await expect(rail).toHaveAttribute("data-fade-top", "true");
+  await expect(fade).toHaveCSS("opacity", "0");
+
+  await page.locator("#tree-collapse-all").click();
+  await expect(rail).not.toHaveAttribute("data-fade-top");
+  await expect(rail).not.toHaveAttribute("data-fade-bottom");
+  expect(await rail.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+  await expect.poll(topFade).toEqual(["0", "none"]);
+  // Size the rail just above the actual collapsed content in either layout.
+  const height = await rail.evaluate((el) => {
+    const last = el.querySelector("section:last-of-type")!;
+    return Math.ceil(last.getBoundingClientRect().bottom + parseFloat(getComputedStyle(el).paddingBottom)) + 4;
+  });
+  await page.setViewportSize({ width: page.viewportSize()!.width, height });
+  await rail.locator(".twisty:visible").first().click();
+  await expect(rail).toHaveAttribute("data-fade-bottom", "true");
+  await page.emulateMedia({ media: "print" });
+  await expect(fade).toHaveCSS("display", "none");
+  expect(await head.evaluate((el) => getComputedStyle(el, "::after").display)).toBe("none");
+});

@@ -67,11 +67,22 @@
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     [data-scroll-reveal="pending"] {
-      animation: journal-scroll-reveal linear both;
+      /* Keep longhands so the production minifier cannot fold view() into
+         the animation shorthand, which Chromium discards. */
+      animation-name: journal-scroll-reveal;
+      animation-timing-function: linear;
+      /* Only fade during entry. Offscreen text keeps its normal contrast. */
+      animation-fill-mode: none;
       animation-timeline: view();
       animation-range: entry 0% cover 22%;
     }
   }
+}
+
+[data-scroll-reveal]:is(:focus, :focus-within, :target, :has(:target)) {
+  animation: none !important;
+  opacity: 1 !important;
+  translate: none !important;
 }
 
 @keyframes journal-scroll-reveal {

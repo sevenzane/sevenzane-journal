@@ -388,6 +388,13 @@ const adjustments = [
     font: 500 0.89rem/1.5 var(--sans);
     transform-origin: top right;
   }
+  @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+    #reading-panel {
+      background: var(--surface-floating-glass);
+      -webkit-backdrop-filter: blur(12px) saturate(1.12);
+      backdrop-filter: blur(12px) saturate(1.12);
+    }
+  }
   #reading-panel [hidden] {
     display: none !important;
   }

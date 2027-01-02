@@ -761,7 +761,7 @@ for (const method of ["Escape", "backdrop", "close"]) {
 
 for (const theme of ["light", "dark"]) {
   test(
-    theme + " palette has one elevated surface and no horizontal overflow",
+    theme + " palette has one glass surface and no horizontal overflow",
     async ({ page }) => {
       await page.addInitScript(
         (mode) => localStorage.setItem("theme", mode),
@@ -772,7 +772,7 @@ for (const theme of ["light", "dark"]) {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
       const dialog = palette(page);
       const [surface, line, accent, selected, ink] = await dialog.evaluate((element) =>
-        ["--surface-elevated", "--line", "--accent", "--nav-selected", "--ink"].map((name) => {
+        ["--surface-floating-glass", "--line", "--accent", "--nav-selected", "--ink"].map((name) => {
           const probe = document.createElement("span");
           probe.style.color = "var(" + name + ")";
           element.append(probe);
@@ -782,6 +782,7 @@ for (const theme of ["light", "dark"]) {
         }),
       );
       await expect(dialog).toHaveCSS("background-color", surface);
+      await expect(dialog).toHaveCSS("backdrop-filter", "blur(12px) saturate(1.12)");
       await expect(dialog.locator(".search-footer")).toHaveCSS(
         "border-top-color",
         line,

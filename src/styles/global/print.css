@@ -22,6 +22,7 @@
     --font-scale: 1 !important;
     --reading-leading: 1.5 !important;
     --surface-glass: var(--paper);
+    --surface-floating-glass: var(--paper);
     --accent-wash: transparent;
     --border-hairline: var(--line);
     --focus-ring: transparent;
@@ -47,6 +48,15 @@
   *::after {
     box-shadow: none !important;
     transition: none !important;
+  }
+  .mast,
+  #site-search,
+  #reading-panel,
+  .select-panel,
+  .mast nav.expanded,
+  dialog::backdrop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
   }
   .page-column {
     animation: none !important;

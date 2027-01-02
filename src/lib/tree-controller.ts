@@ -27,6 +27,20 @@ export function mountKnowledgeTree() {
   const shell = rail.parentElement!;
   const handle = document.getElementById("sidebar-resize")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let fadeFrame = 0;
+  function syncEdgeFade() {
+    if (fadeFrame) return;
+    fadeFrame = requestAnimationFrame(() => {
+      fadeFrame = 0;
+      const { scrollTop, clientHeight, scrollHeight } = rail;
+      if (scrollTop > 2) rail.dataset.fadeTop = "true";
+      else delete rail.dataset.fadeTop;
+      if (scrollTop + clientHeight < scrollHeight - 2) rail.dataset.fadeBottom = "true";
+      else delete rail.dataset.fadeBottom;
+    });
+  }
+  rail.addEventListener("scroll", syncEdgeFade, { passive: true });
+
   let motionTimer: number;
   function endMotion() {
     clearTimeout(motionTimer);
@@ -97,6 +111,7 @@ export function mountKnowledgeTree() {
   const onPageChange = () => {
     syncCurrent();
     revealCurrent();
+    syncEdgeFade();
   };
   document.addEventListener("astro:after-swap", onPageChange);
   document.addEventListener("astro:page-load", onPageChange);
@@ -110,6 +125,7 @@ export function mountKnowledgeTree() {
     shell.inert = !desktop.matches || !expanded;
     rail.inert = !expanded;
     toggle.setAttribute("aria-expanded", String(expanded));
+    syncEdgeFade();
   }
   function focusToggle() {
     toggle.focus({ preventScroll: true });
@@ -272,6 +288,7 @@ export function mountKnowledgeTree() {
     }
   }
   function layoutTags() {
+    syncEdgeFade();
     for (const pill of tagPills) pill.hidden = false;
     moreTags.hidden = true;
     let hidden = 0;
@@ -320,7 +337,10 @@ export function mountKnowledgeTree() {
     // Localized labels change width, so re-measure the first row instead of
     // only swapping the toggle copy (which could strand it on row 2).
     if (rail.clientWidth > 0) layoutTags();
-    else renderTagToggle(tagPills.filter((pill) => pill.hidden).length);
+    else {
+      renderTagToggle(tagPills.filter((pill) => pill.hidden).length);
+      syncEdgeFade();
+    }
   });
   let tagFrame = 0;
   function scheduleTagLayout() {
@@ -342,6 +362,11 @@ export function mountKnowledgeTree() {
       scheduleTagLayout();
     });
     tagObserver.observe(rail);
+    const fadeObserver = new ResizeObserver(syncEdgeFade);
+    fadeObserver.observe(rail);
+    for (const child of rail.children) {
+      if (!child.matches(".tree-fade-bottom")) fadeObserver.observe(child);
+    }
   }
   const postLinks = rail.querySelectorAll<HTMLAnchorElement>("[data-post]");
   const categoryLinks = new Map<string, HTMLAnchorElement>();
@@ -401,6 +426,7 @@ export function mountKnowledgeTree() {
       style.marginBottom = "";
       style.opacity = "";
       style.transform = "";
+      syncEdgeFade();
     }
     function expand(open: boolean, animate = false, batch?: Disclosure[]) {
       const motion =
@@ -443,6 +469,7 @@ export function mountKnowledgeTree() {
       branches.hidden = false;
       branches.style.overflow = "clip";
       function start(height: number, margin: string) {
+        syncEdgeFade();
         const to = {
           height: open ? height + "px" : "0px",
           marginBottom: open ? margin : "0px",

@@ -11,11 +11,29 @@
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .mast {
     background: color-mix(in srgb, var(--paper) 25%, var(--surface-glass));
-    -webkit-backdrop-filter: blur(10px) saturate(1.15);
-    backdrop-filter: blur(10px) saturate(1.15);
+    --mast-blur: blur(10px) saturate(1.15);
+    -webkit-backdrop-filter: var(--mast-blur);
+    backdrop-filter: var(--mast-blur);
   }
   :root[data-theme="dark"] .mast {
     background: var(--surface-glass);
+  }
+  /* A filtered ancestor cuts off the panels' view of the page. Keep the
+     masthead blur on its own layer while a nested panel is open. */
+  @media screen {
+    .mast:has(#reading-panel:not([hidden]), nav.expanded) {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+    .mast:has(#reading-panel:not([hidden]), nav.expanded)::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      -webkit-backdrop-filter: var(--mast-blur);
+      backdrop-filter: var(--mast-blur);
+    }
   }
 }
 .mast[data-scrolled="true"] {
@@ -202,9 +220,16 @@ footer {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0;
-    border-bottom: 1px solid var(--line);
+    border: 1px solid var(--border-subtle);
     box-shadow: var(--shadow-popover);
     animation: nav-reveal var(--dur-fast) var(--ease-settle);
+  }
+  @supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+    .mast nav.expanded {
+      background: var(--surface-floating-glass);
+      -webkit-backdrop-filter: blur(12px) saturate(1.12);
+      backdrop-filter: blur(12px) saturate(1.12);
+    }
   }
   .mast nav a {
     padding: 0.65rem;

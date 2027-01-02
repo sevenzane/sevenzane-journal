@@ -617,33 +617,112 @@ const nav = [
 
       const scrollRevealSelector =
         '.series-path-card, .category-card, section.related > a, main[data-layout="home"] .row';
-      function clearScrollReveals() {
-        for (const el of document.querySelectorAll<HTMLElement>("[data-scroll-reveal]")) {
+      let revealController: AbortController | undefined;
+      function initScrollReveals() {
+        const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+        const print = matchMedia("print");
+        if (
+          reduced.matches || print.matches ||
+          !CSS.supports("animation-timeline", "view()")
+        ) return;
+
+        const controller = new AbortController();
+        revealController = controller;
+        const { signal } = controller;
+        const settled = new WeakSet<HTMLElement>();
+        const pending = new Set<HTMLElement>();
+        let frame = 0;
+        const observer = new IntersectionObserver(scheduleCheck, { threshold: [0, 1] });
+
+        function settle(el: HTMLElement) {
+          settled.add(el);
+          if (!pending.delete(el)) return;
+          observer.unobserve(el);
           delete el.dataset.scrollReveal;
         }
-      }
-      function initScrollReveals() {
-        clearScrollReveals();
-        if (
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-          !CSS.supports("animation-timeline", "view()")
-        ) {
-          return;
-        }
-        const viewportHeight = window.innerHeight;
-        for (const el of document.querySelectorAll<HTMLElement>(scrollRevealSelector)) {
-          // Only strictly below-the-fold elements ever start hidden; everything
-          // visible in the initial viewport stays untouched at opacity: 1.
-          if (el.getBoundingClientRect().top >= viewportHeight) {
+
+        // Fonts and ClientRouter scroll restoration can move the fold. A card
+        // that has been visible on this page must never be armed again.
+        function refresh() {
+          if (signal.aborted) return;
+          const below: HTMLElement[] = [];
+          const visible: HTMLElement[] = [];
+          for (const el of document.querySelectorAll<HTMLElement>(scrollRevealSelector)) {
+            if (settled.has(el)) continue;
+            if (
+              el.getBoundingClientRect().top >= window.innerHeight &&
+              !el.matches(":focus, :focus-within, :target") &&
+              !el.querySelector(":target")
+            ) {
+              if (!pending.has(el)) below.push(el);
+            } else visible.push(el);
+          }
+          visible.forEach(settle);
+          for (const el of below) {
+            pending.add(el);
             el.dataset.scrollReveal = "pending";
+            observer.observe(el);
           }
         }
+
+        // Intersection events alone can miss a jump past an entire card.
+        // CSS drives the animation. Only retire completed reveals here.
+        function scheduleCheck() {
+          if (signal.aborted || frame || !pending.size) return;
+          frame = requestAnimationFrame(() => {
+            frame = 0;
+            const height = window.innerHeight;
+            const atEnd =
+              window.scrollY + height >= document.documentElement.scrollHeight - 2;
+            const finished = Array.from(pending).filter((el) => {
+              const rect = el.getBoundingClientRect();
+              // The cover range spans the viewport plus the card's own height.
+              return (
+                rect.top < 0 ||
+                rect.top <= height - 0.22 * (height + rect.height) ||
+                (atEnd && rect.top < height)
+              );
+            });
+            finished.forEach(settle);
+          });
+        }
+        window.addEventListener("scroll", scheduleCheck, { passive: true, signal });
+        window.addEventListener("resize", scheduleCheck, { signal });
+        document.addEventListener("focusin", (event) => {
+          if (event.target instanceof Element) {
+            const card = event.target.closest<HTMLElement>(scrollRevealSelector);
+            if (card) settle(card);
+          }
+        }, { signal });
+        window.addEventListener("hashchange", () => {
+          const card = document.querySelector(":target")?.closest<HTMLElement>(scrollRevealSelector);
+          if (card) settle(card);
+        }, { signal });
+        document.addEventListener("selectionchange", () => {
+          const selection = document.getSelection();
+          if (!selection || selection.isCollapsed) return;
+          for (const el of pending) {
+            if (selection.containsNode(el, true)) settle(el);
+          }
+        }, { signal });
+        signal.addEventListener("abort", () => {
+          cancelAnimationFrame(frame);
+          observer.disconnect();
+          pending.forEach(settle);
+        }, { once: true });
+        const stop = () => controller.abort();
+        reduced.addEventListener("change", stop, { signal });
+        print.addEventListener("change", stop, { signal });
+        window.addEventListener("beforeprint", stop, { signal });
+        document.addEventListener("astro:page-load", refresh, { signal });
+        refresh();
+        document.fonts?.ready.then(refresh);
       }
       initScrollReveals();
-      document.fonts?.ready.then(() => initScrollReveals());
 
       document.addEventListener("astro:before-swap", () => {
-        clearScrollReveals();
+        revealController?.abort();
+        revealController = undefined;
         pageController?.abort();
         pageController = undefined;
         enterController?.abort();
@@ -654,6 +733,7 @@ const nav = [
         syncNavCurrent();
         initBackToTop();
         initLayoutEdges();
+        initScrollReveals();
         if (consumeContentFocus()) {
           document
             .getElementById("main-content")
@@ -685,7 +765,6 @@ const nav = [
         syncNavCurrent();
         initBackToTop();
         initLayoutEdges();
-        initScrollReveals();
       });
       initLayoutEdges();
     </script>

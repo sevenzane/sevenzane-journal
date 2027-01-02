@@ -868,14 +868,17 @@ test("theme and reading settings dismiss each other and use the active palette",
         return getComputedStyle(probe).color;
       };
       const result = [
-        color("surface-elevated"),
+        color("surface-floating-glass"),
         color("border-subtle"),
         color("accent"),
       ];
       probe.remove();
       return result;
     });
-    await expect(panel).toHaveCSS("background-color", colors[0]);
+    for (const overlay of [reading, panel]) {
+      await expect(overlay).toHaveCSS("background-color", colors[0]);
+      await expect(overlay).toHaveCSS("backdrop-filter", "blur(12px) saturate(1.12)");
+    }
     await expect(panel).toHaveCSS("border-top-color", colors[1]);
     const selected = panel.getByRole("option", { selected: true });
     await expect(selected).toHaveAttribute("data-value", theme);

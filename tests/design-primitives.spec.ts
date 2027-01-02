@@ -344,7 +344,7 @@ test("select triggers rest calm and keep hover and press neutral", async ({
   await fits(page);
 });
 
-test("sort menus open an elevated panel with a presentational header", async ({
+test("sort menus open a glass panel with a presentational header", async ({
   page,
 }) => {
   await page.goto("/articles/");
@@ -373,8 +373,9 @@ test("sort menus open an elevated panel with a presentational header", async ({
   ).toBe(false);
   await expect(panel).toHaveCSS(
     "background-color",
-    await tokenColor(page, "surface-elevated"),
+    await tokenColor(page, "surface-floating-glass"),
   );
+  await expect(panel).toHaveCSS("backdrop-filter", "blur(12px) saturate(1.12)");
   await expect(panel).toHaveCSS(
     "border-top-color",
     await tokenColor(page, "border-subtle"),

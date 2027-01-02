@@ -115,6 +115,13 @@ kbd {
   --select-offset: -3px;
   transform-origin: top center;
 }
+@supports ((backdrop-filter: blur(12px)) or (-webkit-backdrop-filter: blur(12px))) {
+  .select-panel {
+    background: var(--surface-floating-glass);
+    -webkit-backdrop-filter: blur(12px) saturate(1.12);
+    backdrop-filter: blur(12px) saturate(1.12);
+  }
+}
 .select-panel[data-placement="top"] {
   --select-offset: 3px;
   transform-origin: bottom center;
