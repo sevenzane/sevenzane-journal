@@ -2585,13 +2585,16 @@ test("motion preferences govern controls, anchor scrolling and overlays", async 
     for (const control of [
       page.locator("#open"),
       page.locator(".pills button").first(),
-      chevron,
     ]) {
       const seconds = await control.evaluate((el) =>
         parseFloat(getComputedStyle(el).transitionDuration),
       );
       expect(seconds).toBeCloseTo(reduced ? 0 : 0.14, 4);
     }
+    const rotation = await chevron.evaluate((el) =>
+      parseFloat(getComputedStyle(el).transitionDuration),
+    );
+    expect(rotation).toBeCloseTo(reduced ? 0 : 0.16, 4);
 
     for (const [trigger, selector, duration] of overlays) {
       await page.click(trigger);

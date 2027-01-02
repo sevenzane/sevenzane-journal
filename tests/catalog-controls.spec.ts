@@ -827,48 +827,50 @@ test("folder icons toggle open and closed paths across tree controls", async ({
   ).toHaveCSS("font-weight", "550");
 });
 
-test("reveal current after collapse all triggers branch-reveal motion", async ({
+function unsettledBranches(tree: Locator) {
+  return tree.locator(".branches").evaluateAll((nodes: HTMLElement[]) =>
+    nodes.filter((node) => {
+      const folder = node.parentElement!;
+      const open = folder.dataset.open === "true";
+      const twisty = folder.querySelector(":scope > .branch-row > .twisty")!;
+      const { overflow, height, marginBottom, opacity, transform } = node.style;
+      return twisty.getAttribute("aria-expanded") !== String(open) ||
+        node.hidden !== !open || node.inert !== !open ||
+        node.getAnimations().length || overflow || height || marginBottom || opacity || transform;
+    }).map((node) => node.id),
+  );
+}
+
+test("reveal current animates all newly opened levels before scrolling only the rail", async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.setViewportSize({ ...page.viewportSize()!, height: 400 });
   await page.goto(gradient);
+  await page.evaluate(() => window.scrollTo({ top: 200, behavior: "instant" }));
   await openTree(page);
   const tree = page.locator("#knowledge-sidebar");
   await tree.locator("#tree-collapse-all").click();
-  await expect(tree.locator('.twisty[aria-expanded="true"]')).toHaveCount(0);
-
-  // Inspect synchronously inside the click task before the 150ms motion settles.
-  const reveal = await tree.locator("#tree-reveal").evaluate((button) => {
-    (button as HTMLButtonElement).click();
-    const current = document.querySelector<HTMLElement>(
-      '#knowledge-sidebar [data-group="categories"] a[data-post="gradient-descent"][aria-current="page"]',
-    )!;
-    const branch = current.closest<HTMLElement>(".branches")!;
-    const style = getComputedStyle(branch);
-    return {
-      revealCount: document.querySelectorAll(
-        "#knowledge-sidebar .branches.branch-reveal",
-      ).length,
-      currentBranchReveal: branch.classList.contains("branch-reveal"),
-      animation: style.animationName,
-      duration: style.animationDuration,
-      expanded: current
-        .closest(".tree-branch")!
-        .querySelector(":scope > .branch-row > .twisty")!
-        .getAttribute("aria-expanded"),
-    };
+  const before = await tree.evaluate((rail) => {
+    rail.scrollTop = 0;
+    return window.scrollY;
   });
-  expect(reveal.revealCount).toBeGreaterThan(0);
-  expect(reveal.currentBranchReveal).toBe(true);
-  expect(reveal.animation).toBe("branch-reveal");
-  expect(reveal.duration).toBe("0.15s");
-  expect(reveal.expanded).toBe("true");
-  await expect(tree.locator(".branches.branch-reveal")).toHaveCount(0);
-  await expect(
-    tree.locator(
-      '[data-group="categories"] a[data-post="gradient-descent"][aria-current="page"]',
-    ),
-  ).toBeInViewport({ ratio: 1 });
+  const durations = await tree.evaluate((rail) => {
+    rail.querySelector<HTMLButtonElement>("#tree-reveal")!.click();
+    return Array.from(rail.querySelectorAll('.branches:has(a[aria-current="page"])'),
+      (node) => node.getAnimations().map((a) => a.effect!.getTiming().duration));
+  });
+  expect(durations).toEqual([[180], [180], [180]]);
+  await expect.poll(() => unsettledBranches(tree)).toEqual([]);
+  const current = tree.locator('[data-group="categories"] a[data-post][aria-current="page"]');
+  await expect(current).toBeInViewport({ ratio: 1 });
+  expect(await tree.evaluate((rail) => rail.scrollTop)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(before);
+  await tree.evaluate((rail) => {
+    rail.scrollTop = 0;
+    rail.querySelector<HTMLButtonElement>("#tree-reveal")!.click();
+  });
+  expect(await unsettledBranches(tree)).toEqual([]);
+  await expect(current).toBeInViewport({ ratio: 1 });
 });
 
 test("tree icons use the shared scale and rows retain their type hierarchy", async ({
@@ -995,75 +997,239 @@ test("tree rows use compact desktop density, first-line alignment and 44px mobil
   expect(metrics.chevronGap).toBeLessThan(20);
 });
 
-test("interactive branches collapse immediately and reveal once only with motion allowed", async ({
+test("tree disclosures animate height and margin in both directions and protect focus", async ({
   page,
 }) => {
-  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(gradient);
   await openTree(page);
   const tree = page.locator("#knowledge-sidebar");
   const branch = treeBranch(tree, machineLearning);
-  const twisty = branch.locator(":scope > .branch-row > .twisty");
-  const branches = branch.locator(":scope > .branches");
+  for (const open of [false, true]) {
+    const state = await branch.evaluate((folder, open) => {
+      const button = folder.querySelector<HTMLButtonElement>(".twisty")!;
+      const node = folder.querySelector<HTMLElement>(":scope > .branches")!;
+      const child = node.querySelector<HTMLElement>("[data-post]")!;
+      if (!open) child.focus();
+      const startedInside = child === document.activeElement;
+      button.click();
+      if (!open) child.focus();
+      const [animation] = node.getAnimations();
+      const effect = animation.effect as KeyframeEffect;
+      const frames = effect.getKeyframes();
+      return {
+        startedInside, onButton: document.activeElement === button,
+        hidden: node.hidden, inert: node.inert, overflow: getComputedStyle(node).overflow,
+        running: animation.playState, duration: effect.getTiming().duration,
+        easing: effect.getTiming().easing,
+        frames: frames.map(({ height, marginBottom, opacity, transform }) =>
+          [parseFloat(String(height)), parseFloat(String(marginBottom)), Number(opacity), transform]),
+      };
+    }, open);
+    expect(state).toMatchObject({
+      startedInside: !open, onButton: true, hidden: false, inert: !open,
+      overflow: "clip", running: "running", duration: open ? 180 : 140,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+    });
+    const [closed, expanded] = open ? state.frames : state.frames.reverse();
+    expect(closed).toEqual([0, 0, 0, open ? "translateY(-3px)" : "translateY(-2px)"]);
+    expect(expanded[0]).toBeGreaterThan(0);
+    expect(expanded[1]).toBeCloseTo(3.2);
+    expect(expanded[2]).toBe(1);
+    await expect.poll(() => unsettledBranches(tree)).toEqual([]);
+    await expect(branch).toHaveAttribute("data-open", String(open));
+  }
+});
 
-  await twisty.click();
-  await expect(twisty).toHaveAttribute("aria-expanded", "false");
-  await expect(branch).toHaveAttribute("data-open", "false");
-  expect(await branches.evaluate((el) => (el as HTMLElement).hidden)).toBe(
-    true,
-  );
-  expect(
-    await branches.evaluate((el) => el.classList.contains("branch-reveal")),
-  ).toBe(false);
+test("rapid tree reversals resume from the live frame and persist the final intent", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const branch = treeBranch(tree, machineLearning);
+  for (const open of [true, false]) {
+    if (!open) await tree.locator("#tree-collapse-all").click();
+    const result = await branch.evaluate((folder) => {
+      const button = folder.querySelector<HTMLButtonElement>(".twisty")!;
+      const node = folder.querySelector<HTMLElement>(":scope > .branches")!;
+      function snapshot() {
+        const css = getComputedStyle(node);
+        return [node.getBoundingClientRect().height, parseFloat(css.marginBottom),
+          parseFloat(css.opacity), new DOMMatrix(css.transform).m42];
+      }
+      button.click();
+      const [previous] = node.getAnimations();
+      previous.pause();
+      previous.currentTime = 32;
+      const before = snapshot();
+      button.click();
+      const [next] = node.getAnimations();
+      return {
+        before, after: snapshot(), oldState: previous.playState,
+        duration: next.effect!.getTiming().duration, inert: node.inert,
+      };
+    });
+    expect(result.before[0]).toBeGreaterThan(0);
+    expect(result.before[2]).toBeGreaterThan(0);
+    expect(result.before[2]).toBeLessThan(1);
+    result.after.forEach((value, index) => expect(value).toBeCloseTo(result.before[index], 1));
+    expect(result.oldState).toBe("idle");
+    expect(result.duration).toBe(open ? 180 : 140);
+    expect(result.inert).toBe(!open);
+    await expect.poll(() => unsettledBranches(tree)).toEqual([]);
+    await expect(branch).toHaveAttribute("data-open", String(open));
+    const stored: string[] = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("sz:tree-folders:v1")!),
+    );
+    expect(stored.includes(machineLearning)).toBe(!open);
+  }
+});
 
-  const reveal = await twisty.evaluate((button) => {
-    (button as HTMLButtonElement).click();
-    const el = button
-      .closest(".tree-branch")!
-      .querySelector<HTMLElement>(":scope > .branches")!;
-    const style = getComputedStyle(el);
+async function pauseDisclosure(branch: Locator) {
+  await branch.evaluate((folder) => {
+    folder.querySelector<HTMLButtonElement>(".twisty")!.click();
+    const [animation] = folder.querySelector(":scope > .branches")!.getAnimations();
+    animation.pause();
+    animation.currentTime = 40;
+  });
+}
+
+test("reveal current reverses a closing parent and settles both nested disclosures", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const parent = treeBranch(tree, machineLearning);
+  const child = treeBranch(tree, optimizationPath);
+  await pauseDisclosure(child);
+  await pauseDisclosure(parent);
+
+  const reveal = await parent.evaluate((folder) => {
+    const outer = folder.querySelector<HTMLElement>(":scope > .branches")!;
+    const inner = outer.querySelector<HTMLElement>(".tree-branch > .branches")!;
+    const before = outer.getBoundingClientRect().height;
+    document.getElementById("tree-reveal")!.click();
     return {
-      hidden: el.hidden,
-      reveal: el.classList.contains("branch-reveal"),
-      animation: style.animationName,
-      duration: style.animationDuration,
+      before,
+      after: outer.getBoundingClientRect().height,
+      motion: [outer, inner].map((node) => ({
+        overflow: node.style.overflow,
+        durations: node.getAnimations().map((a) => a.effect!.getTiming().duration),
+      })),
     };
   });
-  expect(reveal.hidden).toBe(false);
-  expect(reveal.reveal).toBe(true);
-  expect(reveal.animation).toBe("branch-reveal");
-  expect(reveal.duration).toBe("0.15s");
-  await expect(branches).not.toHaveClass(/branch-reveal/);
-  await expect(twisty).toHaveAttribute("aria-expanded", "true");
+  expect(reveal.before).toBeGreaterThan(0);
+  expect(reveal.after).toBeCloseTo(reveal.before, 1);
+  expect(reveal.motion).toEqual([
+    { overflow: "clip", durations: [180] },
+    { overflow: "clip", durations: [180] },
+  ]);
+  await expect.poll(() => unsettledBranches(parent)).toEqual([]);
+  for (const branch of [parent, child])
+    await expect(branch.locator(":scope > .branch-row > .twisty"))
+      .toHaveAttribute("aria-expanded", "true");
+});
 
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () => matchMedia("(prefers-reduced-motion: reduce)").matches,
-      ),
-    )
-    .toBe(true);
+test("tree filters, bulk actions, storage and ClientRouter settle paused disclosures", async ({
+  page, context,
+}) => {
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const branch = treeBranch(tree, machineLearning);
+  expect(await unsettledBranches(tree)).toEqual([]);
+  for (const query of ["gradient", "zzzz-no-matches"]) {
+    await pauseDisclosure(branch);
+    await tree.getByRole("searchbox").fill(query);
+    expect(await unsettledBranches(tree)).toEqual([]);
+  }
+  await tree.locator("#tree-clear").click();
+  await pauseDisclosure(branch);
+  await tree.locator("[data-tree-tag]:visible").first().click();
+  expect(await unsettledBranches(tree)).toEqual([]);
+  await tree.locator("#tree-clear").click();
+  await pauseDisclosure(branch);
   await tree.locator("#tree-collapse-all").click();
-  await expect(twisty).toHaveAttribute("aria-expanded", "false");
-  expect(await branches.evaluate((el) => (el as HTMLElement).hidden)).toBe(
-    true,
-  );
-  const reduced = await twisty.evaluate((button) => {
-    (button as HTMLButtonElement).click();
-    const el = button
-      .closest(".tree-branch")!
-      .querySelector<HTMLElement>(":scope > .branches")!;
-    return {
-      hidden: el.hidden,
-      reveal: el.classList.contains("branch-reveal"),
-      animation: getComputedStyle(el).animationName,
-    };
+  expect(await unsettledBranches(tree)).toEqual([]);
+  await expect(tree.locator('[data-open="true"]')).toHaveCount(0);
+
+  const other = await context.newPage();
+  await other.goto("/");
+  await pauseDisclosure(branch);
+  await other.evaluate(() => localStorage.removeItem("sz:tree-folders:v1"));
+  await expect(tree.locator('[data-open="false"]')).toHaveCount(0);
+  expect(await unsettledBranches(tree)).toEqual([]);
+  await other.close();
+
+  await pauseDisclosure(branch);
+  await branch.evaluate((folder) => {
+    document.addEventListener("astro:before-swap", () => {
+      folder.setAttribute("data-swap", "seen");
+    }, { once: true });
+    folder.querySelector<HTMLAnchorElement>(".branch-link")!.click();
   });
-  expect(reduced.hidden).toBe(false);
-  expect(reduced.reveal).toBe(false);
-  expect(reduced.animation).toBe("none");
-  await expect(twisty).toHaveAttribute("aria-expanded", "true");
+  await expect(page).toHaveURL(machineLearning);
+  await expect(branch).toHaveAttribute("data-swap", "seen");
+  expect(await unsettledBranches(tree)).toEqual([]);
+});
+
+test("switching to reduced motion during reveal still scrolls to the current post", async ({
+  page,
+}) => {
+  await page.setViewportSize({ ...page.viewportSize()!, height: 400 });
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  await tree.evaluate((rail) => {
+    rail.querySelector<HTMLButtonElement>("#tree-collapse-all")!.click();
+    rail.scrollTop = 0;
+    rail.querySelector<HTMLButtonElement>("#tree-reveal")!.click();
+    for (const node of rail.querySelectorAll(".branches"))
+      for (const animation of node.getAnimations()) animation.pause();
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => unsettledBranches(tree)).toEqual([]);
+  await expect(tree.locator('[data-group="categories"] a[data-post][aria-current="page"]'))
+    .toBeInViewport({ ratio: 1 });
+});
+
+test("nested tree toggles settle relatives and reduced motion disables all disclosures", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  const parent = treeBranch(tree, machineLearning);
+  const child = treeBranch(tree, optimizationPath);
+  await pauseDisclosure(child);
+  await pauseDisclosure(parent);
+  expect(await unsettledBranches(parent)).toHaveLength(1);
+  await pauseDisclosure(parent);
+  await pauseDisclosure(child);
+  expect(await unsettledBranches(parent)).toHaveLength(1);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect.poll(() => unsettledBranches(tree)).toEqual([]);
+  const calls = await tree.evaluate((rail) => {
+    let calls = 0;
+    for (const node of rail.querySelectorAll<HTMLElement>(".branches")) {
+      const animate = node.animate.bind(node);
+      node.animate = (...args) => {
+        calls++;
+        return animate(...args);
+      };
+    }
+    const twisty = rail.querySelector<HTMLButtonElement>(".twisty")!;
+    twisty.click();
+    twisty.click();
+    rail.querySelector<HTMLButtonElement>("#tree-collapse-all")!.click();
+    rail.querySelector<HTMLButtonElement>("#tree-reveal")!.click();
+    return calls;
+  });
+  expect(calls).toBe(0);
+  expect(await unsettledBranches(tree)).toEqual([]);
+  await expect(parent).toHaveAttribute("data-open", "true");
+  await expect(child).toHaveAttribute("data-open", "true");
 });
 
 test("icon-only tree press keeps outer hit targets full size and quiet under reduced motion", async ({

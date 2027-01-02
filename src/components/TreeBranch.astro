@@ -133,7 +133,7 @@ const ancestor =
     width: var(--icon-xs);
     height: var(--icon-xs);
     margin-top: calc((var(--tree-line) - var(--icon-xs)) / 2);
-    transition: transform var(--dur-fast) var(--ease-out);
+    transition: transform 160ms var(--ease-out);
   }
   .twisty[aria-expanded="true"] :global(svg) {
     transform: rotate(90deg);
@@ -192,21 +192,6 @@ const ancestor =
   }
   .branch-row[data-ancestor="true"] + .branches::before {
     background: var(--nav-ancestor-guide);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .branches.branch-reveal {
-      animation: branch-reveal 150ms var(--ease-out);
-    }
-  }
-  @keyframes branch-reveal {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
-    to {
-      opacity: 1;
-      transform: translateY(0);
-    }
   }
   [data-post]:not([hidden]) {
     position: relative;

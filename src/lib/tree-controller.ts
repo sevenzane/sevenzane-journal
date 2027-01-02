@@ -41,7 +41,10 @@ export function mountKnowledgeTree() {
     )
       endMotion();
   });
-  reduced.addEventListener("change", endMotion);
+  reduced.addEventListener("change", () => {
+    endMotion();
+    settleBranches();
+  });
 
   function revealCurrent() {
     const link = rail.querySelector<HTMLElement>('a[aria-current="page"]');
@@ -86,6 +89,7 @@ export function mountKnowledgeTree() {
     }
   }
   document.addEventListener("astro:before-swap", () => {
+    settleBranches();
     if (drawer.open) drawer.close();
     if (rail.parentElement === drawer) shell.prepend(rail);
     syncLayout();
@@ -345,6 +349,30 @@ export function mountKnowledgeTree() {
     if (link.closest('[data-group="categories"]'))
       categoryLinks.set(link.dataset.post!, link);
 
+  const moving = new Map<HTMLElement, () => void>();
+  function settleBranches(relativeTo?: HTMLElement) {
+    for (const [node, settle] of moving) {
+      if (node === relativeTo) continue;
+      if (!relativeTo || node.contains(relativeTo) || relativeTo.contains(node))
+        settle();
+    }
+  }
+
+  type Disclosure = {
+    branches: HTMLElement;
+    start: (height: number, margin: string) => Animation;
+  };
+  // Reveal can open multiple levels. Read every natural size before applying
+  // any animated heights, so a parent includes its fully expanded children.
+  function playDisclosures(batch: Disclosure[]) {
+    const sizes = batch.map(({ branches }) => ({
+      // scrollHeight alone rounds fractional line boxes to whole pixels.
+      height: branches.getBoundingClientRect().height || branches.scrollHeight,
+      margin: getComputedStyle(branches).marginBottom,
+    }));
+    return batch.map(({ start }, i) => start(sizes[i].height, sizes[i].margin));
+  }
+
   const branchNodes = rail.querySelectorAll<HTMLElement>(".tree-branch");
   const folders = Array.from(branchNodes, (folder) => {
     const path = folder.dataset.folderPath!;
@@ -357,34 +385,47 @@ export function mountKnowledgeTree() {
     const seriesBranch = folder.dataset.series === "true";
     // Parent totals include all descendants, even when a child is collapsed.
     const links = branches.querySelectorAll<HTMLAnchorElement>("[data-post]");
-    let stopReveal: (() => void) | undefined;
-    function removeReveal() {
-      branches.classList.remove("branch-reveal");
-      stopReveal?.();
-      stopReveal = undefined;
+    let animation: Animation | undefined;
+    let generation = 0;
+    function settle() {
+      generation++;
+      animation?.cancel();
+      animation = undefined;
+      moving.delete(branches);
+      const closed = folder.dataset.open !== "true";
+      branches.hidden = closed;
+      branches.inert = closed;
+      const style = branches.style;
+      style.overflow = "";
+      style.height = "";
+      style.marginBottom = "";
+      style.opacity = "";
+      style.transform = "";
     }
-    function expand(open: boolean, animate = false) {
-      // An unrelated synchronous render() must not abort an in-flight reveal.
-      if (!(open && !branches.hidden && !animate)) removeReveal();
-      if (open) {
-        branches.hidden = false;
-        if (animate && !reduced.matches) {
-          // Restart the one-shot reveal even when reopening during motion.
-          void branches.offsetWidth;
-          branches.classList.add("branch-reveal");
-          const settle = (event: AnimationEvent) => {
-            if (event.target === branches) removeReveal();
+    function expand(open: boolean, animate = false, batch?: Disclosure[]) {
+      const motion =
+        animate && !reduced.matches && typeof branches.animate === "function";
+      if (motion) settleBranches(branches);
+      // Capture the interpolated values while the previous effect still applies.
+      const live =
+        motion && (animation || !open) ? getComputedStyle(branches) : null;
+      const from = live
+        ? {
+            height: branches.getBoundingClientRect().height + "px",
+            marginBottom: live.marginBottom,
+            opacity: live.opacity,
+            transform: live.transform === "none" ? "translateY(0)" : live.transform,
+          }
+        : {
+            height: "0px",
+            marginBottom: "0px",
+            opacity: 0,
+            transform: "translateY(-3px)",
           };
-          branches.addEventListener("animationend", settle);
-          branches.addEventListener("animationcancel", settle);
-          stopReveal = () => {
-            branches.removeEventListener("animationend", settle);
-            branches.removeEventListener("animationcancel", settle);
-          };
-        }
-      } else {
-        branches.hidden = true;
-      }
+
+      if (!open && branches.contains(document.activeElement))
+        twisty.focus({ preventScroll: true });
+      branches.inert = !open;
       twisty.setAttribute("aria-expanded", String(open));
       folder.dataset.open = String(open);
       folderPath.setAttribute(
@@ -393,6 +434,36 @@ export function mountKnowledgeTree() {
           ? iconPaths["book-open"]
           : iconPaths[open ? "folder-open" : "folder"],
       );
+      if (!motion) return settle();
+
+      const token = ++generation;
+      animation?.cancel();
+      animation = undefined;
+      moving.delete(branches);
+      branches.hidden = false;
+      branches.style.overflow = "clip";
+      function start(height: number, margin: string) {
+        const to = {
+          height: open ? height + "px" : "0px",
+          marginBottom: open ? margin : "0px",
+          opacity: open ? 1 : 0,
+          transform: open ? "translateY(0)" : "translateY(-2px)",
+        };
+        animation = branches.animate([from, to], {
+          duration: open ? 180 : 140,
+          easing:
+            getComputedStyle(branches).getPropertyValue("--ease-out").trim() ||
+            "ease-out",
+          fill: "both",
+        });
+        moving.set(branches, settle);
+        animation.onfinish = animation.oncancel = () => {
+          if (token === generation) settle();
+        };
+        return animation;
+      }
+      if (batch) batch.push({ branches, start });
+      else playDisclosures([{ branches, start }]);
     }
     return { folder, path, links, number, expand, twisty, branches };
   });
@@ -418,20 +489,31 @@ export function mountKnowledgeTree() {
     return new Set((foldersStore.read() ?? []).filter((path) => folderPaths.has(path)));
   }
   let collapsed = readCollapsed();
+  // The store broadcasts synchronously. Interactive callers own their own
+  // disclosure changes, but subsequent storage events still render every folder.
+  let writingFolders = false;
+  function saveInteractive(paths: Set<string>) {
+    writingFolders = true;
+    try {
+      foldersStore.write([...paths].sort());
+    } finally {
+      writingFolders = false;
+    }
+  }
   window.addEventListener("sz:store-change", (event) => {
     const { key } = (event as CustomEvent).detail;
     if (key !== foldersKey && key !== null) return;
     collapsed = readCollapsed();
-    render();
+    if (!writingFolders) render();
   });
-  for (const { path, expand, twisty, branches } of folders) {
+  for (const { path, expand, twisty } of folders) {
     twisty.onclick = () => {
-      const open = !!branches.hidden;
+      const open = twisty.getAttribute("aria-expanded") !== "true";
       // Merge this choice with any writes whose storage event is still pending.
       const latest = readCollapsed();
       if (open) latest.delete(path);
       else latest.add(path);
-      foldersStore.write([...latest].sort());
+      saveInteractive(latest);
       expand(open, true);
     };
     expand(!collapsed.has(path));
@@ -446,21 +528,29 @@ export function mountKnowledgeTree() {
     for (const link of rail.querySelectorAll<HTMLAnchorElement>(
       'a[aria-current="page"]',
     )) {
+      const closed: (typeof folders)[number][] = [];
       let branch = link.closest<HTMLElement>(".tree-branch");
       while (branch) {
         const path = branch.dataset.folderPath;
         if (path && latest.delete(path)) changed = true;
         const entry = folders.find((item) => item.folder === branch);
-        if (entry && entry.branches.hidden) newlyOpened.add(entry);
+        if (entry && entry.folder.dataset.open !== "true") closed.push(entry);
         branch =
           branch.parentElement?.closest<HTMLElement>(".tree-branch") ?? null;
       }
+      // Capture a closing parent's live frame before a child settles relatives.
+      for (const entry of closed.reverse()) newlyOpened.add(entry);
     }
-    // Persist first: write() synchronously fires sz:store-change -> render(),
-    // which must finish before we start the reveal animation.
-    if (changed) foldersStore.write([...latest].sort());
-    for (const entry of newlyOpened) entry.expand(true, true);
-    revealCurrent();
+    if (changed) saveInteractive(latest);
+    const batch: Disclosure[] = [];
+    for (const entry of newlyOpened) entry.expand(true, true, batch);
+    if (!batch.length) return revealCurrent();
+    // Reduced motion finishes the reveal instantly. A new click, filter or
+    // navigation instead cancels the request to scroll.
+    Promise.all(playDisclosures(batch).map((animation) => animation.finished))
+      .then(revealCurrent, () => {
+        if (reduced.matches) revealCurrent();
+      });
   };
   function render() {
     const state = {
@@ -499,16 +589,17 @@ export function mountKnowledgeTree() {
       );
     // Series links stay in the chapter order supplied by journal().
     for (const link of postLinks) link.hidden = !visible.has(link.dataset.post!);
-    for (const item of matches) {
-      const link = categoryLinks.get(item.id)!;
-      link.parentElement!.append(link);
-    }
     for (const { folder, path, links, number, expand } of folders) {
       let total = 0;
       for (const link of links) if (!link.hidden) total++;
       number.textContent = String(total);
       folder.hidden = !total;
-      if (total) expand(active || !collapsed.has(path));
+      expand((active && total > 0) || !collapsed.has(path));
+    }
+    // Settle focus before reordering links, which can blur the active post.
+    for (const item of matches) {
+      const link = categoryLinks.get(item.id)!;
+      link.parentElement!.append(link);
     }
     for (const group of rail.querySelectorAll<HTMLElement>("[data-group]"))
       group.hidden = !group.querySelector(":scope > .tree-branch:not([hidden])");
