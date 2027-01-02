@@ -1457,6 +1457,13 @@ const articleIds = (page: Page) =>
 
 test.describe("static article directory", () => {
   test.use({ javaScriptEnabled: false });
+  test("subcategory HTML marks its parent before the tree controller runs", async ({
+    page,
+  }) => {
+    await page.goto(optimizationPath);
+    await expectOptimizationTree(page.locator("#knowledge-sidebar"));
+  });
+
   test("overview HTML contains only its own articles without JavaScript", async ({
     page,
   }) => {
@@ -1843,6 +1850,13 @@ function treeBranch(tree: Locator, path: string) {
   );
 }
 
+async function expectOptimizationTree(tree: Locator) {
+  await expect(tree.locator('.branch-row[data-ancestor="true"] > .branch-link'))
+    .toHaveAttribute("href", machineLearning);
+  await expect(tree.locator('.branch-link[aria-current="page"]'))
+    .toHaveAttribute("href", optimizationPath);
+}
+
 test("tree chevrons disclose branches and labels navigate to overviews", async ({
   page,
 }) => {
@@ -1879,11 +1893,15 @@ test("tree chevrons disclose branches and labels navigate to overviews", async (
     const button = row.locator("button.twisty");
     const link = row.locator("a.branch-link");
     const children = branch.locator(":scope > .branches");
-    await expect(link).toHaveText(name);
+    await expect(link.locator(":scope > .branch-name")).toHaveText(name);
+    await expect(link).toHaveAccessibleName(name);
+    await expect(row.locator("button a, a button")).toHaveCount(0);
     const nested = path === optimizationPath;
     await expect(link.locator(":scope > svg")).toHaveCount(1);
     await expect(link).toHaveCSS("font-weight", nested ? "550" : "600");
-    await expect(row.locator(".number")).toHaveText("2");
+    const count = link.locator(":scope > .number");
+    await expect(count).toHaveText("2");
+    await expect(count).toHaveAttribute("aria-hidden", "true");
     await expect(button).toHaveAccessibleName("Toggle folder " + name);
     await expect(children).toHaveAttribute("id", /.+/);
     await expect(button).toHaveAttribute(
@@ -1899,12 +1917,36 @@ test("tree chevrons disclose branches and labels navigate to overviews", async (
     await expect(button).toHaveAttribute("aria-expanded", "true");
     await expect(children).toBeVisible();
     await expect(page).toHaveURL(before);
-    await link.click();
+    if (path === machineLearning) {
+      await count.click();
+    } else if (nested) {
+      // The final two pixels are link padding beyond the right-aligned count.
+      const box = (await link.boundingBox())!;
+      await link.click({ position: { x: box.width - 2, y: box.height / 2 } });
+    } else {
+      await link.locator(":scope > svg").click();
+    }
     await expect(page).toHaveURL(path);
     await expect(page.locator("h1")).toHaveText(name);
     await openTree();
     await expect(link).toHaveAttribute("aria-current", "page");
+    if (nested) await expectOptimizationTree(tree);
   }
+});
+
+test("modified clicks on tree counts keep the original page open", async ({ page }) => {
+  await page.goto("/");
+  if (mobile(page)) await page.click("#sidebar-toggle");
+  const link = page.locator(`#knowledge-sidebar .branch-link[href="${machineLearning}"]`);
+  const [opened] = await Promise.all([
+    page.context().waitForEvent("page"),
+    link.locator(".number").click({ modifiers: ["ControlOrMeta"] }),
+  ]);
+  await expect(opened).toHaveURL(machineLearning);
+  await opened.close();
+  await expect(page).toHaveURL("/");
+  await link.locator(".branch-name").click();
+  await expect(page).toHaveURL(machineLearning);
 });
 
 async function observeFirstTree(page: Page) {
@@ -2235,7 +2277,7 @@ test("tree filters and sorts independently of the article list and chapter order
   const category = tree.locator('[data-group="categories"]');
   const ml = treeBranch(category, machineLearning);
   const child = treeBranch(category, optimizationPath);
-  const counts = ml.locator(".branch-row > .number");
+  const counts = ml.locator(".branch-row > .branch-link > .number");
   const chapters = tree.locator('[data-group="series"] [data-post]');
   const input = tree.getByRole("searchbox");
   const sort = tree.locator("#tree-sort");
@@ -3570,7 +3612,7 @@ test("knowledge tree marks the ancestor path to the current page", async ({
     '#knowledge-sidebar .branch-row[data-ancestor="true"]',
   );
   await expect(rows).toHaveCount(3);
-  await expect(rows.locator(".branch-link")).toHaveText([
+  await expect(rows.locator(".branch-name")).toHaveText([
     "Machine Learning",
     "Optimization",
     "Neural Optimization",
@@ -3583,17 +3625,20 @@ test("knowledge tree marks the ancestor path to the current page", async ({
   const [ancestor, other] = await page.evaluate(() => [
     getComputedStyle(
       document.querySelector('.branch-row[data-ancestor="true"] + .branches')!,
-    ).borderInlineStartColor,
+      "::before",
+    ).backgroundColor,
     getComputedStyle(
       document.querySelector('.branch-row:not([data-ancestor]) + .branches')!,
-    ).borderInlineStartColor,
+      "::before",
+    ).backgroundColor,
   ]);
+  expect(other).toBe("rgba(0, 0, 0, 0)");
   expect(ancestor).not.toBe(other);
 
   await page.goto("/articles/reliable-agents/");
   if (mobile(page)) await page.click("#sidebar-toggle");
   await expect(
-    page.locator('#knowledge-sidebar .branch-row[data-ancestor="true"] .branch-link'),
+    page.locator('#knowledge-sidebar .branch-row[data-ancestor="true"] .branch-name'),
   ).toHaveText(["AI Agents"]);
 });
 
@@ -4034,7 +4079,7 @@ test.describe("sticky workspace shell and ClientRouter", () => {
     expect(await currentLinks.count()).toBeGreaterThanOrEqual(2);
     await expect(
       page.locator(
-        '#knowledge-sidebar .branch-row[data-ancestor="true"] > .branch-link',
+        '#knowledge-sidebar .branch-row[data-ancestor="true"] > .branch-link > .branch-name',
       ),
     ).toHaveText([
       "Machine Learning",

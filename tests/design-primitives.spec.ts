@@ -1551,6 +1551,7 @@ async function navigationTokens(page: Page) {
     };
     return {
       hover: read("background-color", "var(--nav-hover)"),
+      pressed: read("background-color", "var(--nav-pressed)"),
       selected: read("background-color", "var(--nav-selected)"),
       selectedBar: read("background-color", "var(--nav-selected-bar)"),
       ancestorGuide: read(
@@ -1560,7 +1561,7 @@ async function navigationTokens(page: Page) {
       ),
       guideMix: read(
         "border",
-        "1px solid color-mix(in srgb, var(--accent) 45%, var(--line))",
+        "1px solid color-mix(in srgb, var(--accent) 18%, var(--line))",
         "border-top-color",
       ),
       surfaceHover: read("background-color", "var(--surface-hover)"),
@@ -1624,6 +1625,11 @@ test("F1 nav hover/selected tokens, non-wrapping keycaps and vertical collapse i
     // Hovered ink keeps >= 4.5:1 on both navigation surfaces after compositing.
     const ink = parseColorComponents(tokens.ink);
     const inkRgb = [ink[0], ink[1], ink[2]] as [number, number, number];
+    expect(parseColorComponents(tokens.pressed)[3]).toBeCloseTo(theme === "light" ? 0.10 : 0.13, 3);
+    expect(
+      colorContrast(inkRgb, compositeOver(tokens.pressed, tokens.sidebar)),
+      `${theme} --ink contrast on --nav-pressed over --surface-sidebar`,
+    ).toBeGreaterThanOrEqual(4.5);
     for (const surface of [tokens.sidebar, tokens.elevated]) {
       const ratio = colorContrast(inkRgb, compositeOver(tokens.hover, surface));
       expect(

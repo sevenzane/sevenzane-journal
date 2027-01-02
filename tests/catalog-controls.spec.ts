@@ -248,6 +248,7 @@ test("explorer Clear and empty-state Reset preserve sort across URL and history"
 test("tree hierarchy separates ancestor, current and series states", async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto(gradient);
   const tree = page.locator("#knowledge-sidebar");
   for (const theme of ["light", "dark"] as const) {
@@ -268,11 +269,9 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     for (const row of await rows.all()) {
       await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
       await expect(row).toHaveCSS("box-shadow", "none");
-      await expect(row.locator(":scope > .branch-link")).toHaveCSS(
-        "color",
-        accent,
-      );
       const ancestorLink = row.locator(":scope > .branch-link");
+      await expect(ancestorLink).toHaveCSS("color", ink);
+      await expect(ancestorLink.locator(":scope > svg")).toHaveCSS("color", accent);
       await ancestorLink.hover();
       // Hover paints the whole branch row, never a sub-pill on the link.
       await expect(row).toHaveCSS("background-color", hoverBg);
@@ -280,35 +279,42 @@ test("tree hierarchy separates ancestor, current and series states", async ({
         "background-color",
         "rgba(0, 0, 0, 0)",
       );
-      await expect(ancestorLink).toHaveCSS("color", accent);
+      await expect(ancestorLink).toHaveCSS("color", ink);
       await expect(ancestorLink.locator(":scope > svg")).toHaveCSS(
         "color",
         accent,
       );
     }
-    await expect(
-      rows.first().locator(":scope > .branch-link > svg"),
-    ).toHaveCSS("color", accent);
-    const guide = await tree
-      .locator('.branch-row[data-ancestor="true"] + .branches')
-      .first()
-      .evaluate((el) => getComputedStyle(el).borderInlineStartColor);
-    const mixed = await page.evaluate(() => {
-      const probe = document.createElement("span");
-      document.body.append(probe);
-      probe.style.borderInlineStartStyle = "solid";
-      probe.style.borderInlineStartColor =
-        "var(--nav-ancestor-guide)";
-      const value = getComputedStyle(probe).borderInlineStartColor;
-      probe.remove();
-      return value;
-    });
-    expect(guide).toBe(mixed);
+    const guideColor = await tokenColor(page, "nav-ancestor-guide");
+    const guides = await tree.locator(".branches").evaluateAll((groups) =>
+      groups.map((group) => {
+        const guide = getComputedStyle(group, "::before");
+        return {
+          ancestor: group.previousElementSibling!.hasAttribute("data-ancestor"),
+          border: getComputedStyle(group).borderInlineStartWidth,
+          width: guide.width,
+          pointerEvents: guide.pointerEvents,
+          color: guide.backgroundColor,
+          transition: guide.transitionProperty,
+          duration: guide.transitionDuration,
+        };
+      }),
+    );
+    for (const guide of guides) {
+      expect(guide.border).toBe("0px");
+      expect(guide.width).toBe("1px");
+      expect(guide.pointerEvents).toBe("none");
+      expect(guide.transition).toBe("background-color");
+      expect(guide.duration).toBe("0.14s");
+      expect(guide.color).toBe(guide.ancestor ? guideColor : "rgba(0, 0, 0, 0)");
+    }
 
     const current = tree.locator(
       '[data-group="categories"] a[data-post="gradient-descent"][aria-current="page"]',
     );
     await expect(current).toHaveCount(1);
+    await expect(current).toHaveCSS("transition-property", "background-color, color");
+    await expect(current).toHaveCSS("transition-duration", "0.14s, 0.14s");
     await expect(current).toHaveCSS("background-color", selectedBg);
     await expect(current).toHaveCSS("color", accent);
     const restingLeafWeight = await tree
@@ -318,33 +324,20 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     expect(restingLeafWeight).toBe("500");
     await expect(current).toHaveCSS("font-weight", restingLeafWeight);
     await expect(current).toHaveCSS("box-shadow", "none");
-    const barColor = await tokenColor(page, "nav-selected-bar");
-    const bar = await current.evaluate((el) => {
-      const css = getComputedStyle(el, "::before");
-      return {
-        content: css.content,
-        position: css.position,
-        width: css.width,
-        top: css.top,
-        bottom: css.bottom,
-        background: css.backgroundColor,
-        radius: css.borderRadius,
-      };
-    });
-    expect(bar.content).not.toBe("none");
-    expect(bar.position).toBe("absolute");
-    expect(bar.width).toBe("2.5px");
-    expect(bar.top).toBe("5px");
-    expect(bar.bottom).toBe("5px");
-    expect(bar.background).toBe(barColor);
-    expect(bar.radius).toBe("0px");
+    expect(await current.evaluate((el) => getComputedStyle(el, "::before").content))
+      .toBe("none");
 
     const series = tree.locator(
       '[data-group="series"] a[data-post="gradient-descent"][aria-current="page"]',
     );
     await expect(series).toHaveCount(1);
     await expect(series).toHaveClass(/\bseries-leaf\b/);
-    await expect(series).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(series).toHaveCSS("background-color", selectedBg);
+    for (const leaf of [current, series]) {
+      await leaf.hover();
+      await expect(leaf).toHaveCSS("background-color", selectedBg);
+      await expect(leaf.locator(":scope > svg")).toHaveCSS("color", accent);
+    }
     await expect(series).toHaveCSS("box-shadow", "none");
     await expect(series).toHaveCSS("font-weight", restingLeafWeight);
     await expect(series).toHaveCSS("color", accent);
@@ -388,7 +381,7 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     await expect(idleRow).toHaveCSS("background-color", hoverBg);
     await expect(idle).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
     await expect(idle).toHaveCSS("color", ink);
-    // Hovering over the non-interactive count keeps the whole-row tint unbroken.
+    // The count shares the link hit area and the whole-row hover tint.
     const countBox = (await idleRow.locator(".number").boundingBox())!;
     await page.mouse.move(
       countBox.x + countBox.width / 2,
@@ -396,7 +389,22 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     );
     await expect(idleRow).toHaveCSS("background-color", hoverBg);
     await expect(idle.locator(":scope > svg")).toHaveCSS("color", ink);
-    await expect(idle.locator(":scope > svg")).toHaveCSS("color", ink);
+    const pressed = await tokenColor(page, "nav-pressed");
+    const otherPost = tree.locator('[data-group="categories"] a[data-post]:not([aria-current])').first();
+    await otherPost.hover();
+    await expect(otherPost).toHaveCSS("background-color", hoverBg);
+    for (const target of [idleRow, otherPost]) {
+      await target.hover();
+      await page.mouse.down();
+      try {
+        await expect(target).toHaveCSS("background-color", pressed);
+        await expect(target).toHaveCSS("transform", "none");
+        await expect(target).toHaveCSS("box-shadow", "none");
+      } finally {
+        await page.mouse.move(2, 2);
+        await page.mouse.up();
+      }
+    }
     await idleRow.locator(":scope > .twisty").hover();
     await expect(idleRow).toHaveCSS("background-color", hoverBg);
     await expect(idleRow.locator(":scope > .twisty")).toHaveCSS(
@@ -412,6 +420,155 @@ test("tree hierarchy separates ancestor, current and series states", async ({
     await expect(tagButton).toHaveCSS("background-color", controlHoverBg);
     await expect(tagButton).toHaveCSS("color", ink);
     await page.mouse.move(2, 2);
+  }
+});
+
+test("nested tree rows respond to controls and leave the indent gutter inert", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await openTree(page);
+  const branch = treeBranch(page.locator("#knowledge-sidebar"), optimizationPath);
+  const row = branch.locator(":scope > .branch-row");
+  const twisty = row.locator(".twisty");
+  const link = row.locator(".branch-link");
+  const hover = await tokenColor(page, "nav-hover");
+  const muted = await tokenColor(page, "muted");
+  const expectInertGutter = async () => {
+    // Let any unintended hover or press transition reach its final color.
+    await row.evaluate(async (el) => {
+      await Promise.all(el.getAnimations({ subtree: true }).map((a) => a.finished));
+    });
+    await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(twisty).toHaveCSS("color", muted);
+  };
+  for (const control of [twisty, link, link.locator(".number")]) {
+    await control.hover();
+    await expect(row).toHaveCSS("background-color", hover);
+    await expect(twisty).toHaveCSS("color", await tokenColor(page, "ink"));
+    await row.hover({ position: { x: 3, y: 12 } });
+    expect(await row.evaluate((el) => el.matches(":hover") && !el.querySelector(":hover")))
+      .toBe(true);
+    await expectInertGutter();
+  }
+  await page.mouse.down();
+  try {
+    expect(await row.evaluate((el) => el.matches(":active"))).toBe(true);
+    await expectInertGutter();
+  } finally {
+    await page.mouse.up();
+  }
+  await expect(twisty).toHaveAttribute("aria-expanded", "true");
+  await expect(page).toHaveURL(gradient);
+});
+
+test.describe("touch input", () => {
+  test.use({ hasTouch: true });
+
+  test("coarse pointers do not leave hover fills on tree rows", async ({ page }) => {
+    await page.goto(gradient);
+    await openTree(page);
+    expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(true);
+    const tree = page.locator("#knowledge-sidebar");
+    for (const row of [
+      tree.locator(".branch-row[data-ancestor]").first(),
+      tree.locator("[data-post]:not([aria-current])").first(),
+    ]) {
+      await row.hover();
+      expect(await row.evaluate((el) => el.matches(":hover"))).toBe(true);
+      await expect(row).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    }
+  });
+});
+
+test("tree surfaces share column edges and keep guides clear of icons and dots", async ({
+  page,
+}) => {
+  await page.goto(gradient);
+  await openTree(page);
+  const tree = page.locator("#knowledge-sidebar");
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of mobile(page) ? [390, 331, 320] : [220, 268, 320, 420]) {
+    if (mobile(page)) {
+      await page.setViewportSize({ width, height: 844 });
+    } else {
+      await page.evaluate((width) => {
+        document.documentElement.style.setProperty("--sidebar-width", width + "px");
+      }, width);
+      await expect(tree).toHaveCSS("width", width + "px");
+    }
+    const metrics = await tree.evaluate((rail) => {
+      const column = rail.querySelector("[data-group]")!.getBoundingClientRect();
+      const errors: string[] = [];
+      const depths = new Set<number>();
+      const check = (el: Element, key: string, actual: number, expected: number) => {
+        if (Math.abs(actual - expected) > 0.5 || !Number.isFinite(actual))
+          errors.push(`${el.textContent?.trim()} ${key}: ${actual} vs ${expected}`);
+      };
+      for (const row of rail.querySelectorAll(".branch-row, [data-post]")) {
+        const rect = row.getBoundingClientRect();
+        check(row, "left", rect.left, column.left);
+        check(row, "right", rect.right, column.right);
+        const depth = Number(getComputedStyle(row).getPropertyValue("--depth"));
+        const leaf = row.hasAttribute("data-post");
+        depths.add(depth + Number(leaf));
+        if (!leaf) {
+          const twisty = row.querySelector(".twisty")!.getBoundingClientRect();
+          const link = row.querySelector(".branch-link")!.getBoundingClientRect();
+          check(row, "twisty height", twisty.height, rect.height);
+          check(row, "link height", link.height, rect.height);
+          check(row, "controls meet", twisty.right, link.left);
+          check(row, "link end", link.right, rect.right);
+          const guide = getComputedStyle(row.nextElementSibling!, "::before");
+          check(row, "guide", parseFloat(guide.left), twisty.left - rect.left + twisty.width / 2);
+          const parent = row.parentElement!.closest(".branches");
+          if (parent) {
+            const line = getComputedStyle(parent, "::before");
+            const right = parent.getBoundingClientRect().left + parseFloat(line.left) + parseFloat(line.width);
+            if (!(right <= twisty.left))
+              errors.push(`${row.textContent?.trim()} parent guide ends at ${right}, twisty starts at ${twisty.left}`);
+          }
+          continue;
+        }
+        const icon = row.querySelector("svg")!.getBoundingClientRect();
+        const guide = getComputedStyle(row.parentElement!, "::before");
+        const guideRight = rect.left + parseFloat(guide.left) + parseFloat(guide.width);
+        if (icon.left <= guideRight) errors.push("document touches parent guide");
+        if (row.matches('.series-leaf[aria-current="page"]')) {
+          const dot = getComputedStyle(row, "::before");
+          const dotLeft = rect.left + parseFloat(dot.left);
+          if (dotLeft <= guideRight || dotLeft + parseFloat(dot.width) >= icon.left)
+            errors.push("chapter dot touches guide or document");
+          check(row, "dot center", rect.top + parseFloat(dot.top) + 3, icon.top + icon.height / 2);
+        }
+      }
+      return { depths: [...depths].sort(), errors };
+    });
+    expect(metrics.depths).toEqual([0, 1, 2]);
+    expect(metrics.errors, `${width}px tree geometry`).toEqual([]);
+  }
+});
+
+test("keyboard focus stays inside each tree control", async ({ page }) => {
+  await page.goto(gradient);
+  await openTree(page);
+  const branch = treeBranch(page.locator("#knowledge-sidebar"), optimizationPath);
+  const accent = await tokenColor(page, "accent");
+  await page.keyboard.press("Tab");
+  await branch.locator(".twisty").focus();
+  for (const target of [
+    branch.locator(".twisty"),
+    branch.locator(".branch-link"),
+    branch.locator("[data-post]").first(),
+  ]) {
+    await expect(target).toBeFocused();
+    await expect(target).toHaveCSS("position", "relative");
+    await expect(target).toHaveCSS("z-index", "2");
+    await expect(target).toHaveCSS("outline-width", "2px");
+    await expect(target).toHaveCSS("outline-style", "solid");
+    await expect(target).toHaveCSS("outline-color", accent);
+    await expect(target).toHaveCSS("outline-offset", "-2px");
+    await page.keyboard.press("Tab");
   }
 });
 
@@ -634,21 +791,11 @@ test("folder icons toggle open and closed paths across tree controls", async ({
     await tokenColor(page, "nav-selected"),
   );
   await expect(currentRow).toHaveCSS("box-shadow", "none");
-  const rowBar = await currentRow.evaluate((el) => {
-    const css = getComputedStyle(el, "::before");
-    return {
-      content: css.content,
-      position: css.position,
-      width: css.width,
-      background: css.backgroundColor,
-    };
-  });
-  expect(rowBar.content).not.toBe("none");
-  expect(rowBar.position).toBe("absolute");
-  expect(rowBar.width).toBe("2.5px");
-  expect(rowBar.background).toBe(
-    await tokenColor(page, "nav-selected-bar"),
-  );
+  expect(await currentRow.evaluate((el) => getComputedStyle(el, "::before").content))
+    .toBe("none");
+  await currentBranch.hover();
+  await expect(currentRow).toHaveCSS("background-color", await tokenColor(page, "nav-selected"));
+  await expect(currentBranch).toHaveCSS("color", await tokenColor(page, "accent"));
   // Constant weight on current: matches resting links of the same level.
   await expect(currentBranch).toHaveCSS("font-weight", "600");
   await expect(
@@ -756,7 +903,7 @@ test("tree rows use compact desktop density, first-line alignment and 44px mobil
       leafIcon: relMid(post.querySelector(":scope > svg")!, post),
       textRelToLink: (() => {
         const range = document.createRange();
-        range.selectNodeContents(link.querySelector(":scope > span")!);
+        range.selectNodeContents(link.querySelector(":scope > .branch-name")!);
         const rect = range.getClientRects()[0];
         return (
           rect.top + rect.height / 2 - link.getBoundingClientRect().top

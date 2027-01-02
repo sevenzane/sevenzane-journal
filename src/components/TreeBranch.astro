@@ -15,23 +15,28 @@ interface Props {
   folder: Folder;
   series?: boolean;
   nested?: boolean;
+  depth?: number;
 }
 
-const { id, folder, series, nested } = Astro.props;
+const { id, folder, series, nested, depth = 0 } = Astro.props;
+const normalizePath = (path: string) => path.endsWith("/") ? path : path + "/";
+const currentPath = normalizePath(Astro.url.pathname);
 const current = (path: string) =>
-  Astro.url.pathname === path ? "page" : undefined;
-// A branch is an ancestor when the current page lives below it, which tells the
-// reader where they are without adding another marker to the row itself.
+  normalizePath(path) === currentPath ? "page" : undefined;
+// Match the persisted rail's descendant links, including subcategory overviews.
 const holds = (node: Folder): boolean =>
   (node.directPosts ?? node.posts).some(
-    (post) => url(post) === Astro.url.pathname,
-  ) || (node.subcategories ?? []).some(holds);
+    (post) => normalizePath(url(post)) === currentPath,
+  ) || (node.subcategories ?? []).some(
+    (sub) => normalizePath(sub.path) === currentPath || holds(sub),
+  );
 const ancestor =
-  folder.path !== Astro.url.pathname && holds(folder) ? "true" : undefined;
+  !current(folder.path) && holds(folder) ? "true" : undefined;
 ---
 
 <div
   class:list={["tree-branch", { nested }]}
+  style={`--depth: ${depth}`}
   data-folder-path={folder.path}
   data-open="true"
   data-series={series ? "true" : undefined}
@@ -49,13 +54,13 @@ const ancestor =
     </button>
     <a class="branch-link" lang="en" href={folder.path} aria-current={current(folder.path)}>
       <Icon name={series ? "book-open" : "folder-open"} />
-      <span>{folder.name}</span>
+      <span class="branch-name">{folder.name}</span>
+      <span class="number" aria-hidden="true">{folder.posts.length}</span>
     </a>
-    <span class="number">{folder.posts.length}</span>
   </div>
   <div class="branches" id={id}>
     {folder.subcategories?.map((child, index) => (
-      <Astro.self id={`${id}-${index}`} folder={child} nested series={series} />
+      <Astro.self id={`${id}-${index}`} folder={child} nested series={series} depth={depth + 1} />
     ))}
     {(folder.directPosts ?? folder.posts).map((post) => (
       <a
@@ -79,14 +84,20 @@ const ancestor =
 <style>
   .tree-branch {
     --tree-indent: 0.85rem;
+    --tree-twisty-w: 1.35rem;
     --tree-line: 1.25rem;
+    --tree-pad-y: 0.24rem;
+    --tree-offset: calc(var(--depth, 0) * var(--tree-indent));
+    --tree-leaf-start: calc(var(--tree-offset) + var(--tree-indent) + var(--tree-twisty-w));
   }
   .branch-row {
     position: relative;
     display: grid;
-    grid-template-columns: 1.35rem minmax(0, 1fr) auto;
-    align-items: start;
-    gap: 0.15rem;
+    grid-template-columns: var(--tree-twisty-w) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 0;
+    width: 100%;
+    padding-inline-start: var(--tree-offset);
     min-height: 32px;
     border-radius: var(--radius-control);
     transition: background-color var(--dur-fast) var(--ease-out);
@@ -103,8 +114,8 @@ const ancestor =
   }
   .twisty {
     justify-content: center;
-    padding: 0.24rem 0;
-    color: var(--muted);
+    padding: var(--tree-pad-y) 0;
+    color: var(--tree-icon-color, var(--muted));
     -webkit-tap-highlight-color: transparent;
     transition:
       color var(--dur-fast) var(--ease-out),
@@ -133,13 +144,12 @@ const ancestor =
     font-weight: 600;
     font-size: 0.82rem;
     line-height: var(--tree-line);
-    padding: 0.24rem 0.35rem;
+    padding: var(--tree-pad-y) 0.35rem;
     min-width: 0;
   }
-  .branch-link > span {
+  .branch-link > .branch-name {
+    flex: 1 1 auto;
     min-width: 0;
-    line-height: var(--tree-line);
-    overflow-wrap: break-word;
     overflow-wrap: anywhere;
   }
   .branch-link > :global(svg) {
@@ -147,28 +157,42 @@ const ancestor =
     width: 16px;
     height: 16px;
     margin-top: calc((var(--tree-line) - 16px) / 2);
-    color: var(--muted);
+    color: var(--tree-icon-color, var(--muted));
     transition: color var(--dur-fast) var(--ease-out);
   }
   .nested .branch-link {
     font-weight: 550;
   }
   .number {
+    flex: none;
+    margin-inline-start: auto;
+    white-space: nowrap;
     font: 500 0.75rem/var(--tree-line) var(--sans);
     font-variant-numeric: tabular-nums;
     color: var(--muted);
     min-width: 1.4rem;
     text-align: end;
-    padding: 0.24rem 0.25rem 0 0;
-    pointer-events: none;
+    pointer-events: auto;
   }
   .branches {
-    border-inline-start: 1px solid var(--line);
-    margin-inline-start: var(--tree-indent);
+    position: relative;
+    z-index: 0;
     margin-bottom: 0.2rem;
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+  }
+  /* Draw through row fills without affecting hit testing or child widths. */
+  .branches::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset-block: 2px;
+    inset-inline-start: calc(var(--tree-offset) + var(--tree-twisty-w) / 2);
+    width: 1px;
+    background: transparent;
+    pointer-events: none;
+    transition: background-color var(--dur-fast) var(--ease-out);
+  }
+  .branch-row[data-ancestor="true"] + .branches::before {
+    background: var(--nav-ancestor-guide);
   }
   @media (prefers-reduced-motion: no-preference) {
     .branches.branch-reveal {
@@ -185,24 +209,26 @@ const ancestor =
       transform: translateY(0);
     }
   }
-  /* Article leaves sit beside the guide line as quiet pills, so a long title
-     wraps inside the rail instead of pushing it sideways. */
   [data-post]:not([hidden]) {
     position: relative;
     align-items: flex-start;
     gap: 0.4rem;
-    padding: 0.24rem 0.35rem;
-    margin-inline-start: 0.25rem;
+    padding: var(--tree-pad-y) 0.35rem;
+    width: 100%;
+    padding-inline-start: var(--tree-leaf-start);
     font-weight: 500;
     font-size: 0.82rem;
     line-height: var(--tree-line);
+    transition:
+      background-color var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
   }
   [data-post] > :global(svg) {
     flex: none;
     width: 15px;
     height: 15px;
     margin-top: calc((var(--tree-line) - 15px) / 2);
-    color: var(--muted);
+    color: var(--tree-icon-color, var(--muted));
     transition: color var(--dur-fast) var(--ease-out);
   }
   [data-post] > span {
@@ -215,99 +241,42 @@ const ancestor =
     overflow: hidden;
     overflow-wrap: anywhere;
   }
-  [data-post]:hover {
-    background: var(--nav-hover);
-    color: var(--ink);
+  .twisty:focus-visible,
+  .branch-link:focus-visible,
+  [data-post]:focus-visible {
+    position: relative;
+    z-index: 2;
+    outline: var(--interactive-focus-outline);
+    outline-offset: -2px;
   }
-  [data-post]:hover :global(svg) {
-    color: var(--ink);
+  @media (hover: hover) and (pointer: fine) {
+    .branch-row:not(:has(> .branch-link[aria-current="page"])):has(> :is(.twisty, .branch-link):hover),
+    [data-post]:not([aria-current="page"]):hover {
+      --tree-icon-color: var(--ink);
+      background: var(--nav-hover);
+    }
   }
-  /* One continuous surface per branch row; links and twisties never double-tint. */
-  .branch-row:hover {
-    background: var(--nav-hover);
+  .branch-row:not(:has(> .branch-link[aria-current="page"])):has(> :is(.twisty, .branch-link):active),
+  [data-post]:not([aria-current="page"]):active {
+    background: var(--nav-pressed);
   }
-  .branch-row:hover .branch-link,
-  .branch-row:hover .twisty {
-    background: transparent;
-    color: var(--ink);
-  }
-  .branch-row:hover .branch-link > :global(svg),
-  .branch-row:hover .twisty > :global(svg) {
-    color: var(--ink);
-  }
-  /* Mark the path to the current page with an accented guide line. */
-  .branch-row[data-ancestor="true"] {
-    background: transparent;
-  }
-  .branch-row[data-ancestor="true"]:hover {
-    background: var(--nav-hover);
-  }
-  .branch-row[data-ancestor="true"] .branch-link {
-    color: var(--accent);
-    background: transparent;
-  }
-  .branch-row[data-ancestor="true"] .branch-link > :global(svg) {
-    color: var(--accent);
-  }
-  .branch-row[data-ancestor="true"] + .branches {
-    border-inline-start-color: var(--nav-ancestor-guide);
-  }
-  .branch-row[data-ancestor="true"]:hover .branch-link,
-  .branch-row[data-ancestor="true"]:hover .branch-link > :global(svg) {
-    color: var(--accent);
-  }
-  .branch-row:has(> .branch-link[aria-current="page"]) {
-    background: var(--nav-selected);
-    box-shadow: none;
-  }
-  .branch-row:has(> .branch-link[aria-current="page"])::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 0;
-    top: 5px;
-    bottom: 5px;
-    width: 2.5px;
-    border-radius: 0;
-    background: var(--nav-selected-bar);
-    pointer-events: none;
-  }
-  .branch-row:has(> .branch-link[aria-current="page"]) > .branch-link {
-    background: transparent;
-    color: var(--accent);
-  }
-  .branch-row:has(> .branch-link[aria-current="page"]) > .branch-link > :global(svg) {
-    color: var(--accent);
-  }
+  .branch-row:has(> .branch-link[aria-current="page"]),
   [data-post][aria-current="page"]:not([hidden]) {
     background: var(--nav-selected);
-    color: var(--accent);
     box-shadow: none;
   }
+  .branch-row[data-ancestor="true"] > .branch-link > :global(svg),
+  .branch-link[aria-current="page"],
+  .branch-link[aria-current="page"] > :global(svg),
+  [data-post][aria-current="page"]:not([hidden]),
   [data-post][aria-current="page"]:not([hidden]) > :global(svg) {
     color: var(--accent);
-  }
-  [data-post][aria-current="page"]:not([hidden]):not(.series-leaf)::before {
-    content: "";
-    position: absolute;
-    inset-inline-start: 0;
-    top: 5px;
-    bottom: 5px;
-    width: 2.5px;
-    border-radius: 0;
-    background: var(--nav-selected-bar);
-    pointer-events: none;
-  }
-  /* Series chapters stay quiet: a small rail dot marks the current chapter. */
-  .series-leaf[aria-current="page"]:not([hidden]) {
-    background: transparent;
-    color: var(--accent);
-    box-shadow: none;
   }
   .series-leaf[aria-current="page"]:not([hidden])::before {
     content: "";
     position: absolute;
-    inset-inline-start: -0.25rem;
-    top: calc(0.24rem + (var(--tree-line) - 6px) / 2);
+    inset-inline-start: calc(var(--tree-leaf-start) - 11px);
+    top: calc(var(--tree-pad-y) + (var(--tree-line) - 6px) / 2);
     width: 6px;
     height: 6px;
     border-radius: 50%;
@@ -316,11 +285,8 @@ const ancestor =
   }
   @container tree (max-width: 259px) {
     .tree-branch {
-      --tree-indent: 0.62rem;
-    }
-    .branch-row {
-      grid-template-columns: 1.15rem minmax(0, 1fr) auto;
-      gap: 0.1rem;
+      --tree-indent: 0.72rem;
+      --tree-twisty-w: 1.15rem;
     }
     .branch-link {
       gap: 0.3rem;
@@ -328,20 +294,16 @@ const ancestor =
     }
     [data-post]:not([hidden]) {
       gap: 0.3rem;
-      padding-inline: 0.3rem;
-      margin-inline-start: 0.1rem;
+      padding-inline-end: 0.3rem;
     }
     .number {
       min-width: 1.2rem;
-      padding-right: 0.1rem;
     }
   }
   @media (width < 1280px) {
-    .branch-row {
-      grid-template-columns: 32px minmax(0, 1fr) auto;
-    }
-    .twisty {
-      min-width: 32px;
+    .tree-branch {
+      --tree-indent: 1.15rem;
+      --tree-twisty-w: 32px;
     }
     .twisty,
     .branch-link,
